@@ -5,7 +5,7 @@
   const C = HK.config, E = HK.engine, A = HK.art, N = HK.night;
   const $ = s => document.querySelector(s);
   const main = $('#main'), hud = $('#hud');
-  let S = null, meta = { best: 0, runs: 0, wins: 0, epitaphs: [], unlocked: [], milestones: [], heirloom: null, bestDay: 0 }, night = null, raf = 0, speed = 1, sheet = null;
+  let S = null, meta = { best: 0, runs: 0, wins: 0, epitaphs: [], unlocked: [], milestones: [], heirloom: null, bestDay: 0 }, stopNight = null, sheet = null;
   const KEY = 'hollowkeep.v1';
 
   // ---------- saving ----------
@@ -39,7 +39,7 @@
 
   // ---------- render dispatcher ----------
   function render() {
-    cancelAnimationFrame(raf);
+    if (stopNight) { stopNight(); stopNight = null; }
     renderHud();
     if (!S) return title();
     if (S.phase === 'court') return court();
@@ -167,67 +167,7 @@
   // ---------- night ----------
   function nightScreen() {
     if (S.nightDone) return nightReport();
-    main.innerHTML = '<canvas id="cv" role="img" aria-label="The night defense"></canvas>' +
-      '<div class="card" style="padding:8px 12px"><div class="row" style="align-items:center"><span id="kp" style="flex:1">Keep</span><span id="tr">Troops</span></div><div class="bar"><b id="kb"></b></div><div id="msg" class="title" style="margin-top:4px">Raiders approach.</div></div>' +
-      '<div class="row"><button class="btn ab center" data-act="ab" data-n="rally"><span class="cdf" id="cd-rally"></span><span><b>Rally</b><small>Troops fight harder</small></span></button>' +
-      '<button class="btn ab center" data-act="ab" data-n="oil"><span class="cdf" id="cd-oil"></span><span><b>Pour the Oil</b><small>Scalds the busiest lane</small></span></button></div>' +
-      '<button class="btn center" data-act="speed" id="spd">Speed ×' + speed + '</button>';
-    const cv = $('#cv'), dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 340;
-    cv.width = w * dpr; cv.height = w * dpr * 420 / 344; cv.style.height = (w * 420 / 344) + 'px';
-    const ctx = cv.getContext('2d'), k = cv.width / 344;
-    night = N.create(S);
-    let last = performance.now();
-    const loop = now => {
-      let dt = Math.min(0.1, (now - last) / 1000); last = now;
-      let rem = dt * speed;
-      while (rem > 0 && !night.done) { const d = Math.min(0.1, rem); N.step(night, d); rem -= d; }
-      drawNight(ctx, k);
-      hudNight();
-      if (night.done) { finishNight(); return; }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-  }
-  function hudNight() {
-    const n = night; if (!n) return;
-    const p = id => document.getElementById(id);
-    p('kp').textContent = 'Keep ' + Math.max(0, Math.ceil(n.keepHp)) + '/' + n.keepMax;
-    p('tr').textContent = 'Troops ' + (n.troops + n.ally);
-    p('kb').style.width = Math.max(0, 100 * n.keepHp / n.keepMax) + '%';
-    p('kb').style.background = n.keepHp < n.keepMax * 0.35 ? 'var(--danger)' : 'var(--food)';
-    ['rally', 'oil'].forEach(a => { p('cd-' + a).style.width = (100 * n.cd[a] / C.abilities[a].cd) + '%'; });
-    p('msg').textContent = n.total - n.spawns.length - n.kills > 0 ? 'Raiders on the field: ' + n.enemies.length + (n.spawns.length ? ' (more coming)' : '') : 'Raiders approach.';
-  }
-  function drawNight(ctx, k) {
-    const n = night;
-    ctx.setTransform(k, 0, 0, k, 0, 0);
-    ctx.fillStyle = '#161d18'; ctx.fillRect(0, 0, 344, 420);
-    C.lanes.forEach(l => {
-      const [dx, dy] = DIR[l];
-      ctx.fillStyle = n.oilFx && n.oilFx.lane === l ? '#6a4a1c' : '#262c26';
-      if (dx) ctx.fillRect(dx > 0 ? CX : 0, CY - 24, 172, 48); else ctx.fillRect(CX - 24, dy > 0 ? CY : 0, 48, 210);
-    });
-    A.drawShapes(ctx, A.shapes.keep, CX, CY, 60);
-    if (n.rallyT > 0) { ctx.strokeStyle = '#6f93c9'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(CX, CY, 38, 0, 7); ctx.stroke(); }
-    const pt = (l, pos, off) => [CX + DIR[l][0] * rOf(pos) - DIR[l][1] * (off || 0), CY + DIR[l][1] * rOf(pos) + DIR[l][0] * (off || 0)];
-    n.blds.forEach(b => {
-      if (!b.alive) return;
-      const [x, y] = pt(b.lane, b.pos);
-      A.drawShapes(ctx, A.shapes.buildings[b.type], x, y, 30);
-      if (b.hp < b.max && b.type !== 'trap') { ctx.fillStyle = '#000a'; ctx.fillRect(x - 12, y + 14, 24, 3); ctx.fillStyle = '#c8493d'; ctx.fillRect(x - 12, y + 14, 24 * Math.max(0, b.hp / b.max), 3); }
-      if (b.shot && n.t - b.shotT < 0.15 && b.shot.hp > 0) { const [ex, ey] = pt(b.lane, b.shot.pos); ctx.strokeStyle = '#d9c88a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke(); }
-    });
-    n.enemies.forEach(e => {
-      const [x, y] = pt(e.lane, e.pos, ((e.id * 7) % 5 - 2) * 4);
-      const sz = e.type === 'boss' ? 64 : e.type === 'brute' ? 38 : 28;
-      A.drawShapes(ctx, A.shapes.enemies[e.type], x, y, sz);
-      if (e.hp < e.max) { ctx.fillStyle = '#000a'; ctx.fillRect(x - 9, y - sz / 2 - 4, 18, 3); ctx.fillStyle = '#c8493d'; ctx.fillRect(x - 9, y - sz / 2 - 4, 18 * Math.max(0, e.hp / e.max), 3); }
-    });
-  }
-  function finishNight() {
-    const r = N.result(night);
-    S.nightResult = r; S.nightDone = true; night = null;
-    go();
+    stopNight = HK.nightui.start(main, S, r => { stopNight = null; S.nightResult = r; S.nightDone = true; go(); });
   }
   function nightReport() {
     const r = S.nightResult;
@@ -279,8 +219,6 @@
     if (a === 'heir') { meta.heirloom = t.dataset.id || null; save(); return render(); }
     if (a === 'sell') { E.sell(S, sheet.l, sheet.i); sheet = null; return go(); }
     if (a === 'night') { S.phase = 'night'; S.nightDone = false; sheet = null; return go(); }
-    if (a === 'ab' && night) { N.useAbility(night, t.dataset.n); return; }
-    if (a === 'speed') { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; t.textContent = 'Speed ×' + speed; return; }
     if (a === 'dawn') { const r = S.nightResult; S.nightDone = false; S.nightResult = null; E.applyNightResult(S, r); return go(); }
   });
   function checkInstant() { /* resource losses that end the run are handled when the player continues */ }

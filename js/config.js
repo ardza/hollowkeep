@@ -46,9 +46,9 @@
     // number of raided lanes per night (index = day - 1)
     lanesByDay: [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4],
     waves: {
-      foot:  { base: 3,   perDay: 0.9,  from: 1 },
+      foot:  { base: 3,   perDay: 1.0,  from: 1 },
       rider: { base: 0,   perDay: 0.4, from: 4 },
-      brute: { base: 0,   perDay: 0.3,  from: 7 },
+      brute: { base: 0,   perDay: 0.34, from: 7 },
       bossDay: 20,
       bossEscort: { foot: 4, rider: 4, brute: 1 }
     },
