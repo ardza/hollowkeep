@@ -43,3 +43,11 @@ canvas{width:100%;display:block;border-radius:14px;background:#161d18}
 .lane b{width:56px}
 @media (prefers-reduced-motion:no-preference){.card{animation:in .18s ease-out}@keyframes in{from{opacity:.4;transform:translateY(4px)}}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.chip.warn{background:#4a2420;color:#ffb4a8}
+.hints{display:flex;gap:10px;margin-top:3px;font-size:13px;font-weight:600;opacity:.95}
+.hint i{width:8px;height:8px;display:inline-block;transform:rotate(45deg);margin-right:3px;background:#fff}
+.hint.gold i{background:var(--gold)}.hint.food i{background:var(--food)}.hint.troops i{background:var(--troops)}.hint.loyalty i{background:var(--loyalty)}
+.hint.promise{color:#ffe2a0}
+.btn.decree{background:#2f3a52}.btn.decree small{margin-top:3px}
+.btn.sel{outline:2px solid var(--amber)}

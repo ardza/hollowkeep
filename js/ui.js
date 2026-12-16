@@ -5,7 +5,7 @@
   const C = HK.config, E = HK.engine, A = HK.art, N = HK.night;
   const $ = s => document.querySelector(s);
   const main = $('#main'), hud = $('#hud');
-  let S = null, meta = { best: 0, runs: 0, wins: 0, epitaphs: [] }, night = null, raf = 0, speed = 1, sheet = null;
+  let S = null, meta = { best: 0, runs: 0, wins: 0, epitaphs: [], unlocked: [], milestones: [], heirloom: null, bestDay: 0 }, night = null, raf = 0, speed = 1, sheet = null;
   const KEY = 'hollowkeep.v1';
 
   // ---------- saving ----------
@@ -25,9 +25,17 @@
     if (!S || S.phase === 'title') { hud.hidden = true; return; }
     hud.hidden = false;
     hud.innerHTML = '<span class="day">Day ' + Math.min(S.day, C.days) + '/' + C.days + '</span>' +
-      C.resources.map(r => '<span class="chip ' + r + '" title="' + C.resourceNames[r] + '"><i></i>' + S[r] + '</span>').join('');
+      C.resources.map(r => '<span class="chip ' + r + (warn(r) ? ' warn' : '') + '" title="' + C.resourceNames[r] + '"><i></i>' + S[r] + '</span>').join('');
   }
   const laneName = l => C.laneNames[l];
+  function eatNow() { const B = C.balance; return Math.ceil((B.eatBase + Math.ceil(S.troops * B.eatPerTroop)) * E.perk(S, 'eatMult', 1)); }
+  function warn(r) { return (r === 'food' && S.food < eatNow() * 1.5) || (r === 'loyalty' && S.loyalty < 25) || (r === 'troops' && S.troops < 6); }
+  const ICON = { gold: 'Gold', food: 'Food', troops: 'Troops', loyalty: 'Loyalty' };
+  function hints(c) {
+    const f = c.fx || {}, out = Object.keys(f).filter(k => f[k]).map(k => '<span class="hint ' + k + '" title="' + ICON[k] + '"><i></i>' + (f[k] > 0 ? '▲' : '▼') + '</span>');
+    if (c.set) out.push('<span class="hint promise" title="A promise">&#9993; promise</span>');
+    return '<span class="hints">' + out.join('') + '</span>';
+  }
 
   // ---------- render dispatcher ----------
   function render() {
@@ -46,17 +54,41 @@
     hud.hidden = true;
     main.innerHTML = '<div class="spacer"></div><h1>Hollowkeep</h1><p class="sub">Twenty days. A hungry keep. Several opinions about soup.</p>' +
       '<div class="card">Best score <b>' + meta.best + '</b> &middot; Reigns <b>' + meta.runs + '</b> &middot; Wins <b>' + meta.wins + '</b></div>' +
-      '<button class="btn primary" data-act="new">Begin a reign</button><div class="spacer"></div>' +
+      heirloomPicker() + '<button class="btn primary" data-act="new">Begin a reign</button><div class="spacer"></div>' +
       '<p class="sub" style="font-size:13px">Judge by day, build, then hold the night. Sound is off. No timers in court.</p>';
+  }
+
+  function heirloomPicker() {
+    if (!meta.unlocked.length) return '<div class="card past">Reach day 5, 10 or 15 (or win) to unlock heirlooms: decrees you can begin a reign with.</div>';
+    const D = HK.decrees.DECREES;
+    return '<div class="card"><b>Heirloom</b> <span class="title">(begin with a decree)</span><div class="sheet" style="margin-top:8px">' +
+      ['<button class="btn' + (!meta.heirloom ? ' sel' : '') + '" data-act="heir" data-id="">None<small>Begin with nothing but doubt.</small></button>']
+        .concat(meta.unlocked.map(id => '<button class="btn' + (meta.heirloom === id ? ' sel' : '') + '" data-act="heir" data-id="' + id + '"><b>' + D[id].name + '</b><small>' + D[id].text + '</small></button>')).join('') + '</div></div>';
+  }
+
+  function intro() {
+    hud.hidden = true;
+    main.innerHTML = '<h2>How to rule</h2>' +
+      [['By day, hold court.', 'Petitioners want things. Yes, No or a Counter-offer. The arrows show which of your four numbers (gold, food, troops, loyalty) will move. Envelopes are promises: they come due later, for better or worse.'],
+       ['Then build.', 'The scout names the lanes raiders will hit. Walls stall them, towers shoot them, traps hurt them. Barracks and granaries feed the keep. "Suggest a defence" does the sums for you.'],
+       ['By night, command.', 'Tap a lane to send your soldier squad there. Pour the Oil on the busiest lane. Rally when it gets ugly. Do not let the keep fall.'],
+       ['Do not starve, do not annoy everyone.', 'Famine, revolt, or a broken promise can end you as surely as raiders. Every fourth morning you issue a decree. Survive twenty nights.']]
+        .map(x => '<div class="card"><b>' + x[0] + '</b><p style="margin:4px 0 0">' + x[1] + '</p></div>').join('') +
+      '<button class="btn primary" data-act="begin">Take the throne</button>';
   }
 
   // ---------- court ----------
   function court() {
     const it = E.currentItem(S);
     if (!it) { S.phase = 'build'; return build(); }
+    if (S.last && it.t === 'decree') return decreeResult();
     if (S.last && it.t === 'pet') return petitionResult(it);
     if (it.t === 'news') {
       main.innerHTML = '<div class="spacer"></div><div class="card"><h2>' + esc(it.title) + '</h2><p class="speech">' + esc(it.text) + '</p>' + deltas(it.d) + '</div><div class="spacer"></div><button class="btn primary" data-act="next">Continue</button>';
+    } else if (it.t === 'decree') {
+      const D = HK.decrees.DECREES;
+      main.innerHTML = '<div class="card"><h2>Issue a Decree</h2><p class="speech">The keep waits for you to say something decisive. Choose one. It lasts the whole reign.</p></div><div class="choices" style="margin-top:0">' +
+        it.opts.map(id => '<button class="btn decree" data-act="decree" data-id="' + id + '"><b>' + D[id].name + '</b><small>' + D[id].text + '</small></button>').join('') + '</div>';
     } else if (it.t === 'scout') {
       const rep = E.scoutReport(S), strays = S.plan.groups.some(g => g.hidden);
       main.innerHTML = '<div class="card"><h2>The Scout Returns</h2><p class="speech">"Raiders tonight. I counted them as best I could, while hiding."</p>' +
@@ -66,9 +98,12 @@
       const p = E.petById(it.id);
       main.innerHTML = '<div class="portrait">' + A.portrait(p.look, p.tint, p.id) + '</div>' +
         '<div class="card"><div class="who">' + esc(p.who) + '</div><div class="title">' + esc(p.title) + '</div><p class="speech">' + esc(E.petText(S, p)) + '</p></div>' +
-        '<div class="choices">' + p.choices.map((c, i) => '<button class="btn ' + c.kind + '" data-act="choose" data-i="' + i + '">' + esc(c.label) + '</button>').join('') + '</div>' +
+        '<div class="choices">' + p.choices.map((c, i) => '<button class="btn ' + c.kind + '" data-act="choose" data-i="' + i + '">' + esc(c.label) + hints(c) + '</button>').join('') + '</div>' +
         '<div class="sub" style="font-size:12px">Petitioner ' + (S.court.slice(0, S.ci + 1).filter(x => x.t === 'pet').length) + ' of ' + S.court.filter(x => x.t === 'pet').length + '</div>';
     }
+  }
+  function decreeResult() {
+    main.innerHTML = '<div class="spacer"></div><div class="card"><h2>Decreed</h2><p class="speech">' + esc(S.last.text) + '</p>' + deltas(S.last.d) + '</div><div class="spacer"></div><button class="btn primary" data-act="next">Continue</button>';
   }
   function petitionResult(it) {
     const p = E.petById(it.id);
@@ -109,9 +144,9 @@
         '<button class="btn center" data-act="closesheet">Close</button></div>';
     } else {
       const rep = E.scoutReport(S);
-      panel = '<div class="card" style="font-size:14px"><b>Scout:</b> ' + rep.map(r => laneName(r.lane) + ' (' + r.size + (r.bits.length ? ', ' + r.bits.join(', ') : '') + ')').join('; ') + '. Tap a slot to build. Walls in front, towers behind.</div>';
+      panel = '<div class="card" style="font-size:14px"><b>Scout:</b> ' + rep.map(r => laneName(r.lane) + ' (' + r.size + (r.bits.length ? ', ' + r.bits.join(', ') : '') + ')').join('; ') + '.<br>Food ' + S.food + ' (eats ' + eatNow() + ' a day). Tap a slot to build; walls in front, towers behind.</div>';
     }
-    main.innerHTML = svg + panel + '<button class="btn primary" data-act="night">Begin the night</button>';
+    main.innerHTML = svg + panel + '<div class="row"><button class="btn center" data-act="suggest">Suggest a defence</button><button class="btn primary" data-act="night">Begin the night</button></div>';
   }
 
   // ---------- night ----------
@@ -193,11 +228,21 @@
     if (!S.recorded) {
       S.recorded = true; meta.runs++; if (e.win) meta.wins++; if (e.score > meta.best) meta.best = e.score;
       meta.epitaphs.unshift({ name: e.name, day: e.day, cause: e.cause, score: e.score, text: e.epitaph });
-      meta.epitaphs = meta.epitaphs.slice(0, 12); save();
+      meta.epitaphs = meta.epitaphs.slice(0, 12);
+      meta.bestDay = Math.max(meta.bestDay || 0, e.win ? 20 : e.day);
+      S.unlockedNow = [];
+      [[5, 1], [10, 1], [15, 1], [20, 2]].forEach(([d, n]) => {
+        if ((e.win ? 20 : e.day) < d || meta.milestones.includes(d)) return;
+        meta.milestones.push(d);
+        for (let i = 0; i < n; i++) { const left = HK.decrees.HEIRLOOMS.filter(x => !meta.unlocked.includes(x)); if (!left.length) break; const id = left[Math.floor(Math.random() * left.length)]; meta.unlocked.push(id); S.unlockedNow.push(id); }
+      });
+      save();
     }
     main.innerHTML = '<h2 style="text-align:center">' + why + '</h2><div class="score">' + e.score + '</div>' +
       '<p class="sub">' + (newBest ? 'A new best reign. ' : '') + 'Best ' + meta.best + ' &middot; reached day ' + Math.min(e.day, C.days) + '</p>' +
       '<div class="card"><b>' + esc(e.name) + ', Warden of Hollowkeep</b><p class="ep">' + esc(e.epitaph) + '</p></div>' +
+      (S.unlockedNow && S.unlockedNow.length ? '<div class="card"><b>Heirloom unlocked</b>' + S.unlockedNow.map(id => '<p><b>' + HK.decrees.DECREES[id].name + '</b>: ' + HK.decrees.DECREES[id].text + '</p>').join('') + '<span class="title">Choose it on the title screen to begin a reign with it.</span></div>' : '') +
+      heirloomPicker() +
       '<button class="btn primary" data-act="new">Begin a new reign</button>' +
       '<div class="card past"><b>Past epitaphs</b>' + meta.epitaphs.slice(1, 8).map(x => '<p><b>' + esc(x.name) + '</b> (day ' + Math.min(x.day, C.days) + ', ' + x.score + '): ' + esc(x.text) + '</p>').join('') + '</div>';
   }
@@ -206,13 +251,17 @@
   document.addEventListener('click', ev => {
     const t = ev.target.closest('[data-act]'); if (!t) return;
     const a = t.dataset.act;
-    if (a === 'new') { S = E.newRun(); sheet = null; return go(); }
+    if (a === 'new') { if (!meta.seenIntro) return intro(); S = E.newRun(null, meta.heirloom); sheet = null; return go(); }
+    if (a === 'begin') { meta.seenIntro = true; S = E.newRun(null, meta.heirloom); sheet = null; return go(); }
     if (!S) return;
     if (a === 'choose') { E.choose(S, +t.dataset.i); if (S.phase === 'court') { checkInstant(); } return go(); }
     if (a === 'next') { E.nextCourt(S); sheet = null; return go(); }
     if (a === 'slot') { sheet = { l: t.dataset.l, i: +t.dataset.i }; return render(); }
     if (a === 'closesheet') { sheet = null; return render(); }
     if (a === 'place') { E.place(S, sheet.l, sheet.i, t.dataset.t); sheet = null; return go(); }
+    if (a === 'decree') { E.takeDecree(S, t.dataset.id); return go(); }
+    if (a === 'suggest') { E.suggestBuild(S); return go(); }
+    if (a === 'heir') { meta.heirloom = t.dataset.id || null; save(); return render(); }
     if (a === 'sell') { E.sell(S, sheet.l, sheet.i); sheet = null; return go(); }
     if (a === 'night') { S.phase = 'night'; S.nightDone = false; sheet = null; return go(); }
     if (a === 'ab' && night) { N.useAbility(night, t.dataset.n); return; }

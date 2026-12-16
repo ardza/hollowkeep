@@ -1,5 +1,5 @@
 // Data checks: node tests/data.test.js
-const HK = (require('../js/config.js'), require('../js/petitions.js'), globalThis.HK);
+const HK = (require('../js/config.js'), require('../js/petitions.js'), require('../js/decrees.js'), globalThis.HK);
 const { FLAGS, PETITIONS } = HK.petitionData, C = HK.config;
 let bad = 0; const fail = m => { bad++; console.log('FAIL', m); };
 const ids = new Set(), kinds = ['yes', 'no', 'counter'], res = C.resources;

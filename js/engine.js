@@ -17,15 +17,22 @@
   const rint = (s, a, b) => a + Math.floor(rnd(s) * (b - a + 1));
   const pick = (s, arr) => arr[Math.floor(rnd(s) * arr.length)];
 
+  // ---------- perks (decrees) ----------
+  function perk(s, key, dflt) {
+    let v = null;
+    (s.perks || []).forEach(id => { const p = HK.decrees.DECREES[id].perks; if (p && p[key] != null) v = (v == null ? (key.endsWith('Mult') ? 1 : 0) : v) * (key.endsWith('Mult') ? p[key] : 1) + (key.endsWith('Mult') ? 0 : p[key]); });
+    return v == null ? (dflt == null ? 0 : dflt) : v;
+  }
+
   // ---------- state ----------
-  function newRun(seed) {
+  function newRun(seed, heirloom) {
     const B = C().balance;
     const s = {
       v: 1, rs: (seed == null ? (Math.random() * 4294967296) : seed) | 0,
       day: 1, phase: 'court',
       gold: B.start.gold, food: B.start.food, troops: B.start.troops, loyalty: B.start.loyalty,
       slots: {}, flags: {}, seen: {}, mods: null, plan: null, court: [], ci: 0, last: null,
-      starved: 0, stats: { yes: 0, no: 0, counter: 0, kills: 0, built: 0, lost: 0, promises: 0, betrayals: 0, deltas: { gold: 0, food: 0 } },
+      starved: 0, perks: heirloom ? [heirloom] : [], stats: { yes: 0, no: 0, counter: 0, kills: 0, built: 0, lost: 0, promises: 0, betrayals: 0, deltas: { gold: 0, food: 0 } },
       lastBetrayal: -9, end: null, name: ''
     };
     C().lanes.forEach(l => { s.slots[l] = [null, null, null]; });
@@ -69,15 +76,16 @@
     if (!first) {
       const before = {}; RES.forEach(r => (before[r] = s[r]));
       // income
-      s.gold += B.incomeGoldBase + Math.floor(s.loyalty / B.incomeGoldPerLoyalty);
-      s.food += B.incomeFood;
+      s.gold += B.incomeGoldBase + Math.floor(s.loyalty / B.incomeGoldPerLoyalty) + perk(s, 'goldDay');
+      s.food += B.incomeFood + perk(s, 'foodDay');
+      s.troops += perk(s, 'troopsDay'); s.loyalty += perk(s, 'loyDay');
       C().lanes.forEach(l => s.slots[l].forEach(b => {
         if (!b) return;
         if (b.type === 'barracks') s.troops += C().buildings.barracks.troopsPerDay;
         if (b.type === 'granary') s.food += C().buildings.granary.foodPerDay;
       }));
       // eating
-      const eat = B.eatBase + Math.ceil(s.troops * B.eatPerTroop);
+      const eat = Math.ceil((B.eatBase + Math.ceil(s.troops * B.eatPerTroop)) * perk(s, 'eatMult', 1));
       let text = 'Dawn. The keep eats ' + eat + ' food.';
       s.food -= eat;
       if (s.food < 0) {
@@ -106,12 +114,21 @@
       news.push({ t: 'news', title: 'A promise comes due', text: o.text, d, flag: id });
     });
     if (checkEnd(s)) return;
+    // standing decrees shape the night
+    s.mods.towerMult *= perk(s, 'towerMult', 1); s.mods.keepHp += perk(s, 'keepHp'); s.mods.ally += perk(s, 'ally');
     makePlan(s);
     // petitions
     let n = rint(s, B.courtMin, B.courtMax);
     if (s.day === 7 || s.day === 14) n = 5;
     const ids = pickPetitions(s, n);
-    s.court = news.concat(ids.map(id => ({ t: 'pet', id })), [{ t: 'scout' }]);
+    const dec = [];
+    if (HK.decrees.DECREE_DAYS.includes(s.day)) {
+      const pool = HK.decrees.ORDER.filter(k => !s.perks.includes(k) && !(HK.decrees.DECREES[k].perks && HK.decrees.DECREES[k].perks.x));
+      const opts = [];
+      while (opts.length < 3 && pool.length) opts.push(pool.splice(Math.floor(rnd(s) * pool.length), 1)[0]);
+      dec.push({ t: 'decree', opts });
+    }
+    s.court = news.concat(dec, ids.map(id => ({ t: 'pet', id })), [{ t: 'scout' }]);
     s.ci = 0; s.last = null; s.phase = 'court';
   }
 
@@ -160,7 +177,20 @@
     const d = applyFx(s, ch.fx);
     if (ch.set) { setFlag(s, ch.set); s.stats.promises++; }
     if (ch.clear) delete s.flags[ch.clear];
+    const bonus = {};
+    if (ch.kind === 'yes' && perk(s, 'yesLoy')) bonus.loyalty = perk(s, 'yesLoy');
+    if (ch.kind === 'no' && perk(s, 'noGold')) bonus.gold = perk(s, 'noGold');
+    if (ch.kind === 'counter' && perk(s, 'counterGold')) bonus.gold = perk(s, 'counterGold');
+    const bd = applyFx(s, bonus);
+    Object.keys(bd).forEach(k => { d[k] = (d[k] || 0) + bd[k]; });
     s.last = { text: ch.res, d, idx };
+    return s.last;
+  }
+  function takeDecree(s, id) {
+    const dc = HK.decrees.DECREES[id];
+    if (dc.perks) s.perks.push(id);
+    const d = dc.fx ? applyFx(s, dc.fx) : {};
+    s.last = { text: dc.name + ' is decreed.', d, idx: 0 };
     return s.last;
   }
   function nextCourt(s) {
@@ -223,6 +253,19 @@
     s.slots[lane][slot] = { type, hp: C().buildings[type].hp };
     return true;
   }
+  // a sensible default defence the player can accept or tweak
+  function suggestBuild(s) {
+    const lanes = s.plan.groups.filter(g => !g.hidden).map(g => g.lane), has = (l, t) => s.slots[l].some(b => b && b.type === t);
+    let n = 0;
+    const tryP = (l, i, t) => { if (place(s, l, i, t)) n++; };
+    lanes.forEach(l => { if (!s.slots[l][0]) tryP(l, 0, 'wall'); });
+    lanes.forEach(l => { if (!s.slots[l][2]) tryP(l, 2, 'tower'); });
+    if (s.food < 40 || s.day % 2) C().lanes.filter(l => !lanes.includes(l)).some(l => { if (C().lanes.some(x => has(x, 'granary'))) return true; return [2, 1, 0].some(i => !s.slots[l][i] && place(s, l, i, 'granary') && ++n); });
+    lanes.forEach(l => { if (!s.slots[l][1]) tryP(l, 1, 'tower'); });
+    C().lanes.filter(l => !lanes.includes(l)).some(l => { if (C().lanes.some(x => has(x, 'barracks'))) return true; return [2, 1, 0].some(i => !s.slots[l][i] && place(s, l, i, 'barracks') && ++n); });
+    lanes.forEach(l => { if (!s.slots[l][1]) tryP(l, 1, 'trap'); });
+    return n;
+  }
   function sell(s, lane, slot) {
     const b = s.slots[lane][slot]; if (!b) return false;
     s.gold += Math.floor(C().buildings[b.type].cost * C().balance.refund);
@@ -233,7 +276,7 @@
   function applyNightResult(s, r) {
     s.stats.kills += r.kills;
     s.troops = Math.max(0, s.troops - r.troopsLost);
-    s.gold += r.bounty;
+    s.gold += Math.round(r.bounty * perk(s, 'bountyMult', 1));
     r.destroyed.forEach(d => { s.slots[d.lane][d.slot] = null; s.stats.lost++; });
     C().lanes.forEach(l => s.slots[l].forEach(b => { if (b) b.hp = C().buildings[b.type].hp; }));
     clampRes(s);
@@ -264,6 +307,6 @@
     s.end.epitaph = HK.epitaph ? HK.epitaph.make(s, s.end) : (win ? 'It held.' : 'It fell.');
   }
 
-  HK.engine = { newRun, startDay, rnd, rint, pick, applyFx, choose, nextCourt, skipToBuild, currentItem, petById, petText, scoutReport, canPlace, place, sell, applyNightResult, checkEnd, endRun, groupPower, setFlag };
+  HK.engine = { perk, takeDecree, suggestBuild, newRun, startDay, rnd, rint, pick, applyFx, choose, nextCourt, skipToBuild, currentItem, petById, petText, scoutReport, canPlace, place, sell, applyNightResult, checkEnd, endRun, groupPower, setFlag };
   if (typeof module !== 'undefined') module.exports = HK.engine;
 })(typeof window !== 'undefined' ? window : globalThis);

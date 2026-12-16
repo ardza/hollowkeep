@@ -1,5 +1,5 @@
 // Simulated runs: node tests/sim.test.js [runs]   Checks no soft-lock and prints win rates.
-['config', 'petitions', 'engine', 'night', 'epitaph'].forEach(f => require('../js/' + f + '.js'));
+['config', 'petitions', 'decrees', 'engine', 'night', 'epitaph'].forEach(f => require('../js/' + f + '.js'));
 const HK = globalThis.HK, E = HK.engine, N = HK.night, C = HK.config;
 const runs = +process.argv[2] || 1000;
 
@@ -36,7 +36,7 @@ function play(seed, bot) {
     if (s.phase === 'court') {
       const it = E.currentItem(s);
       if (!it) throw new Error('empty court');
-      if (it.t === 'pet') { E.choose(s, choice(s, bot, r)); }
+      if (it.t === 'pet') { E.choose(s, choice(s, bot, r)); } else if (it.t === 'decree') { E.takeDecree(s, bot === 'random' ? it.opts[Math.floor(r() * 3)] : (it.opts.find(o => !HK.decrees.DECREES[o].fx) || it.opts[0])); }
       E.nextCourt(s);
     } else if (s.phase === 'build') {
       build(s, bot, r); s.phase = 'night';
