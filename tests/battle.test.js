@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const HK = (globalThis.HK = globalThis.HK || {});
-const have = f => fs.existsSync(path.join(ROOT, f));
+const have = f => !process.env.FIXTURES && fs.existsSync(path.join(ROOT, f));
 let usingFixtures = false;
 if (have('js/chars_a.js')) require(path.join(ROOT, 'js/chars_a.js'));
 if (have('js/chars_b.js')) require(path.join(ROOT, 'js/chars_b.js'));
