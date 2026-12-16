@@ -51,3 +51,4 @@ canvas{width:100%;display:block;border-radius:14px;background:#161d18}
 .hint.promise{color:#ffe2a0}
 .btn.decree{background:#2f3a52}.btn.decree small{margin-top:3px}
 .btn.sel{outline:2px solid var(--amber)}
+.titleart{display:flex;justify-content:center}.titleart svg{width:72%;max-width:280px}

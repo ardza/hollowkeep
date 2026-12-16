@@ -47,7 +47,7 @@
   }
 
   const MAX_EVENTS = 600, SQUAD_SHARE = 0.55, SQUAD_MOVE = 2.5, SQUAD_REACH = 65;
-  const BURN_TIME = 3, BURN_DPS = 0, BURN_REACH = 45;
+  const BURN_TIME = 3, BURN_DPS = 3, BURN_REACH = 45;
   function ev(N, o) { if (N.recordEvents && N.events.length < MAX_EVENTS) N.events.push(o); }
   // throttled hit event: accumulates damage per enemy and source, emits about 3 times a second
   function hitAcc(N, e, src, dmg) {

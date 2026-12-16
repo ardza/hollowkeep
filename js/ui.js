@@ -52,7 +52,7 @@
   // ---------- title ----------
   function title() {
     hud.hidden = true;
-    main.innerHTML = '<div class="spacer"></div><h1>Hollowkeep</h1><p class="sub">Twenty days. A hungry keep. Several opinions about soup.</p>' +
+    main.innerHTML = '<div class="spacer"></div>' + '<div class="titleart"><svg viewBox="0 0 200 150" role="img" aria-label="A keep under a dark sky"><rect width="200" height="150" rx="14" fill="#10131a"/><circle cx="150" cy="34" r="14" fill="#d9d2b4"/><circle cx="156" cy="30" r="12" fill="#10131a"/><polygon points="0,150 0,110 40,90 80,105 120,85 160,100 200,88 200,150" fill="#1b2230"/><polygon points="0,150 0,125 50,112 100,126 150,114 200,124 200,150" fill="#141a14"/><polygon points="60,128 60,78 74,78 74,86 86,86 86,78 100,78 100,62 114,62 114,78 128,78 128,86 140,86 140,78 142,78 142,128" fill="#3a3f48"/><polygon points="60,128 60,78 74,78 74,86 86,86 86,128" fill="#4a505b"/><polygon points="94,128 94,106 101,98 108,106 108,128" fill="#0d1014"/><polygon points="100,62 100,40 126,48 100,54" fill="#c8493d"/><rect x="99" y="36" width="2" height="30" fill="#8b8f98"/><rect x="72" y="92" width="4" height="8" fill="#e0a040"/><rect x="124" y="92" width="4" height="8" fill="#e0a040"/></svg></div>' + '<h1>Hollowkeep</h1><p class="sub">Twenty days. A hungry keep. Several opinions about soup.</p>' +
       '<div class="card">Best score <b>' + meta.best + '</b> &middot; Reigns <b>' + meta.runs + '</b> &middot; Wins <b>' + meta.wins + '</b></div>' +
       heirloomPicker() + '<button class="btn primary" data-act="new">Begin a reign</button><div class="spacer"></div>' +
       '<p class="sub" style="font-size:13px">Judge by day, build, then hold the night. Sound is off. No timers in court.</p>';
@@ -115,13 +115,28 @@
   const CX = 172, CY = 210, rOf = pos => pos * 1.9167 - 1.33;
   const DIR = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
   const slotXY = (l, i) => { const r = rOf(C.balance.slotPos[i]); return [CX + DIR[l][0] * r, CY + DIR[l][1] * r]; };
+  // static scenery (seeded so it never shifts): trees, rocks, tufts
+  function scenery(seed) {
+    let q = seed >>> 0 || 7; const r = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);
+    let out = '';
+    for (let i = 0; i < 46; i++) {
+      const x = 8 + r() * 328, y = 8 + r() * 404;
+      if (Math.abs(x - CX) < 34 || Math.abs(y - CY) < 34) continue;           // keep lanes clear
+      if (Math.hypot(x - CX, y - CY) < 50) continue;
+      const k = r();
+      if (k < 0.55) { const h = 12 + r() * 12; out += '<polygon points="' + x + ',' + (y - h) + ' ' + (x + h * 0.45) + ',' + y + ' ' + (x - h * 0.45) + ',' + y + '" fill="' + (r() < 0.5 ? '#1f3a2a' : '#25452f') + '"/><polygon points="' + x + ',' + (y - h) + ' ' + (x + h * 0.45) + ',' + y + ' ' + x + ',' + y + '" fill="#00000030"/><rect x="' + (x - 1.5) + '" y="' + y + '" width="3" height="4" fill="#3b2a20"/>'; }
+      else if (k < 0.8) { const w = 5 + r() * 6; out += '<polygon points="' + (x - w) + ',' + y + ' ' + (x - w * 0.4) + ',' + (y - w * 0.8) + ' ' + (x + w * 0.5) + ',' + (y - w * 0.7) + ' ' + (x + w) + ',' + y + '" fill="#3a3f3c"/><polygon points="' + (x - w * 0.4) + ',' + (y - w * 0.8) + ' ' + (x + w * 0.5) + ',' + (y - w * 0.7) + ' ' + (x + w) + ',' + y + ' ' + x + ',' + y + '" fill="#2c312e"/>'; }
+      else out += '<path d="M' + (x - 4) + ' ' + y + ' l2 -6 l2 6 m1 0 l2 -8 l2 8" stroke="#2f4a35" stroke-width="1.5" fill="none"/>';
+    }
+    return out;
+  }
   function build() {
     const raided = {}; S.plan.groups.filter(g => !g.hidden).forEach(g => (raided[g.lane] = true));
-    let svg = '<svg class="map" viewBox="0 0 344 420" role="img" aria-label="Map of the keep with four lanes"><rect width="344" height="420" rx="14" fill="#161d18"/>';
+    let svg = '<svg class="map" viewBox="0 0 344 420" role="img" aria-label="Map of the keep with four lanes"><rect width="344" height="420" rx="14" fill="#18211b"/>' + scenery(S.day * 977 + 13);
     C.lanes.forEach(l => {
       const [dx, dy] = DIR[l], horiz = dx !== 0;
-      svg += horiz ? '<rect x="' + (dx > 0 ? CX : 0) + '" y="' + (CY - 24) + '" width="172" height="48" fill="' + (raided[l] ? '#3a2a28' : '#262c26') + '"/>'
-                   : '<rect x="' + (CX - 24) + '" y="' + (dy > 0 ? CY : 0) + '" width="48" height="210" fill="' + (raided[l] ? '#3a2a28' : '#262c26') + '"/>';
+      svg += horiz ? '<rect x="' + (dx > 0 ? CX : 0) + '" y="' + (CY - 24) + '" width="172" height="48" fill="' + (raided[l] ? '#4a2f2b' : '#3a3a30') + '"/>'
+                   : '<rect x="' + (CX - 24) + '" y="' + (dy > 0 ? CY : 0) + '" width="48" height="210" fill="' + (raided[l] ? '#4a2f2b' : '#3a3a30') + '"/>';
       const ex = CX + dx * 160, ey = CY + dy * 190 * (horiz ? 0.9 : 1);
       const lx = horiz ? CX + dx * 164 : CX + 0, ly = horiz ? CY : (dy > 0 ? 412 : 12);
       svg += '<text x="' + (horiz ? CX + dx * 160 : CX + 30) + '" y="' + (horiz ? CY + 36 : ly + (dy > 0 ? -2 : 8)) + '" fill="' + (raided[l] ? '#e8786a' : '#6a706a') + '" font-size="13" font-weight="700" text-anchor="middle">' + (raided[l] ? '▲ ' : '') + l + '</text>';
