@@ -1,28 +1,24 @@
-# Hollowkeep
+# Mashup Mayhem
 
-A bleak, dryly funny phone game. You rule a besieged northern keep for 20 days.
+A real-time card battler for your phone, in the spirit of Phone Destroyer and Clash Royale, starring 104 collectible parody characters
+(plumber brothers, speedy hedgehogs, space knights, cereal mascots, fairy-tale disasters...). Every character has stats and most have an
+ability that fires automatically on a cooldown: taunt, charge, heal, freeze, summon, clone, revive and more.
 
-**Play:** https://ardza.github.io/hollowkeep/ (needs GitHub Pages switched on: Settings > Pages > Deploy from branch > `main` / root). Open on a phone and "Add to Home Screen"; it works offline after the first load.
+**Play:** https://ardza.github.io/hollowkeep/  (add it to your Home Screen; it works offline after the first load)
 
 ## How to play
-Each day has three parts:
-1. **Court.** Three to five petitioners ask for things. Answer Yes, No or a Counter-offer. Each answer changes Gold, Food, Troops and Loyalty. Some answers are *promises* that come due days later (a lord you lend soldiers to may return them wounded, or turn on you).
-2. **Build.** The scout says which lanes (North, East, South, West) get hit tonight. Tap a slot to build a Wall, Archer Tower, Spike Trap, Barracks (+soldiers each dawn) or Granary (+food each dawn). Walls and towers can be chewed up by raiders.
-3. **Night.** Raiders (foot, riders, siege brutes, and a boss on night 20) march in. It plays out on its own; tap **Rally** and **Pour the Oil** when they are ready. Speed button for impatient rulers.
+- Hit **PLAY** to fight the next stage. Drag a card from your hand onto your half of the field (or tap a card, then tap the field).
+- Cards cost energy (the purple bar). Energy refills over time and doubles in the last minute.
+- Destroy the enemy base, or have more base left when the 3 minutes run out. Ties go to sudden death.
+- Wins give trophies, gold and chests. Chests give cards; copies plus gold upgrade cards. 60 stages, a boss every 10.
+- **Deck** tab: build your 8-card deck. **Cards** tab: your collection, stats, abilities and upgrades. **Road** tab: all stages.
 
-Food is eaten each dawn. Starvation costs loyalty and soldiers. You lose if the keep falls, loyalty hits zero (revolt), you starve three dawns running, or a broken promise catches up with you. Survive 20 nights to win. Each reign ends with a score and an epitaph. Progress autosaves.
+## Code
+Plain HTML/CSS/JS, no build step, no external requests, no sound.
+- `js/chars_a.js`, `js/chars_b.js` the 104 characters (data). `js/cards.js` spells, tokens, helpers and balance patches.
+- `js/battle.js` the match simulation and the computer opponent. `js/charart.js` all drawing (characters, cards, arenas).
+- `js/battleui.js` the battle screen. `js/screens.js` menus. `js/meta.js` progression and save. `js/ui.js` router.
+- `docs/SPEC.md` the design spec.
 
-## Files
-- `js/config.js` balance numbers, buildings, enemies, abilities
-- `js/petitions.js` petitions and promise flags (add more here)
-- `js/engine.js` rules, `js/night.js` night simulation, `js/epitaph.js`, `js/art.js` drawing, `js/ui.js` screens
-- `sw.js`, `manifest.webmanifest` offline and install support
-
-## Tests (plain Node, no installs)
-```
-node tests/data.test.js     # petition/flag data checks
-node tests/sim.test.js 1000 # 1000 random runs + sensible-bot runs, win rates, soft-lock check
-```
-Current balance: random play wins about 5-6%, a sensible bot about 50%.
-
-No frameworks, no external requests, no tracking. All art is drawn with SVG and canvas.
+## Tests
+`node tests/battle.test.js` checks the data, runs 2000 AI-vs-AI matches (no stuck games, every ability fires), and reports card win rates and AI skill levels.

@@ -477,9 +477,9 @@
     function unitSize(u) {
       const d = defOf(u.id);
       const ls = (d.look && d.look.size) || 1;
-      const base = u.token ? 27 : 36;
+      const base = u.token ? 34 : 46;
       const fromR = u.r ? u.r * 2.6 : 0;
-      return clamp(Math.max(base * ls, fromR), 18, 64);
+      return clamp(Math.max(base * ls, fromR), 22, 80);
     }
     function drawHpBar(x, y, w, f, sh, side) {
       ctx.fillStyle = '#000c';

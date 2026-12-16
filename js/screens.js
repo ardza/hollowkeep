@@ -347,7 +347,7 @@
 .ms-node.boss.cur{background:linear-gradient(#ff6a5a,#d83a2c)}
 .ms-node.lock{cursor:default}.ms-node.lock .ms-ico{width:26px;height:26px}
 .ms-node .ms-ico{width:28px;height:28px}
-.ms-node .ms-stars{position:absolute;bottom:-12px;left:50%;transform:translateX(-50%);display:flex;color:#ffd34d;font-size:14px;filter:drop-shadow(0 1px 0 #000)}
+.ms-node .ms-stars{position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);display:flex;color:#ffd34d;font-size:14px;filter:drop-shadow(0 1px 0 #000)}
 .ms-node.boss .ms-stars{transform:rotate(-45deg) translate(-50%,0);left:62%;bottom:-16px}
 .ms-stars .off{color:#3a3f4a}
 .ms-lab{font-size:13px;font-weight:800;line-height:1.2;padding:0 6px;min-width:0}
@@ -392,7 +392,7 @@
 .ms-summary .ms-grid{grid-template-columns:repeat(4,1fr)}
 .ms-sumtile{position:relative;animation:ms-fly .4s both}
 .ms-sumtile svg{width:100%;height:auto;display:block}
-.ms-sumtile .ms-x{position:absolute;right:-2px;bottom:2px;font-weight:900;font-size:17px;color:#fff;-webkit-text-stroke:1px #000;text-shadow:0 2px 0 #000}
+.ms-sumtile .ms-x{position:absolute;left:50%;transform:translateX(-50%);bottom:-24px;background:#141414;color:#fff;font-weight:900;font-size:13px;padding:2px 7px;border-radius:10px;border:2px solid #fff;z-index:2}
 /* result */
 .ms-result{justify-content:center;padding:20px 16px calc(24px + env(safe-area-inset-bottom))}
 .ms-banner{text-align:center;font-size:58px;line-height:1;font-weight:900;letter-spacing:.04em;-webkit-text-stroke:3px #1a0c00;text-shadow:0 6px 0 #0009;animation:ms-slam .6s cubic-bezier(.2,1.5,.4,1) both}
