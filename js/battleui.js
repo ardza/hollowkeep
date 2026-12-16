@@ -64,8 +64,8 @@
 .bui-slot{position:relative;aspect-ratio:72/100;touch-action:none;cursor:grab;transition:transform .12s ease-out,filter .15s}
 .bui-slot .cf,.bui-next .cf{width:100%}
 .bui-slot svg,.bui-next svg{display:block;width:100%;height:100%;pointer-events:none}
-.bui-slot .wait{position:absolute;left:3px;right:3px;top:3px;border-radius:8px 8px 0 0;background:linear-gradient(#0b0d1a99,#0b0d1a66);pointer-events:none}
-.bui-slot.poor .cf{filter:grayscale(.7) brightness(.85)}
+.bui-slot .wait{position:absolute;left:3px;right:3px;top:3px;border-radius:8px 8px 0 0;background:linear-gradient(#0b0d1a80,#0b0d1a40);border-bottom:2px solid #d77bffaa;pointer-events:none}
+.bui-slot.poor .cf{filter:saturate(.6)}
 .bui-slot.sel{transform:translateY(-12px) scale(1.04)}
 .bui-slot.sel::after{content:'';position:absolute;inset:-3px;border-radius:12px;border:3px solid #fff;box-shadow:0 0 14px #7ec0ff,0 0 4px #fff;pointer-events:none}
 .bui-slot.lift{opacity:.35;transform:translateY(-6px)}
@@ -477,7 +477,7 @@
     function unitSize(u) {
       const d = defOf(u.id);
       const ls = (d.look && d.look.size) || 1;
-      const base = u.token ? 24 : 32;
+      const base = u.token ? 27 : 36;
       const fromR = u.r ? u.r * 2.6 : 0;
       return clamp(Math.max(base * ls, fromR), 18, 64);
     }
@@ -533,10 +533,10 @@
           ctx.beginPath(); ctx.arc(x, y, d.range, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
         }
         const n = d.count || 1;
-        const sz = clamp(32 * ((d.look && d.look.size) || 1), 18, 64);
+        const sz = clamp(36 * ((d.look && d.look.size) || 1), 18, 64);
         ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff';
         ctx.beginPath(); ctx.ellipse(x, y, 18 + (n - 1) * 7, 8, 0, 0, 6.2832); ctx.fill();
-        ctx.globalAlpha = 0.62;
+        ctx.globalAlpha = 0.72;
         for (let k = 0; k < n; k++) {
           const ox = n === 1 ? 0 : (k - (n - 1) / 2) * 14, oy = n > 2 ? (k % 2 ? 6 : -4) : 0;
           try { art.drawChar(ctx, id, x + ox, y + oy, sz, { side: 'p', t: vt, face: -1 }); } catch (_) { /* ignore */ }
