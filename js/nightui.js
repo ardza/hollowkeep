@@ -189,7 +189,7 @@
     const MAXP = 260;
     const fx = !reduced;
     function addP(o) { if (fx && parts.length < MAXP) parts.push(o); }
-    function addText(x, y, s, col, life, size) { if (texts.length < 40) texts.push({ x, y, s, col, life: life || 0.9, max: life || 0.9, size: size || 11 }); }
+    function addText(x, y, s, col, life, size) { if (texts.length < 40) texts.push({ x: Math.max(34, Math.min(310, x)), y, s, col, life: life || 0.9, max: life || 0.9, size: size || 11 }); }
     function say(text, dur, kind) { if (banners.length < 4) banners.push({ text, dur: dur || 2.6, kind: kind || '' }); }
     function sparks(x, y, n, cols, spd) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = (0.4 + Math.random()) * (spd || 40); addP({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 14, g: 60, life: 0.35 + Math.random() * 0.3, max: 0.65, col: cols[i % cols.length], s: 1.4 + Math.random() * 1.4 }); } }
     function dust(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 8 + Math.random() * 22; addP({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 6, g: -4, life: 0.6 + Math.random() * 0.4, max: 1, col: '#8a7d68', s: 3 + Math.random() * 3, soft: true }); } }
