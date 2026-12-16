@@ -31,11 +31,12 @@
       v: 1, rs: (seed == null ? (Math.random() * 4294967296) : seed) | 0,
       day: 1, phase: 'court',
       gold: B.start.gold, food: B.start.food, troops: B.start.troops, loyalty: B.start.loyalty,
-      slots: {}, flags: {}, seen: {}, mods: null, plan: null, court: [], ci: 0, last: null,
+      deck: [], coll: [], imp: { walls: 0, turret: 0, barracks: 0, granary: 0 }, reward: null, flags: {}, seen: {}, mods: null, plan: null, court: [], ci: 0, last: null,
       starved: 0, perks: heirloom ? [heirloom] : [], stats: { yes: 0, no: 0, counter: 0, kills: 0, built: 0, lost: 0, promises: 0, betrayals: 0, deltas: { gold: 0, food: 0 } },
       lastBetrayal: -9, end: null, name: ''
     };
-    C().lanes.forEach(l => { s.slots[l] = [null, null, null]; });
+    s.deck = HK.cards.STARTER_DECK.map(id => ({ id, level: 1 })); s.coll = s.deck.map(c => ({ id: c.id, level: 1 }));
+    if (heirloom && HK.decrees.DECREES[heirloom] && HK.decrees.DECREES[heirloom].card) { /* reserved */ }
     s.name = pick(s, C().names.first) + ' ' + pick(s, C().names.by);
     startDay(s, true);
     return s;
@@ -79,11 +80,7 @@
       s.gold += B.incomeGoldBase + Math.floor(s.loyalty / B.incomeGoldPerLoyalty) + perk(s, 'goldDay');
       s.food += B.incomeFood + perk(s, 'foodDay');
       s.troops += perk(s, 'troopsDay'); s.loyalty += perk(s, 'loyDay');
-      C().lanes.forEach(l => s.slots[l].forEach(b => {
-        if (!b) return;
-        if (b.type === 'barracks') s.troops += C().buildings.barracks.troopsPerDay;
-        if (b.type === 'granary') s.food += C().buildings.granary.foodPerDay;
-      }));
+      s.troops += s.imp.barracks * C().improvements.barracks.per; s.food += s.imp.granary * C().improvements.granary.per;
       // eating
       const eat = Math.ceil((B.eatBase + Math.ceil(s.troops * B.eatPerTroop)) * perk(s, 'eatMult', 1));
       let text = 'Dawn. The keep eats ' + eat + ' food.';
@@ -201,90 +198,77 @@
   }
   function skipToBuild(s) { s.ci = s.court.length - 1; }
 
-  // ---------- raid plan ----------
+  // ---------- raid plan (what the scout sees) ----------
   function makePlan(s) {
-    const W = C().waves, day = s.day, lanes = C().lanes;
-    const count = t => { const w = W[t]; return day < w.from ? 0 : Math.floor(w.base + w.perDay * (day - w.from + 1)); };
-    const total = { foot: count('foot'), rider: count('rider'), brute: count('brute') };
-    const k = C().lanesByDay[day - 1];
-    const shuffled = lanes.slice().sort(() => rnd(s) - 0.5);
-    const chosen = shuffled.slice(0, k);
-    const groups = chosen.map(l => ({ lane: l, foot: 0, rider: 0, brute: 0, boss: 0, hidden: false }));
-    ['foot', 'rider', 'brute'].forEach(t => { for (let i = 0; i < total[t]; i++) groups[i % k][t]++; });
-    if (day === W.bossDay) {
-      const bl = pick(s, lanes);
-      let g = groups.find(x => x.lane === bl) || groups[0];
-      g.boss = 1;
-      groups.forEach(x => { x.foot += Math.ceil(W.bossEscort.foot / 4); x.rider += Math.ceil(W.bossEscort.rider / 4); x.brute += Math.ceil(W.bossEscort.brute / 4); });
-    }
-    if (day >= 3 && k < 4 && rnd(s) < C().balance.scoutStrayChance) {
-      const rest = lanes.filter(l => !chosen.includes(l));
-      groups.push({ lane: pick(s, rest), foot: 2 + Math.floor(day / 4), rider: 0, brute: 0, boss: 0, hidden: true });
-    }
-    (s.mods.raids || []).forEach(r => {
-      let g = groups.find(x => x.lane === r.lane && !x.hidden && !x.tag);
-      if (!g) { g = { lane: r.lane, foot: 0, rider: 0, brute: 0, boss: 0, hidden: false, tag: r.tag }; groups.push(g); }
-      g[r.type] += r.n;
-    });
-    s.plan = { groups };
+    s.plan = { extra: (s.mods.raids || []).map(r => ({ type: r.type, n: r.n, tag: r.tag })) };
   }
-  function groupPower(g) { const E = C().enemies; return g.foot * E.foot.hp + g.rider * E.rider.hp + g.brute * E.brute.hp + g.boss * E.boss.hp; }
   function scoutReport(s) {
-    const out = [];
-    s.plan.groups.filter(g => !g.hidden).forEach(g => {
-      const pw = groupPower(g);
-      const size = g.boss ? 'a warhost behind a great banner' : pw < 120 ? 'a handful' : pw < 300 ? 'a band' : pw < 600 ? 'a warband' : 'a horde';
-      const bits = [];
-      if (g.rider) bits.push('hoofbeats');
-      if (g.brute) bits.push('siege brutes');
-      out.push({ lane: g.lane, size, bits, tag: g.tag, boss: !!g.boss });
-    });
-    return out;
+    const w = HK.cards.waves(s.day, { extra: s.plan.extra });
+    const by = {};
+    w.spawns.forEach(sp => { by[sp.type] = (by[sp.type] || 0) + (sp.n || 1); });
+    const total = Object.values(by).reduce((a, b) => a + b, 0);
+    const names = { foot: 'raiders', rider: 'riders', slinger: 'slingers', brute: 'siege brutes', ramlord: 'the Ashen Ram-Lord' };
+    return { total, by, boss: !!w.boss, tagged: s.plan.extra.some(e => e.tag), line: Object.keys(by).map(k => by[k] + ' ' + (names[k] || k)).join(', ') };
   }
 
-  // ---------- build ----------
-  function canPlace(s, lane, slot, type) {
-    const b = C().buildings[type];
-    return !!b && !s.slots[lane][slot] && s.gold >= b.cost;
+  // ---------- keep works + card forge (spend gold between battles) ----------
+  function impCost(s, id) { const d = C().improvements[id], lv = s.imp[id]; return lv >= d.max ? null : d.cost[lv]; }
+  function buyImprovement(s, id) {
+    const c = impCost(s, id); if (c == null || s.gold < c) return false;
+    s.gold -= c; s.imp[id]++; return true;
   }
-  function place(s, lane, slot, type) {
-    if (!canPlace(s, lane, slot, type)) return false;
-    s.gold -= C().buildings[type].cost; s.stats.built++;
-    s.slots[lane][slot] = { type, hp: C().buildings[type].hp };
+  function upgradeCard(s, id) {
+    const c = s.coll.find(x => x.id === id); if (!c || c.level >= 5) return false;
+    const cost = HK.cards.upgradeCost(c.level); if (s.gold < cost) return false;
+    s.gold -= cost; c.level++;
+    const d = s.deck.find(x => x.id === id); if (d) d.level = c.level;
     return true;
   }
-  // a sensible default defence the player can accept or tweak
-  function suggestBuild(s) {
-    const lanes = s.plan.groups.filter(g => !g.hidden).map(g => g.lane), has = (l, t) => s.slots[l].some(b => b && b.type === t);
-    let n = 0;
-    const tryP = (l, i, t) => { if (place(s, l, i, t)) n++; };
-    lanes.forEach(l => { if (!s.slots[l][0]) tryP(l, 0, 'wall'); });
-    lanes.forEach(l => { if (!s.slots[l][2]) tryP(l, 2, 'tower'); });
-    if (s.food < 40 || s.day % 2) C().lanes.filter(l => !lanes.includes(l)).some(l => { if (C().lanes.some(x => has(x, 'granary'))) return true; return [2, 1, 0].some(i => !s.slots[l][i] && place(s, l, i, 'granary') && ++n); });
-    lanes.forEach(l => { if (!s.slots[l][1]) tryP(l, 1, 'tower'); });
-    C().lanes.filter(l => !lanes.includes(l)).some(l => { if (C().lanes.some(x => has(x, 'barracks'))) return true; return [2, 1, 0].some(i => !s.slots[l][i] && place(s, l, i, 'barracks') && ++n); });
-    lanes.forEach(l => { if (!s.slots[l][1]) tryP(l, 1, 'trap'); });
-    return n;
+  function toggleDeck(s, id) {
+    const i = s.deck.findIndex(x => x.id === id), c = s.coll.find(x => x.id === id);
+    if (i >= 0) { if (s.deck.length <= 4) return false; s.deck.splice(i, 1); return true; }
+    if (!c || s.deck.length >= 8) return false;
+    s.deck.push({ id, level: c.level }); return true;
   }
-  function sell(s, lane, slot) {
-    const b = s.slots[lane][slot]; if (!b) return false;
-    s.gold += Math.floor(C().buildings[b.type].cost * C().balance.refund);
-    s.slots[lane][slot] = null; return true;
+  function battleOpts(s) {
+    const B = C().balance, I = C().improvements;
+    const mods = s.mods;
+    return {
+      day: s.day, seed: (s.rs ^ (s.day * 7919)) | 0,
+      deck: s.deck.map(d => ({ id: d.id, level: d.level })),
+      garrison: Math.min(8, Math.round(s.troops / 2.5)) + Math.floor(mods.ally / 3),
+      regenMult: 0.85 + s.loyalty / 250,
+      startEnergy: 4,
+      keepHpBonus: s.imp.walls * I.walls.per + (mods.keepHp || 0) + perk(s, 'keepHp'),
+      turretDmg: 6 + s.imp.turret * I.turret.per, turretMult: mods.towerMult,
+      extraEnemies: (s.plan.extra || []).map(e => ({ type: e.type, n: e.n })),
+      starving: s.starved > 0
+    };
   }
 
-  // ---------- night resolution ----------
-  function applyNightResult(s, r) {
-    s.stats.kills += r.kills;
-    s.troops = Math.max(0, s.troops - r.troopsLost);
-    s.gold += Math.round(r.bounty * perk(s, 'bountyMult', 1));
-    r.destroyed.forEach(d => { s.slots[d.lane][d.slot] = null; s.stats.lost++; });
-    C().lanes.forEach(l => s.slots[l].forEach(b => { if (b) b.hp = C().buildings[b.type].hp; }));
+  // ---------- battle resolution ----------
+  function applyBattleResult(s, r) {
+    s.stats.kills += r.kills || 0;
+    s.gold += Math.round((r.bounty || 0) * perk(s, 'bountyMult', 1));
+    s.troops = Math.max(0, s.troops - Math.ceil((r.unitsLost || 0) / 6));
     clampRes(s);
-    s.nightReport = { won: r.won, kills: r.kills, troopsLost: r.troopsLost, bounty: r.bounty, lost: r.destroyed.length, day: s.day };
+    s.nightReport = { won: r.won, how: r.how, kills: r.kills, bounty: r.bounty, day: s.day };
     if (!r.won) { endRun(s, s.mods.betrayal ? 'promise' : 'keep'); return; }
     if (s.day >= C().days) { endRun(s, 'victory'); return; }
-    s.day++;
-    startDay(s, false);
+    // reward: pick 1 of 3 cards (a duplicate levels the card up)
+    const pool = HK.cards.UNLOCK_POOL.slice(), opts = [];
+    const own = id => s.coll.find(c => c.id === id);
+    while (opts.length < 3 && pool.length) { const id = pool.splice(Math.floor(rnd(s) * pool.length), 1)[0]; if (!own(id) || own(id).level < 5) opts.push(id); }
+    s.reward = { opts, how: r.how };
+    s.phase = 'reward';
+  }
+  function takeReward(s, id) {
+    if (id) {
+      const c = s.coll.find(x => x.id === id);
+      if (c) { c.level = Math.min(5, c.level + 1); const d = s.deck.find(x => x.id === id); if (d) d.level = c.level; }
+      else { s.coll.push({ id, level: 1 }); if (s.deck.length < 8) s.deck.push({ id, level: 1 }); }
+    }
+    s.reward = null; s.day++; startDay(s, false);
   }
 
   // ---------- end of run ----------
@@ -307,6 +291,6 @@
     s.end.epitaph = HK.epitaph ? HK.epitaph.make(s, s.end) : (win ? 'It held.' : 'It fell.');
   }
 
-  HK.engine = { perk, takeDecree, suggestBuild, newRun, startDay, rnd, rint, pick, applyFx, choose, nextCourt, skipToBuild, currentItem, petById, petText, scoutReport, canPlace, place, sell, applyNightResult, checkEnd, endRun, groupPower, setFlag };
+  HK.engine = { perk, takeDecree, buyImprovement, impCost, upgradeCard, toggleDeck, battleOpts, applyBattleResult, takeReward, newRun, startDay, rnd, rint, pick, applyFx, choose, nextCourt, skipToBuild, currentItem, petById, petText, scoutReport, checkEnd, endRun, setFlag };
   if (typeof module !== 'undefined') module.exports = HK.engine;
 })(typeof window !== 'undefined' ? window : globalThis);

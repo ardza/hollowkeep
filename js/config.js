@@ -53,6 +53,14 @@
       bossEscort: { foot: 4, rider: 4, brute: 1 }
     },
 
+    // permanent keep works, bought with gold between battles
+    improvements: {
+      walls:    { name: 'Thicker Walls',  per: 40, max: 3, cost: [40, 75, 120], desc: '+40 keep HP per level.' },
+      turret:   { name: 'Gate Ballista',  per: 4,  max: 3, cost: [45, 80, 125], desc: 'The keep\'s own arrows hit +4 harder per level.' },
+      barracks: { name: 'Barracks',       per: 1,  max: 3, cost: [40, 70, 110], desc: '+1 soldier each dawn per level.' },
+      granary:  { name: 'Granary',        per: 3,  max: 3, cost: [35, 65, 100], desc: '+3 food each dawn per level.' }
+    },
+
     buildings: {
       wall:     { name: 'Wall',         cost: 18, hp: 150, blocks: true,  desc: 'Stops raiders in their tracks while they chew on it.' },
       tower:    { name: 'Archer Tower', cost: 32, hp: 45, blocks: true,  range: 30, dmg: 11, rate: 0.8, desc: 'Shoots raiders on its lane. Better with more soldiers.' },
