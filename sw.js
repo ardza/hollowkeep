@@ -1,5 +1,5 @@
 // Hollowkeep service worker: cache everything on first load so the game works offline.
-const CACHE = 'hollowkeep-v2';
+const CACHE = 'hollowkeep-v3';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'js/config.js', 'js/petitions.js', 'js/art.js', 'js/decrees.js', 'js/engine.js', 'js/night.js', 'js/sound.js', 'js/nightui.js', 'js/epitaph.js', 'js/ui.js', 'js/main.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

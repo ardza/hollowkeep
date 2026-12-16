@@ -41,7 +41,7 @@ canvas{width:100%;display:block;border-radius:14px;background:#161d18}
 .score{font-size:42px;font-weight:800;text-align:center;color:var(--gold)}
 .lane{display:flex;gap:8px;align-items:center;padding:4px 0}
 .lane b{width:56px}
-@media (prefers-reduced-motion:no-preference){.card{animation:in .18s ease-out}@keyframes in{from{opacity:.4;transform:translateY(4px)}}}
+@media (prefers-reduced-motion:no-preference){.card{animation:in .18s ease-out}@keyframes in{from{opacity:.8;transform:translateY(3px)}}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 .chip.warn{background:#4a2420;color:#ffb4a8}
