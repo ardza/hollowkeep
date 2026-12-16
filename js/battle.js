@@ -6,7 +6,7 @@
   const CARDS = () => HK.cards;
 
   // ---------- constants ----------
-  const W = 360, H = 600, BASE_R = 40, BASE_HP = 3000;
+  const W = 360, H = 600, BASE_R = 40, BASE_HP = 4500;
   const BASES = { p: { x: 180, y: 548 }, e: { x: 180, y: 52 } };
   const ZONE = { p: { x0: 20, x1: 340, y0: 330, y1: 520 }, e: { x0: 20, x1: 340, y0: 80, y1: 270 } };
   const TURRET = { range: 150, dmg: 60, rate: 1.0 };

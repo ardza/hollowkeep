@@ -52,6 +52,29 @@
       quip: 'Has a bone to pick.', look: { body: 'slim', skin: '#f1ede1', outfit: '#d8d2bf', outfit2: '#2b2b2b', head: 'bald', hairColor: '#f1ede1', face: 'grin', prop: 'sword', propColor: '#b9c2cc', extra: 'none', size: 0.85 } }
   ].map(t => Object.assign({ type: 'token', token: true, rarity: 'common', cost: 0, count: 1, targets: 'any', splash: 0, ability: null, franchise: 'Token', parodyOf: 'engine token' }, t));
 
+  // ---------- balance patches (from AI-vs-AI testing; applied on top of the character files) ----------
+  const BALANCE = {
+    a_smugg:             { ability: { kind: 'volley', cd: 6, n: 4, dmgMult: 0.9 }, splash: 20, hpMult: 0.85, dmgMult: 0.85 },
+    b_godzirra:          { ability: { kind: 'stomp', cd: 9, r: 75, dmgMult: 1.6, stun: 0.8 }, hpMult: 0.85 },
+    b_zeuss:             { ability: { kind: 'volley', cd: 6, n: 3, dmgMult: 1.3 }, hpMult: 0.9 },
+    b_terminutter:       { ability: { kind: 'revive', cd: 0, hpFrac: 0.4 } },
+    a_gokoo:             { ability: { kind: 'rage', cd: 6, dur: 4, atk: 1.6, spd: 1.4 } },
+    a_smash_bandicrunch: { speed: 65, hpMult: 1.35, dmgMult: 1.15 },
+    b_lucky_mcmallow:    { ability: { kind: 'energy', cd: 8, amt: 1 }, hpMult: 1.3 },
+    b_punch_bowlington:  { hpMult: 1.25, dmgMult: 1.2 },
+    a_tailz:             { ability: { kind: 'aura', cd: 0, r: 70, spd: 0.25, atk: 0.15 } },
+    b_pork_chops: { hpMult: 1.1 }, a_robbin: { hpMult: 1.1 }, a_slimey_blues: { hpMult: 1.1 }, b_snip_crinkle_plop: { hpMult: 1.1 },
+    b_werewoof:          { ability: { kind: 'fear', cd: 8, r: 80, dur: 2 } }
+  };
+  function patchChar(c) {
+    const b = BALANCE[c.id]; if (!b) return c;
+    const o = Object.assign({}, c);
+    Object.keys(b).forEach(k => { if (k !== 'hpMult' && k !== 'dmgMult') o[k] = b[k]; });
+    if (b.hpMult) o.hp = Math.round(o.hp * b.hpMult);
+    if (b.dmgMult) o.dmg = Math.round(o.dmg * b.dmgMult);
+    return o;
+  }
+
   // ---------- normalisation (protects the engine from data slips) ----------
   const num = (v, d, lo, hi) => { v = Number(v); if (!isFinite(v)) v = d; return Math.max(lo, Math.min(hi, v)); };
   function projFor(c) {
@@ -100,7 +123,7 @@
     const seen = {}, chars = [];
     s.forEach(arr => arr.forEach(c => {
       if (!c || typeof c.id !== 'string' || seen[c.id]) return;
-      seen[c.id] = 1; chars.push(normChar(c));
+      seen[c.id] = 1; chars.push(normChar(patchChar(c)));
     }));
     const map = {};
     chars.forEach(c => { map[c.id] = c; });
