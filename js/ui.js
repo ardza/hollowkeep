@@ -1,0 +1,225 @@
+/* Hollowkeep: screens and input. Reads/writes the engine state `S`; saves after every action. */
+(function (root) {
+  'use strict';
+  const HK = (root.HK = root.HK || {});
+  const C = HK.config, E = HK.engine, A = HK.art, N = HK.night;
+  const $ = s => document.querySelector(s);
+  const main = $('#main'), hud = $('#hud');
+  let S = null, meta = { best: 0, runs: 0, wins: 0, epitaphs: [] }, night = null, raf = 0, speed = 1, sheet = null;
+  const KEY = 'hollowkeep.v1';
+
+  // ---------- saving ----------
+  function load() {
+    try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j) { meta = Object.assign(meta, j.meta || {}); S = j.run && j.run.v === 1 ? j.run : null; } } catch (e) { S = null; }
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ meta, run: S })); } catch (e) { /* private mode: play on */ } }
+
+  // ---------- helpers ----------
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function deltas(d) {
+    const ks = Object.keys(d || {});
+    if (!ks.length) return '';
+    return '<div class="deltas">' + ks.map(k => '<span class="d ' + (d[k] > 0 ? 'up' : 'dn') + '">' + C.resourceNames[k] + ' ' + (d[k] > 0 ? '+' : '') + d[k] + '</span>').join('') + '</div>';
+  }
+  function renderHud() {
+    if (!S || S.phase === 'title') { hud.hidden = true; return; }
+    hud.hidden = false;
+    hud.innerHTML = '<span class="day">Day ' + Math.min(S.day, C.days) + '/' + C.days + '</span>' +
+      C.resources.map(r => '<span class="chip ' + r + '" title="' + C.resourceNames[r] + '"><i></i>' + S[r] + '</span>').join('');
+  }
+  const laneName = l => C.laneNames[l];
+
+  // ---------- render dispatcher ----------
+  function render() {
+    cancelAnimationFrame(raf);
+    renderHud();
+    if (!S) return title();
+    if (S.phase === 'court') return court();
+    if (S.phase === 'build') return build();
+    if (S.phase === 'night') return nightScreen();
+    if (S.phase === 'end') return endScreen();
+  }
+  function go() { save(); render(); main.scrollTop = 0; }
+
+  // ---------- title ----------
+  function title() {
+    hud.hidden = true;
+    main.innerHTML = '<div class="spacer"></div><h1>Hollowkeep</h1><p class="sub">Twenty days. A hungry keep. Several opinions about soup.</p>' +
+      '<div class="card">Best score <b>' + meta.best + '</b> &middot; Reigns <b>' + meta.runs + '</b> &middot; Wins <b>' + meta.wins + '</b></div>' +
+      '<button class="btn primary" data-act="new">Begin a reign</button><div class="spacer"></div>' +
+      '<p class="sub" style="font-size:13px">Judge by day, build, then hold the night. Sound is off. No timers in court.</p>';
+  }
+
+  // ---------- court ----------
+  function court() {
+    const it = E.currentItem(S);
+    if (!it) { S.phase = 'build'; return build(); }
+    if (S.last && it.t === 'pet') return petitionResult(it);
+    if (it.t === 'news') {
+      main.innerHTML = '<div class="spacer"></div><div class="card"><h2>' + esc(it.title) + '</h2><p class="speech">' + esc(it.text) + '</p>' + deltas(it.d) + '</div><div class="spacer"></div><button class="btn primary" data-act="next">Continue</button>';
+    } else if (it.t === 'scout') {
+      const rep = E.scoutReport(S), strays = S.plan.groups.some(g => g.hidden);
+      main.innerHTML = '<div class="card"><h2>The Scout Returns</h2><p class="speech">"Raiders tonight. I counted them as best I could, while hiding."</p>' +
+        rep.map(r => '<div class="lane"><b>' + laneName(r.lane) + '</b><span>' + esc(r.size) + (r.bits.length ? ', ' + r.bits.join(', ') : '') + (r.tag ? ' (familiar banners)' : '') + '</span></div>').join('') +
+        '<p class="title">The scout is usually right. Usually.</p></div><div class="spacer"></div><button class="btn primary" data-act="next">To the ramparts</button>';
+    } else {
+      const p = E.petById(it.id);
+      main.innerHTML = '<div class="portrait">' + A.portrait(p.look, p.tint, p.id) + '</div>' +
+        '<div class="card"><div class="who">' + esc(p.who) + '</div><div class="title">' + esc(p.title) + '</div><p class="speech">' + esc(E.petText(S, p)) + '</p></div>' +
+        '<div class="choices">' + p.choices.map((c, i) => '<button class="btn ' + c.kind + '" data-act="choose" data-i="' + i + '">' + esc(c.label) + '</button>').join('') + '</div>' +
+        '<div class="sub" style="font-size:12px">Petitioner ' + (S.court.slice(0, S.ci + 1).filter(x => x.t === 'pet').length) + ' of ' + S.court.filter(x => x.t === 'pet').length + '</div>';
+    }
+  }
+  function petitionResult(it) {
+    const p = E.petById(it.id);
+    main.innerHTML = '<div class="portrait">' + A.portrait(p.look, p.tint, p.id) + '</div>' +
+      '<div class="card"><p class="speech">' + esc(S.last.text) + '</p>' + deltas(S.last.d) + '</div><div class="spacer"></div><button class="btn primary" data-act="next">Next</button>';
+  }
+
+  // ---------- build ----------
+  const CX = 172, CY = 210, rOf = pos => pos * 1.9167 - 1.33;
+  const DIR = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
+  const slotXY = (l, i) => { const r = rOf(C.balance.slotPos[i]); return [CX + DIR[l][0] * r, CY + DIR[l][1] * r]; };
+  function build() {
+    const raided = {}; S.plan.groups.filter(g => !g.hidden).forEach(g => (raided[g.lane] = true));
+    let svg = '<svg class="map" viewBox="0 0 344 420" role="img" aria-label="Map of the keep with four lanes"><rect width="344" height="420" rx="14" fill="#161d18"/>';
+    C.lanes.forEach(l => {
+      const [dx, dy] = DIR[l], horiz = dx !== 0;
+      svg += horiz ? '<rect x="' + (dx > 0 ? CX : 0) + '" y="' + (CY - 24) + '" width="172" height="48" fill="' + (raided[l] ? '#3a2a28' : '#262c26') + '"/>'
+                   : '<rect x="' + (CX - 24) + '" y="' + (dy > 0 ? CY : 0) + '" width="48" height="210" fill="' + (raided[l] ? '#3a2a28' : '#262c26') + '"/>';
+      const ex = CX + dx * 160, ey = CY + dy * 190 * (horiz ? 0.9 : 1);
+      const lx = horiz ? CX + dx * 164 : CX + 0, ly = horiz ? CY : (dy > 0 ? 412 : 12);
+      svg += '<text x="' + (horiz ? CX + dx * 160 : CX + 30) + '" y="' + (horiz ? CY + 36 : ly + (dy > 0 ? -2 : 8)) + '" fill="' + (raided[l] ? '#e8786a' : '#6a706a') + '" font-size="13" font-weight="700" text-anchor="middle">' + (raided[l] ? '▲ ' : '') + l + '</text>';
+    });
+    svg += A.svgShapes(A.shapes.keep, CX - 30, CY - 30, 60);
+    C.lanes.forEach(l => [0, 1, 2].forEach(i => {
+      const [x, y] = slotXY(l, i), b = S.slots[l][i];
+      svg += '<circle cx="' + x + '" cy="' + y + '" r="20" fill="#0d110f" stroke="' + (b ? '#8b8f98' : '#4a5048') + '" stroke-width="1.5" stroke-dasharray="' + (b ? '0' : '4 3') + '"/>';
+      if (b) svg += A.svgShapes(A.shapes.buildings[b.type], x - 15, y - 15, 30);
+      else svg += '<text x="' + x + '" y="' + (y + 6) + '" fill="#5d655c" font-size="20" text-anchor="middle">+</text>';
+      svg += '<circle class="slot" data-act="slot" data-l="' + l + '" data-i="' + i + '" cx="' + x + '" cy="' + y + '" r="24" fill="transparent" style="cursor:pointer"/>';
+    }));
+    svg += '</svg>';
+    let panel = '';
+    if (sheet) {
+      const b = S.slots[sheet.l][sheet.i];
+      panel = '<div class="card sheet"><b>' + laneName(sheet.l) + ' lane, ' + ['outer', 'middle', 'inner'][sheet.i] + ' slot</b>' +
+        (b ? '<button class="btn" data-act="sell"><b>Clear ' + C.buildings[b.type].name + '</b><small>Refund ' + Math.floor(C.buildings[b.type].cost * C.balance.refund) + ' gold</small></button>'
+           : C.buildingOrder.map(t => { const d = C.buildings[t]; return '<button class="btn" data-act="place" data-t="' + t + '"' + (S.gold < d.cost ? ' disabled' : '') + '><b>' + d.name + ' &middot; ' + d.cost + ' gold</b><small>' + d.desc + '</small></button>'; }).join('')) +
+        '<button class="btn center" data-act="closesheet">Close</button></div>';
+    } else {
+      const rep = E.scoutReport(S);
+      panel = '<div class="card" style="font-size:14px"><b>Scout:</b> ' + rep.map(r => laneName(r.lane) + ' (' + r.size + (r.bits.length ? ', ' + r.bits.join(', ') : '') + ')').join('; ') + '. Tap a slot to build. Walls in front, towers behind.</div>';
+    }
+    main.innerHTML = svg + panel + '<button class="btn primary" data-act="night">Begin the night</button>';
+  }
+
+  // ---------- night ----------
+  function nightScreen() {
+    if (S.nightDone) return nightReport();
+    main.innerHTML = '<canvas id="cv" role="img" aria-label="The night defense"></canvas>' +
+      '<div class="card" style="padding:8px 12px"><div class="row" style="align-items:center"><span id="kp" style="flex:1">Keep</span><span id="tr">Troops</span></div><div class="bar"><b id="kb"></b></div><div id="msg" class="title" style="margin-top:4px">Raiders approach.</div></div>' +
+      '<div class="row"><button class="btn ab center" data-act="ab" data-n="rally"><span class="cdf" id="cd-rally"></span><span><b>Rally</b><small>Troops fight harder</small></span></button>' +
+      '<button class="btn ab center" data-act="ab" data-n="oil"><span class="cdf" id="cd-oil"></span><span><b>Pour the Oil</b><small>Scalds the busiest lane</small></span></button></div>' +
+      '<button class="btn center" data-act="speed" id="spd">Speed ×' + speed + '</button>';
+    const cv = $('#cv'), dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 340;
+    cv.width = w * dpr; cv.height = w * dpr * 420 / 344; cv.style.height = (w * 420 / 344) + 'px';
+    const ctx = cv.getContext('2d'), k = cv.width / 344;
+    night = N.create(S);
+    let last = performance.now();
+    const loop = now => {
+      let dt = Math.min(0.1, (now - last) / 1000); last = now;
+      let rem = dt * speed;
+      while (rem > 0 && !night.done) { const d = Math.min(0.1, rem); N.step(night, d); rem -= d; }
+      drawNight(ctx, k);
+      hudNight();
+      if (night.done) { finishNight(); return; }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+  }
+  function hudNight() {
+    const n = night; if (!n) return;
+    const p = id => document.getElementById(id);
+    p('kp').textContent = 'Keep ' + Math.max(0, Math.ceil(n.keepHp)) + '/' + n.keepMax;
+    p('tr').textContent = 'Troops ' + (n.troops + n.ally);
+    p('kb').style.width = Math.max(0, 100 * n.keepHp / n.keepMax) + '%';
+    p('kb').style.background = n.keepHp < n.keepMax * 0.35 ? 'var(--danger)' : 'var(--food)';
+    ['rally', 'oil'].forEach(a => { p('cd-' + a).style.width = (100 * n.cd[a] / C.abilities[a].cd) + '%'; });
+    p('msg').textContent = n.total - n.spawns.length - n.kills > 0 ? 'Raiders on the field: ' + n.enemies.length + (n.spawns.length ? ' (more coming)' : '') : 'Raiders approach.';
+  }
+  function drawNight(ctx, k) {
+    const n = night;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.fillStyle = '#161d18'; ctx.fillRect(0, 0, 344, 420);
+    C.lanes.forEach(l => {
+      const [dx, dy] = DIR[l];
+      ctx.fillStyle = n.oilFx && n.oilFx.lane === l ? '#6a4a1c' : '#262c26';
+      if (dx) ctx.fillRect(dx > 0 ? CX : 0, CY - 24, 172, 48); else ctx.fillRect(CX - 24, dy > 0 ? CY : 0, 48, 210);
+    });
+    A.drawShapes(ctx, A.shapes.keep, CX, CY, 60);
+    if (n.rallyT > 0) { ctx.strokeStyle = '#6f93c9'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(CX, CY, 38, 0, 7); ctx.stroke(); }
+    const pt = (l, pos, off) => [CX + DIR[l][0] * rOf(pos) - DIR[l][1] * (off || 0), CY + DIR[l][1] * rOf(pos) + DIR[l][0] * (off || 0)];
+    n.blds.forEach(b => {
+      if (!b.alive) return;
+      const [x, y] = pt(b.lane, b.pos);
+      A.drawShapes(ctx, A.shapes.buildings[b.type], x, y, 30);
+      if (b.hp < b.max && b.type !== 'trap') { ctx.fillStyle = '#000a'; ctx.fillRect(x - 12, y + 14, 24, 3); ctx.fillStyle = '#c8493d'; ctx.fillRect(x - 12, y + 14, 24 * Math.max(0, b.hp / b.max), 3); }
+      if (b.shot && n.t - b.shotT < 0.15 && b.shot.hp > 0) { const [ex, ey] = pt(b.lane, b.shot.pos); ctx.strokeStyle = '#d9c88a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke(); }
+    });
+    n.enemies.forEach(e => {
+      const [x, y] = pt(e.lane, e.pos, ((e.id * 7) % 5 - 2) * 4);
+      const sz = e.type === 'boss' ? 64 : e.type === 'brute' ? 38 : 28;
+      A.drawShapes(ctx, A.shapes.enemies[e.type], x, y, sz);
+      if (e.hp < e.max) { ctx.fillStyle = '#000a'; ctx.fillRect(x - 9, y - sz / 2 - 4, 18, 3); ctx.fillStyle = '#c8493d'; ctx.fillRect(x - 9, y - sz / 2 - 4, 18 * Math.max(0, e.hp / e.max), 3); }
+    });
+  }
+  function finishNight() {
+    const r = N.result(night);
+    S.nightResult = r; S.nightDone = true; night = null;
+    go();
+  }
+  function nightReport() {
+    const r = S.nightResult;
+    main.innerHTML = '<div class="spacer"></div><div class="card"><h2>' + (r.won ? 'The keep holds' : 'The keep falls') + '</h2><p class="speech">' +
+      (r.won ? 'Dawn finds the walls standing and the soup cold. ' : 'The gate gives way. ') + 'Raiders felled: ' + r.kills + '. Soldiers lost: ' + r.troopsLost + '. Buildings lost: ' + r.destroyed.length + '. Spoils: ' + r.bounty + ' gold.</p></div><div class="spacer"></div>' +
+      '<button class="btn primary" data-act="dawn">' + (r.won ? (S.day >= C.days ? 'See the dawn' : 'Welcome the morning') : 'Face the end') + '</button>';
+  }
+
+  // ---------- end ----------
+  function endScreen() {
+    const e = S.end, why = { keep: 'The keep fell', famine: 'Famine', revolt: 'Revolt', promise: 'A broken promise', victory: 'Victory: you held for twenty nights' }[e.cause];
+    const newBest = e.score > meta.best && !S.recorded;
+    if (!S.recorded) {
+      S.recorded = true; meta.runs++; if (e.win) meta.wins++; if (e.score > meta.best) meta.best = e.score;
+      meta.epitaphs.unshift({ name: e.name, day: e.day, cause: e.cause, score: e.score, text: e.epitaph });
+      meta.epitaphs = meta.epitaphs.slice(0, 12); save();
+    }
+    main.innerHTML = '<h2 style="text-align:center">' + why + '</h2><div class="score">' + e.score + '</div>' +
+      '<p class="sub">' + (newBest ? 'A new best reign. ' : '') + 'Best ' + meta.best + ' &middot; reached day ' + Math.min(e.day, C.days) + '</p>' +
+      '<div class="card"><b>' + esc(e.name) + ', Warden of Hollowkeep</b><p class="ep">' + esc(e.epitaph) + '</p></div>' +
+      '<button class="btn primary" data-act="new">Begin a new reign</button>' +
+      '<div class="card past"><b>Past epitaphs</b>' + meta.epitaphs.slice(1, 8).map(x => '<p><b>' + esc(x.name) + '</b> (day ' + Math.min(x.day, C.days) + ', ' + x.score + '): ' + esc(x.text) + '</p>').join('') + '</div>';
+  }
+
+  // ---------- input ----------
+  document.addEventListener('click', ev => {
+    const t = ev.target.closest('[data-act]'); if (!t) return;
+    const a = t.dataset.act;
+    if (a === 'new') { S = E.newRun(); sheet = null; return go(); }
+    if (!S) return;
+    if (a === 'choose') { E.choose(S, +t.dataset.i); if (S.phase === 'court') { checkInstant(); } return go(); }
+    if (a === 'next') { E.nextCourt(S); sheet = null; return go(); }
+    if (a === 'slot') { sheet = { l: t.dataset.l, i: +t.dataset.i }; return render(); }
+    if (a === 'closesheet') { sheet = null; return render(); }
+    if (a === 'place') { E.place(S, sheet.l, sheet.i, t.dataset.t); sheet = null; return go(); }
+    if (a === 'sell') { E.sell(S, sheet.l, sheet.i); sheet = null; return go(); }
+    if (a === 'night') { S.phase = 'night'; S.nightDone = false; sheet = null; return go(); }
+    if (a === 'ab' && night) { N.useAbility(night, t.dataset.n); return; }
+    if (a === 'speed') { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; t.textContent = 'Speed ×' + speed; return; }
+    if (a === 'dawn') { const r = S.nightResult; S.nightDone = false; S.nightResult = null; E.applyNightResult(S, r); return go(); }
+  });
+  function checkInstant() { /* resource losses that end the run are handled when the player continues */ }
+
+  HK.ui = { start() { load(); if (S && S.phase === 'night' && !S.nightDone) { /* resume: night restarts */ } render(); } };
+})(window);
