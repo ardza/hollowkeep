@@ -23,7 +23,7 @@
       '.nu-card{background:var(--panel,#1e232b);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}' +
       '.nu-top{display:flex;align-items:center;gap:8px}' +
       '.nu-keep{flex:1;min-width:0}.nu-keep .t{font-size:13px;font-weight:700;display:flex;justify-content:space-between}' +
-      '.nu-troops{font-weight:800;font-size:15px;display:flex;align-items:center;gap:4px;color:#9db8e6;min-width:48px;justify-content:center}' +
+      '.nu-troops{font-weight:800;font-size:15px;display:flex;align-items:center;gap:4px;color:#9db8e6;justify-content:center}' +
       '.nu-troops i{width:10px;height:10px;transform:rotate(45deg);background:#6f93c9;display:inline-block}' +
       '.nu-snd{width:44px;height:44px;border:0;border-radius:12px;background:var(--panel2,#272d37);color:#e8e2d0;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}' +
       '.nu-snd svg{width:24px;height:24px}' +
@@ -151,7 +151,7 @@
     mainEl.innerHTML =
       '<div class="nu-card"><div class="nu-top">' +
         '<div class="nu-keep"><div class="t"><span id="nu-kp">Keep</span><span style="color:var(--muted)">Night ' + S.day + '</span></div><div class="bar"><b id="nu-kb"></b></div></div>' +
-        '<div class="nu-troops" title="Soldiers"><i></i><span id="nu-tr">0</span></div>' +
+        '<div class="nu-troops" title="Soldiers"><i></i><span id="nu-tr">0</span><small style="font-weight:500;font-size:11px;opacity:.8">troops</small></div>' +
         '<button class="nu-snd" id="nu-snd" aria-label="Sound"></button></div>' +
         '<div class="nu-strip" id="nu-strip">' + types.map(t => '<span><canvas width="48" height="48" data-t="' + t + '"></canvas><b id="nu-c-' + t + '"></b></span>').join('') + '<span style="margin-left:auto;font-weight:400;color:var(--muted)" id="nu-sq"></span></div></div>' +
       '<canvas id="nu-cv" role="img" aria-label="The night defense. Tap a lane to send your squad there."></canvas>' +
@@ -182,7 +182,7 @@
     resize();
 
     // ----- view state -----
-    let vt = 0, shake = 0, hurtA = 0, armed = false, finished = false, endAt = 0, stopped = false, raf = 0;
+    let lastKeepTxt = -9, keepAcc = 0, vt = 0, shake = 0, hurtA = 0, armed = false, finished = false, endAt = 0, stopped = false, raf = 0;
     const parts = [], texts = [], shots = [], banners = [];
     let banner = null;
     const sq = { x: CX, y: CY, init: false };
@@ -263,7 +263,7 @@
         }
         case 'bdestroyed': { const p = pt(e.lane, e.pos, 0); dust(p[0], p[1], 14); sparks(p[0], p[1], 8, ['#7d818b', '#4e525b', '#6b5440'], 50); shake = Math.max(shake, 3.5); play('brute'); addText(p[0], p[1] - 18, 'Destroyed', '#e8786a', 1.2, 11); break; }
         case 'smash': { shake = Math.max(shake, e.kind === 'boss' ? 3 : 2); const p = pt(e.lane, e.pos, 0); dust(p[0], p[1], 4); play('brute'); break; }
-        case 'keephit': { hurtA = 1; shake = Math.max(shake, clamp(1 + e.dmg * 0.4, 1.5, 4)); addText(CX + (Math.random() - 0.5) * 40, CY - 40, '-' + Math.max(1, Math.round(e.dmg)), '#ff7a6a', 1, 13); play('hit'); break; }
+        case 'keephit': { hurtA = 1; shake = Math.max(shake, clamp(1 + e.dmg * 0.4, 1.5, 4)); if (vt - lastKeepTxt > 0.6) { lastKeepTxt = vt; addText(CX + (Math.random() - 0.5) * 30, CY - 40, '-' + Math.max(1, Math.round(keepAcc + e.dmg)), '#ff7a6a', 1, 13); keepAcc = 0; } else keepAcc += e.dmg; play('hit'); break; }
         case 'horn': if (wi.groups.length > 1) say('Horns sound in the ' + C.laneNames[e.lane], 2, 'horn'); play('horn'); break;
         case 'boss': say('The Ashen Ram-Lord approaches', 3.2, 'boss'); play('brute'); break;
         case 'rally': { for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; addP({ x: CX, y: CY, vx: Math.cos(a) * 55, vy: Math.sin(a) * 40, g: 0, life: 0.6, max: 0.6, col: '#6f93c9', s: 2.2 }); } addText(CX, CY - 46, 'Rally!', '#9db8e6', 1.3, 14); break; }
@@ -300,7 +300,9 @@
       const fade = clamp(Math.min(banner.t / 0.3, (banner.dur - banner.t) / 0.5), 0, 1);
       if (banner.t >= banner.dur) { banner = null; return; }
       const boss = banner.kind === 'boss', hint = banner.kind === 'hint';
-      ctx.save(); ctx.globalAlpha = fade; ctx.font = (hint ? '600 12px ' : 'bold 15px ') + 'Georgia,serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.save(); ctx.globalAlpha = fade; let fs = hint ? 12 : 15; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = (hint ? '600 ' : 'bold ') + fs + 'px Georgia,serif';
+      while (fs > 9 && ctx.measureText(banner.text).width > W - 40) { fs--; ctx.font = (hint ? '600 ' : 'bold ') + fs + 'px Georgia,serif'; }
       const tw = ctx.measureText(banner.text).width + 24, y = hint ? 40 : 22, h = hint ? 22 : 30;
       ctx.fillStyle = boss ? 'rgba(70,12,12,.85)' : 'rgba(10,12,16,.78)'; ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(CX - tw / 2, y - h / 2, tw, h, 8); else ctx.rect(CX - tw / 2, y - h / 2, tw, h);
@@ -431,7 +433,7 @@
       const fw = fog.width, fo = reduced ? 0 : (vt * 3 * k) % fw;
       ctx.globalAlpha = 0.9; ctx.drawImage(fog, -fo, 0); ctx.drawImage(fog, fw - fo, 0); ctx.globalAlpha = 1;
       ctx.drawImage(vig, 0, 0);
-      if (hurtA > 0) { ctx.globalAlpha = clamp(hurtA, 0, 1) * 0.8; ctx.drawImage(hurt, 0, 0); ctx.globalAlpha = 1; }
+      if (hurtA > 0) { ctx.globalAlpha = clamp(hurtA, 0, 1) * 0.6; ctx.drawImage(hurt, 0, 0); ctx.globalAlpha = 1; }
       ctx.setTransform(k, 0, 0, k, 0, 0);
       banDraw(dt);
     }
