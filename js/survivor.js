@@ -1,22 +1,29 @@
-/* Mashup Mayhem: Survivors - headless, deterministic run engine (no DOM, no sound). See docs/SURVIVOR_SPEC.md.
+/* Mashup Mayhem: Survivors - headless, deterministic run engine (no DOM, no sound). See docs/SURVIVOR_SPEC.md and docs/V2_SPEC.md.
    Hot loops avoid allocations: enemies, shots and gems are pooled constructor objects, collisions use a uniform grid
    (cell 64) centred on the hero.
 
    API (HK.run):
-     create({ seed, heroId, stage, meta, metaValues, recordEvents }) -> R   stage = arena id (or stageIndex); metaValues
-       (real bonuses) wins over meta (shop levels 0..5, converted with the shop's per-level values).
+     create({ seed, heroId, stage, meta, metaValues, recordEvents, heroLevel }) -> R   stage = arena id (or stageIndex); metaValues
+       (real bonuses) wins over meta (shop levels 0..5, converted with the shop's per-level values). heroLevel 1..10: +6% damage
+       (weapons and super) and +6% max HP per level above 1 (multiplicative). opts.superType overrides the super type (tests).
      step(R, dt)          dt clamped to 1/30; no-op while R.pending or R.over.
      setMove(R, dx, dy)   joystick vector, length clamped to 1.
-     setView(R, w, h)     visible world size (CSS px). Spawns appear just outside it; bombs clear it. Default 420x760.
+     setView(R, w, h)     visible world size (CSS px). Spawns appear just outside it; bombs and supers cover it. Default 420x760.
      choose(R, i)         level-up: applies R.choices[i]. Chest: grants ALL R.choices (any index confirms).
+     useSuper(R) -> bool  fires the hero's super if R.hero.superReady, nothing is pending, no super is running and the run is not over.
      giveUp(R)            ends the run (result.quit = true).
    R.hero: x, y, hp, max, speed, face(-1|1), dirX/dirY (facing unit vector), moving, level, xp, xpNext, inv.t (i-frames),
-     hurtT, kills, gold, revives.
+     hurtT, kills, gold, revives, superCharge (0..1), superReady, shieldT (> 0: a super makes the hero invulnerable; draw a
+     shield/bubble), dashing (true mid-dash).
+   R.superInfo: { type, name, desc, power, color, icon } (HK.weapons.heroSuper). R.supersUsed. R.rageT (> 0 during rage).
+   R.combo (kills with no gap > 1.6 s), R.comboBest, R.comboAt (R.t of the last kill; the combo breaks when R.t - R.comboAt > 1.6).
+   R.piggy: the live Piggy Bandit E or null (E.piggy = true, E.life = seconds left before it escapes).
    R.weapons[]: { id (evolution id once evolved), base (original weapon id), level, evo, kind, dmgDealt }.
    R.passives[]: { id, level }.   R.boss: the current boss/mini-boss E (null when none), E.name for the HP bar.
    E: id (char/token id), x, y, hp, max, r, size (draw height), speed, dmg, elite, boss, mini, final, tint, hurtT, slowT,
-     stunT, knock (knockback timer), shoots, ev (event swarm), straight (>0 = stampede runner).
-   S (R.shots) by kind; all have kind, x, y, vx, vy, r, t, life, weapon (id), evo, color, delay (skip drawing while > 0):
+     stunT, knock (knockback timer), shoots, ev (event swarm), straight (>0 = stampede runner), frozen (> 0: frozen solid by a
+     super, draw icy; it cannot move or hurt), piggy.
+   S (R.shots) by kind; all have kind, x, y, vx, vy, r, t, life, weapon (id), evo, color, delay (skip drawing while > 0), sup:
      projectile  ball / paper plane (weapon tells which), ang = heading
      spread      confetti shard, ang
      orbit       ramen bowl circling the hero, ang
@@ -27,17 +34,51 @@
      lob         barrel: x,y on the ground track, z = height above it, sx,sy -> tx,ty
      beam        laser from the hero: ang, len, wid
      nova        ring centred on the hero, r grows to maxR
-     summon      intern helper at x,y (id = token id to draw), ang 0|PI facing
+     summon      intern helper at x,y (id = token id to draw), ang 0|PI facing. sup = true: an ARMY super clone of the hero
+                 (id = hero id, weapon 'super', color = super color): draw the hero's chibi at about 0.7x scale; it slams down
+                 when its delay ends (t ~ 0) and lives until life.
      whip        slap rectangle from the hero: ang (0, PI, -PI/2, PI/2), len, wid
      rain        pizza falling onto x,y; z = height, r = splash radius
      mine        banana peel at x,y; maxR = blast radius; armed > 0 while arming
+     superbolt   BARRAGE super bolt (sup = true, weapon 'super', id = hero id, color = super color): homing star at x,y heading ang
      eshot       hostile bullet (hostile = true; boss = true for boss rings; id = shooter id)
-   R.fx[]: { kind:'dash', x, y, ang, len, w, t, life } boss dash telegraphs.
+   R.fx[]: { kind:'dash', x, y, ang, len, w, t, life } boss dash telegraphs, and one super record per super use:
+     { kind:'super', type, x, y, t, life, r, color, name, heroId, follow, maxR, ring, n, pts, pull, blastR, r0, w, h }
+     t runs 0 -> life (the record is removed at life). follow = true: the engine keeps x,y on the hero every step.
+     nova     x,y = where it fired. r = shockwave radius, grows to maxR (reaches past every screen corner) in ~0.55 s; fade after.
+     dash     pts (Float32Array) holds n points x0,y0,x1,y1,...: the start, then the end of each dash so far; while a dash runs
+              its last point is the hero's current position, so draw the polyline pts[0..n) as the trail. r = trail half-width.
+              3 dashes over ~0.6 s; each dash end makes a small burst (a 'boom' event, r 130). After the third, ring = radius of a
+              finale shockwave centred on the last point, growing to maxR over 0.35 s.
+     freeze   x,y = hero at fire; w,h = the view size it covers (r = its half-diagonal). Lasts life (~3.8 s): tint the screen
+              icy and draw frozen foes (E.frozen > 0) as ice blocks. For 3.5 s every foe on or entering the screen freezes too.
+              At t ~ 3.5 everything still frozen shatters ('boom') and stays chilled (slowed) for 2.5 s.
+     barrage  follow. n = number of bolts (40), fired over 2 s as R.shots of kind 'superbolt'. Draw a glow around the hero.
+     heal     follow. r = drain radius. pts holds n (<= 24) foe positions drained at fire time: draw life streams from them to
+              the hero for life (~1.4 s) plus a green burst. The hero is shielded (R.hero.shieldT) for 2.5 s.
+     rage     follow. life = 6 s frenzy: red aura on the hero. ring = roar shockwave radius, grows to maxR in the first 0.35 s.
+     army     follow. n = 6 clones; the clones themselves are R.shots of kind 'summon' with sup = true (see above). life = 8 s.
+     vortex   x,y = the vortex centre (fixed, ahead of the hero). For t < pull (1.2 s) r shrinks from r0 (whole screen) to ~36
+              while every on-screen foe is dragged into the centre in a spiral (draw a swirl of radius r). At t = pull it
+              explodes: r = blastR (190), a 'boom' event fires; fade until life (1.8 s).
+     bubble   follow. r = bubble radius (74) around the hero for life (5 s): invulnerable, foes touching it are hurt and pushed out.
+              ring = the opening pop shockwave radius, grows to maxR in the first 0.35 s.
    R.gems[]: { x, y, v, size 1|2|3, fly, merged }.  R.pickups[]: { kind:'chest'|'magnet'|'heal'|'bomb'|'coin', x, y, v }.
-   Events (R.recordEvents; drain with R.events.splice(0)), each { type, ... }: hit{x,y,dmg,crit,weapon}, kill{x,y,id,elite,boss},
-     levelup{level}, pickup{kind,x,y,v}, chest, bosswarn{name,final}, bossspawn{name,id,final}, herohit{dmg,x,y}, revive{x,y},
-     evolve{id,from}, swarm{text,kind,id}, boom{x,y,r,weapon}, over{won}.
-   R.result (when over): { won, quit, time, kills, level, gold, heroId, stage, weapons:[{id,base,name,level,evo,dmg}], passives }. */
+   Events (R.recordEvents; drain with R.events.splice(0)), each { type, ... }. Floods (hit, kill, pickup, boom) stop at 400 per
+     drain; rare important ones (banners, boss/piggy kills, herohit, super booms) always get through: hit{x,y,dmg,crit,weapon ('super' for supers)},
+     kill{x,y,id,elite,boss}, levelup{level}, pickup{kind,x,y,v}, chest, bosswarn{name,final}, bossspawn{name,id,final},
+     herohit{dmg,x,y}, revive{x,y}, evolve{id,from}, swarm{text,kind,id}, boom{x,y,r,weapon}, over{won},
+     superReady, super{super (type), x, y, name, color}, superEnd{super}, combo{n, gold} (at 100/250/500/1000 in every streak;
+     gold 5/15/40/100 is paid once per run per milestone, repeats say gold 0), comboEnd{n}, piggy{x,y} (spawned),
+     piggyEscape{x,y}, piggyLoot{x,y,coins,gold} (killed: coins pickups of value 2 + a chest burst out around x,y).
+   Supers: damage is a multiple of D = 50 * enemy HP scale at the current minute * rarity power * hero level * (1 + might), so a
+     super one-shots ordinary foes at any minute; bosses take half, and at most 8% of their max HP per super.
+     Charge: +1/160 per second, + a little per kill (less as the kill rate climbs), elites 5%, mini-boss 35%, boss 50%,
+     piggy 20%, and 40% of each hit's share of max HP; nothing while a super runs. First super ~0:50-0:55, then every ~40-45 s.
+   Piggy Bandit (token 'piggy'): at 1:30, 4:30, 7:30 and a 15% chance per swarm event. Spawns inside the view near its edge,
+     flees with a zig-zag (slows down once it is far), never hurts, escapes after 20 s.
+   R.result (when over): { won, quit, time, kills, level, gold, heroId, stage, weapons:[{id,base,name,level,evo,dmg}], passives,
+     supersUsed, piggies, piggyEscapes, comboBest, evolutions, minibossKills, superDmg, superKills, heroLevel }. */
 (function (root) {
   'use strict';
   const HK = (root.HK = root.HK || {});
@@ -58,7 +99,7 @@
   // ---------------------------------------------------------------- stages, enemies, waves
   const STAGE_IDS = ['cul_de_sac', 'food_court', 'haunted_mall', 'space_dump', 'volcano_spa', 'retro_arcade'];
   // hp/dmg/rate multipliers per stage (stage 1 = index 0)
-  const STAGES = STAGE_IDS.map((id, i) => ({ id, index: i, hp: 1 + 0.11 * i + 0.012 * i * i, dmg: 1 + 0.08 * i, rate: 1 + 0.03 * i, speed: 1 + 0.015 * i }));
+  const STAGES = STAGE_IDS.map((id, i) => ({ id, index: i, hp: 1 + 0.12 * i + 0.016 * i * i, dmg: 1 + 0.08 * i, rate: 1 + 0.03 * i, speed: 1 + 0.015 * i }));
 
   // fodder tokens (survivor scale). xp = gem value.
   const FODDER = {
@@ -96,14 +137,23 @@
     { t: 575, kind: 'swarm', id: 'b_fluffle_tribs', n: 70, text: 'Fluffle Tribs: the sequel nobody asked for.' }
   ];
   const BOSSES = [
-    { t: MINI_T[0], kind: "mini", hp: 2000, dmg: 12, speed: 54, size: 100, xp: 60 },
-    { t: MINI_T[1], kind: "mini", hp: 4000, dmg: 17, speed: 58, size: 112, xp: 120 },
-    { t: BOSS_T, kind: "final", hp: 27000, dmg: 22, speed: 60, size: 140, xp: 200 }
+    { t: MINI_T[0], kind: "mini", hp: 2300, dmg: 12, speed: 54, size: 100, xp: 60 },
+    { t: MINI_T[1], kind: "mini", hp: 4600, dmg: 17, speed: 58, size: 112, xp: 120 },
+    { t: BOSS_T, kind: "final", hp: 31000, dmg: 22, speed: 60, size: 140, xp: 200 }
   ];
-  const hpScale = m => HP_K * (1 + 0.35 * m + 0.08 * m * m + (m > 6 ? 0.85 * (m - 6) * (m - 6) : 0));
+  const hpScale = m => HP_K * (1 + 0.35 * m + 0.11 * m * m + (m > 6 ? 0.85 * (m - 6) * (m - 6) : 0));
   const dmgScale = m => DMG_K * (1 + 0.3 * m);
   const stageRamp = m => Math.min(1, 0.2 + 0.12 * m);
-  const HP_K = 1.2, DMG_K = 0.45, INV_T = 0.5, SPEED_GROW = 0.05, SHOOT_CD = 7, SHOOT_RANGE = 330, ESHOT_SPEED = 150;
+  const HP_K = 1.5, DMG_K = 0.62, INV_T = 0.5, SPEED_GROW = 0.055, SHOOT_CD = 7, SHOOT_RANGE = 330, ESHOT_SPEED = 150;
+  // supers: D = SUPER_K * enemy-HP scale * rarity power * hero level * (1 + might); every effect is a multiple of D.
+  // Bosses take SUPER_BOSS of it. Charge: time + kills + damage taken, none while a super is running.
+  const SUPER_K = 50, SUPER_BOSS = 0.5, SUPER_BOSS_CAP = 0.08, CHARGE_T = 160, CHARGE_HURT = 0.4, SUP_SLOT = 7;
+  const RAGE_T = 6, RAGE_DMG = 2, RAGE_RATE = 2, RAGE_SPEED = 1.3, RAGE_TAKEN = 0.5;
+  const DASH_N = 3, DASH_LEN = 200, DASH_SPEED = 1300, DASH_GAP = 0.07, DASH_W = 58, DASH_BURST = 130;
+  const FREEZE_T = 3.5, BARRAGE_N = 40, BARRAGE_T = 2, ARMY_N = 6, ARMY_T = 8, PULL_T = 1.2, BLAST_R = 190;
+  const BUBBLE_T = 5, BUBBLE_R = 74, HEAL_SHIELD = 2.5, RING_T = 0.35;
+  const COMBO_GAP = 1.6, COMBO_N = [100, 250, 500, 1000], COMBO_GOLD = [5, 15, 40, 100];
+  const PIGGY_T = [90, 270, 450], PIGGY_LIFE = 20, PIGGY_HP = 35, PIGGY_SWARM = 0.15;
 
   const poolCache = {};
   function stagePool(idx) {
@@ -144,6 +194,7 @@
     if (sIdx < 0) sIdx = Math.max(0, Math.min(5, (opts.stageIndex | 0) || (typeof opts.stage === 'number' ? opts.stage : 0)));
     const heroId = opts.heroId || 'a_plumbo';
     const kit = WD().heroKit(heroId);
+    const heroLevel = Math.max(1, Math.min(10, (opts.heroLevel | 0) || 1)), lvlK = 1 + 0.06 * (heroLevel - 1);
     const base = {};
     STATS.forEach(k => { base[k] = 0; });
     // meta: prefer metaValues (real values), else meta levels converted with the shop's per-level values
@@ -155,16 +206,22 @@
     Object.keys(kit.bonus).forEach(k => { if (k in base) base[k] += kit.bonus[k]; });
     const R = {
       seed: opts.seed >>> 0, rs: (opts.seed >>> 0) || 1, heroId, stage: STAGE_IDS[sIdx], stageIndex: sIdx, S: STAGES[sIdx], pool: stagePool(sIdx),
-      kit, base, st: Object.assign({}, base), crit: 0.05, magnetR: 60,
+      kit, base, st: Object.assign({}, base), crit: 0.05, magnetR: 60, heroLevel, lvlDmg: lvlK, lvlHp: lvlK,
+      superInfo: superFor(heroId, opts.superType), supersUsed: 0, rageT: 0, combo: 0, comboBest: 0, comboAt: -9, piggy: null,
       t: 0, over: false, won: false, quit: false,
       hero: { id: heroId, x: 0, y: 0, hp: kit.hp, max: kit.hp, speed: kit.speed, face: 1, dirX: 1, dirY: 0, mx: 0, my: 0, moving: false,
-        level: 1, xp: 0, xpNext: xpFor(1), inv: { t: 0 }, kills: 0, gold: 0, revives: 0, r: HERO_R, hurtT: 0 },
+        level: 1, xp: 0, xpNext: xpFor(1), inv: { t: 0 }, kills: 0, gold: 0, revives: 0, r: HERO_R, hurtT: 0,
+        superCharge: 0, superReady: false, shieldT: 0, dashing: false },
       weapons: [], passives: [], enemies: [], shots: [], gems: [], pickups: [], fx: [], events: [], recordEvents: !!opts.recordEvents,
       pending: null, choices: [], levelQueue: 0, chestQueue: 0, boss: null, wave: 0, eventText: null,
-      stats: { kills: 0, dmgByWeapon: {}, timeAlive: 0, dmgTaken: 0, healed: 0, picks: {}, bossKills: [] }, result: null,
+      stats: { kills: 0, dmgByWeapon: {}, timeAlive: 0, dmgTaken: 0, healed: 0, picks: {}, bossKills: [], evolutions: 0, minibossKills: 0, superKills: 0,
+        piggySpawns: 0, piggies: 0, piggyEscapes: 0, superFirst: -1 }, result: null,
       view: { w: 420, h: 760 },
       // internals
       _uid: 1, _spawnAcc: 3, _bossIdx: 0, _evIdx: 0, _warned: 0, _finalSpawned: false, _finalDead: false, _mergeT: 0,
+      _sup: null, _stamp: 0, _supD: 0, _supBoss: 0, _comboIdx: 0, _comboPaid: 0, _pigIdx: 0,
+      // pseudo weapon slot for super damage (hit events say weapon 'super'; stats.dmgByWeapon.super)
+      _supW: { id: 'super', base: 'super', level: 1, dmgDealt: 0, kind: 'super', evo: false, slot: SUP_SLOT, cdT: 0, tickT: 0, gen: 0, ang: 0, e: null },
       _epool: [], _spool: [], _gpool: [], _bigs: [],
       _head: new Int32Array(GSIZE), _next: new Int32Array(1024), _ox: 0, _oy: 0,
       _q: new Int32Array(1024), _q2: new Int32Array(1024), _qd: new Float32Array(1024), _hit: new Int32Array(32)
@@ -176,13 +233,18 @@
     return R;
   }
 
+  // the hero's super; opts.superType (tests/debug) swaps the type but keeps the hero's name and power
+  function superFor(heroId, type) {
+    const h = WD().heroSuper(heroId), T = type && WD().getSuper(type);
+    return T ? { type: T.id, name: h.name, desc: T.desc, power: h.power, color: T.color, icon: T.icon } : h;
+  }
   // ---------------------------------------------------------------- stats
   function recompute(R) {
     const st = R.st, b = R.base;
     STATS.forEach(k => { st[k] = b[k]; });
     R.passives.forEach(p => { const d = WD().get(p.id); if (d) st[d.stat] += d.perLevel * p.level; });
     const H = R.hero, oldMax = H.max;
-    H.max = Math.round(R.kit.hp + st.maxhp);
+    H.max = Math.round((R.kit.hp + st.maxhp) * R.lvlHp);
     if (H.max > oldMax) H.hp += H.max - oldMax;
     H.hp = Math.min(H.hp, H.max);
     H.speed = R.kit.speed * (1 + st.speed);
@@ -192,7 +254,7 @@
   }
   function slotEff(R, w) {
     const s = WD().stats(w.id, w.level), st = R.st, e = Object.assign({}, s);
-    e.dmg = s.dmg * (1 + st.might);
+    e.dmg = s.dmg * (1 + st.might) * R.lvlDmg;
     e.cd = s.cd * Math.max(0.35, 1 - st.haste);
     e.area = s.area * (1 + st.area);
     e.dur = s.dur * (1 + st.duration);
@@ -225,6 +287,7 @@
     this.hurtT = 0.5; this.slowT = 0.5; this.slowF = 0.5; this.stunT = 0.5; this.knock = 0.5; this.kx = 0.5; this.ky = 0.5; this.atkT = 0.5;
     this.elite = false; this.boss = false; this.mini = false; this.final = false; this.straight = 0.5; this.sdx = 0.5; this.sdy = 0.5; this.ev = false;
     this.ai = 0; this.aiT = 0.5; this.shootT = 0.5; this.shoots = 0; this.sumT = 0.5; this.dashX = 0.5; this.dashY = 0.5; this.cell = -1; this.spdMul = 0.5;
+    this.frozen = 0.5; this.piggy = false; this.life = 0.5; this.zig = 0.5;
   }
   function Shot() {
     this.hits = []; this.pts = new Float32Array(40); this.kind = ''; this.w = null; this.weapon = null; this.slot = -1; this.gen = 0;
@@ -232,6 +295,7 @@
     this.ang = 0.5; this.len = 0.5; this.wid = 0.5; this.z = 0.5; this.sx = 0.5; this.sy = 0.5; this.tx = 0.5; this.ty = 0.5; this.n = 0; this.i = 0;
     this.target = null; this.tu = 0; this.rt = 0.5; this.tickT = 0.5; this.delay = 0.5; this.armed = 0.5; this.hostile = false; this.color = null;
     this.evo = false; this.boss = false; this.id = null; this.fire = false; this.done = false; this.phase = 0; this.rPrev = 0.5; this.maxR = 0.5; this.vang = 0.5;
+    this.sup = false;
   }
   function Pickup() { this.kind = ''; this.x = 0.5; this.y = 0.5; this.v = 0.5; this.t = 0.5; }
   function Gem() { this.x = 0.5; this.y = 0.5; this.v = 0.5; this.size = 1; this.fly = 0.5; this.merged = 0; this.t = 0.5; }
@@ -241,6 +305,7 @@
     E.uid = R._uid++; E.dead = false; E.hurtT = 0; E.slowT = 0; E.slowF = 0; E.stunT = 0; E.knock = 0; E.kx = 0; E.ky = 0; E.atkT = 0;
     E.elite = false; E.boss = false; E.mini = false; E.final = false; E.straight = 0; E.sdx = 0; E.sdy = 0; E.tint = null; E.ev = false;
     E.ai = 0; E.aiT = 0; E.shootT = 0; E.shoots = 0; E.sumT = 0; E.dashX = 0; E.dashY = 0; E.name = null; E.cell = -1; E.spdMul = 1;
+    E.frozen = 0; E.piggy = false; E.life = 0; E.zig = 0;
     E.wcd.fill(-1);
     return E;
   }
@@ -251,7 +316,7 @@
     S.ang = 0; S.len = 0; S.wid = 0; S.z = 0; S.sx = 0; S.sy = 0; S.tx = 0; S.ty = 0; S.n = 0; S.i = 0; S.target = null; S.tu = 0;
     S.rt = 0; S.tickT = 0; S.delay = 0; S.armed = 0; S.hostile = false; S.color = w && w.e ? (WD().get(w.id).color || null) : null;
     S.evo = w ? w.evo : false; S.boss = false; S.id = null; S.fire = false; S.done = false; S.phase = 0; S.rPrev = 0; S.maxR = 0; S.vang = 0;
-    S.hits.length = 0;
+    S.sup = false; S.hits.length = 0;
     if (R.shots.length >= MAXS) { S.life = 0; S.w = null; }
     R.shots.push(S);
     return S;
@@ -336,12 +401,14 @@
   }
 
   // ---------------------------------------------------------------- events
-  function ev(R, o) { if (R.recordEvents && R.events.length < 400) R.events.push(o); }
+  // imp: rare, important events (UI banners, results) get headroom past the cap that hit/kill floods fill up
+  function ev(R, o, imp) { if (R.recordEvents && (R.events.length < 400 || (imp && R.events.length < 1200))) R.events.push(o); }
 
   // ---------------------------------------------------------------- damage
   const KNOCK = 90;
   function hitEnemy(R, E, base, w, nx, ny, knock, critBonus) {
     if (E.dead) return 0;
+    if (R.rageT > 0 && w && w.slot < SUP_SLOT) base *= RAGE_DMG;
     let d = base * (0.9 + 0.2 * rnd(R)), crit = false;
     if (rnd(R) < R.crit + (critBonus || 0)) { d *= 2; crit = true; }
     d = Math.max(1, Math.round(d));
@@ -355,7 +422,7 @@
       E.kx += nx * kk; E.ky += ny * kk; E.knock = 0.18;
     }
     if (R.recordEvents && R.events.length < 300) R.events.push({ type: 'hit', x: E.x, y: E.y - E.r, dmg: d, crit, weapon: w ? w.id : null });
-    if (E.hp <= 0) killEnemy(R, E, true);
+    if (E.hp <= 0) { if (w && w.slot === SUP_SLOT) R.stats.superKills++; killEnemy(R, E, true); }
     return d;
   }
   function hitFrom(R, E, base, w, fx, fy, knock, critBonus) {
@@ -384,10 +451,14 @@
     if (!drops) return;
     const H = R.hero;
     H.kills++; R.stats.kills++;
-    ev(R, { type: 'kill', x: E.x, y: E.y, id: E.id, elite: E.elite, boss: E.boss });
+    ev(R, { type: 'kill', x: E.x, y: E.y, id: E.id, elite: E.elite, boss: E.boss }, E.boss || E.piggy);
+    comboKill(R);
+    addCharge(R, E.boss ? (E.final ? 0.5 : 0.35) : E.piggy ? 0.2 : E.elite ? 0.05 : killCharge(R.t / 60));
     dropGem(R, E.x, E.y, E.xp);
     const luck = 1 + R.st.luck;
+    if (E.piggy) { piggyLoot(R, E); return; }
     if (E.boss) {
+      if (E.mini) R.stats.minibossKills++;
       addPickup(R, 'chest', E.x, E.y);
       for (let i = 0; i < 6; i++) addPickup(R, 'coin', E.x + (rnd(R) - 0.5) * 80, E.y + (rnd(R) - 0.5) * 80, 5);
       dropGem(R, E.x + 30, E.y, E.xp); dropGem(R, E.x - 30, E.y, E.xp);
@@ -417,23 +488,24 @@
     R.gems.push(G);
     return G;
   }
-  function addPickup(R, kind, x, y, v) {
-    if (kind !== 'chest' && R.pickups.length >= 60) return;
+  function addPickup(R, kind, x, y, v, force) {
+    if (kind !== 'chest' && !force && R.pickups.length >= 60) return;
     const P = new Pickup(); P.kind = kind; P.x = x; P.y = y; P.v = v || 0; P.t = 0;
     R.pickups.push(P);
   }
 
   function hurtHero(R, dmg, src) {
     const H = R.hero;
-    if (H.inv.t > 0 || R.over) return 0;
-    const d = Math.max(1, Math.round(dmg - R.st.armor));
+    if (H.inv.t > 0 || H.shieldT > 0 || R.over) return 0;
+    const d = Math.max(1, Math.round((R.rageT > 0 ? dmg * RAGE_TAKEN : dmg) - R.st.armor));
     H.hp -= d; H.inv.t = INV_T; H.hurtT = 0.25;
     R.stats.dmgTaken += d; R.stats.lastHit = src || 'contact';
-    ev(R, { type: 'herohit', dmg: d, x: H.x, y: H.y });
+    addCharge(R, d / H.max * CHARGE_HURT);
+    ev(R, { type: 'herohit', dmg: d, x: H.x, y: H.y }, 1);
     if (H.hp <= 0) {
       if (H.revives > 0) {
         H.revives--; H.hp = Math.round(H.max * 0.5); H.inv.t = 2.5;
-        ev(R, { type: 'revive', x: H.x, y: H.y });
+        ev(R, { type: 'revive', x: H.x, y: H.y }, 1);
         // shove everything back
         const en = R.enemies;
         for (let i = 0; i < en.length; i++) {
@@ -520,7 +592,7 @@
     const H = R.hero, m = R.t / 60, room = MAXE - R.enemies.length, n = Math.min(X.n, room);
     if (n <= 0) return;
     R.eventText = X.text;
-    ev(R, { type: 'swarm', text: X.text, kind: X.kind, id: X.id });
+    ev(R, { type: 'swarm', text: X.text, kind: X.kind, id: X.id }, 1);
     if (X.kind === 'ring') {
       const rad = 330;
       for (let i = 0; i < n; i++) {
@@ -556,7 +628,7 @@
     R.enemies.push(E);
     R.boss = E;
     if (E.final) R._finalSpawned = true;
-    ev(R, { type: 'bossspawn', name: E.name, id: E.id, final: E.final });
+    ev(R, { type: 'bossspawn', name: E.name, id: E.id, final: E.final }, 1);
   }
   function director(R, dt) {
     const t = R.t, m = Math.min(9, Math.floor(t / 60));
@@ -567,12 +639,13 @@
       if (R._warned <= R._bossIdx && t >= B.t - 5) {
         R._warned = R._bossIdx + 1;
         const P = R.pool, c = B.kind === 'final' ? P.boss : P.mini[R._bossIdx];
-        ev(R, { type: 'bosswarn', name: c ? c.name : 'Mega Bot', final: B.kind === 'final' });
+        ev(R, { type: 'bosswarn', name: c ? c.name : 'Mega Bot', final: B.kind === 'final' }, 1);
       }
       if (t >= B.t) { spawnBoss(R, B); R._bossIdx++; }
     }
     const X = EVENTS[R._evIdx];
-    if (X && t >= X.t) { R._evIdx++; runEvent(R, X); }
+    if (X && t >= X.t) { R._evIdx++; runEvent(R, X); if (rnd(R) < PIGGY_SWARM) spawnPiggy(R); }
+    if (R._pigIdx < PIGGY_T.length && t >= PIGGY_T[R._pigIdx]) { R._pigIdx++; spawnPiggy(R); }
     // past 10:00 with the boss alive: no more spawns
     if (t >= RUN_LEN) return;
     const W = WAVES[m], W2 = WAVES[Math.min(9, m + 1)], f = t / 60 - m;
@@ -599,6 +672,7 @@
       if (E.atkT > 0) E.atkT -= dt;
       if (E.knock > 0) E.knock -= dt;
       if (E.slowT > 0) { E.slowT -= dt; if (E.slowT <= 0) E.slowF = 0; }
+      if (E.frozen > 0) E.frozen -= dt;
       let dx = H.x - E.x, dy = H.y - E.y;
       const d2 = dx * dx + dy * dy, d = Math.sqrt(d2) || 1;
       let vx = 0, vy = 0;
@@ -622,6 +696,13 @@
       } else if (E.boss) {
         if (E.ai === 2) { vx = E.dashX; vy = E.dashY; }
         else if (E.ai === 0) { const s = E.speed * (E.spdMul || 1) * (1 - E.slowF); vx = dx / d * s; vy = dy / d * s; }
+      } else if (E.piggy) { // flee from the hero with a zig-zag; slows to a trot once it feels safe
+        E.life -= dt;
+        if (E.life <= 0) { piggyEscape(R, E); continue; }
+        E.zig += dt * 3.4;
+        const z = Math.sin(E.zig) * 0.8, s = Math.max(90, H.speed * 0.8) * (1 - E.slowF) * (d > 460 ? 0.3 : d > 300 ? 0.65 : 1);
+        const ux = -dx / d, uy = -dy / d;
+        vx = (ux - uy * z) * s; vy = (uy + ux * z) * s;
       } else {
         const s = E.speed * (1 - E.slowF);
         vx = dx / d * s; vy = dy / d * s;
@@ -655,7 +736,7 @@
       // touching the hero
       const cx = H.x - E.x, cy = H.y - E.y, cr = E.r + HERO_R - 2;
       if (cx * cx + cy * cy < cr * cr) {
-        if (E.atkT <= 0) {
+        if (E.atkT <= 0 && E.frozen <= 0 && !E.piggy) {
           const ed = E.boss ? E.dmg * (E.spdMul > 1 ? E.spdMul : 1) * (E.ai === 2 ? 2 : 1) : E.dmg; // dashes hit twice as hard
           if (ed > cMax) { cMax = ed; cBoss = E.boss; }
           cSum += ed;
@@ -664,7 +745,7 @@
         if (E.boss) { // bosses shove the hero a little
           const l = Math.sqrt(cx * cx + cy * cy) || 1; H.x += cx / l * 60 * dt; H.y += cy / l * 60 * dt;
         }
-      } else if (!E.boss && (Math.abs(dx) > hw || Math.abs(dy) > hh)) {
+      } else if (!E.boss && !E.piggy && (Math.abs(dx) > hw || Math.abs(dy) > hh)) {
         // recycle stragglers to the front edge
         if (E.ev) { killEnemy(R, E, false); continue; }
         viewEdgePoint(R, _pt); E.x = _pt.x; E.y = _pt.y; E.kx = E.ky = 0;
@@ -1011,7 +1092,7 @@
         case 'aura': {
           const e = w.e;
           S.x = H.x; S.y = H.y; S.r = e.radius * e.area;
-          S.tickT -= dt;
+          S.tickT -= R.rageT > 0 ? dt * RAGE_RATE : dt;
           if (S.tickT <= 0) {
             S.tickT += e.cd;
             const n = query(R, H.x, H.y, S.r, R._q2);
@@ -1098,7 +1179,8 @@
           if (S.r >= S.maxR) dead = true;
           break;
         }
-        case 'summon': updateSummon(R, S, w, dt); break;
+        case 'summon': if (S.sup) updateClone(R, S, dt); else updateSummon(R, S, w, dt); break;
+        case 'superbolt': dead = updateBolt(R, S, dt); break;
         case 'whip': {
           if (!S.done) { S.done = true; whipHit(R, S, w); }
           S.x = H.x; S.y = H.y;
@@ -1140,14 +1222,14 @@
     ev(R, { type: 'boom', x: S.x, y: S.y, r: S.r, weapon: w.id });
     if (S.kind === 'lob' && e.fire) {
       const Z = newShot(R, 'zone', w);
-      Z.fire = true; Z.x = S.x; Z.y = S.y; Z.r = S.r * 0.8; Z.life = 2 * (1 + R.st.duration); Z.dmg = e.fire * (1 + R.st.might); Z.tickT = 0.2;
+      Z.fire = true; Z.x = S.x; Z.y = S.y; Z.r = S.r * 0.8; Z.life = 2 * (1 + R.st.duration); Z.dmg = e.fire * (1 + R.st.might) * R.lvlDmg; Z.tickT = 0.2;
       Z.color = '#ff6a00';
     }
   }
   function updateSummon(R, S, w, dt) {
     const H = R.hero, e = w.e;
     S.rt -= dt;
-    if (S.armed > 0) S.armed -= dt;
+    if (S.armed > 0) S.armed -= R.rageT > 0 ? dt * RAGE_RATE : dt;
     let T = S.target;
     if (T && (T.dead || T.uid !== S.tu)) T = S.target = null;
     if (S.rt <= 0) {
@@ -1223,7 +1305,7 @@
     }
     while (H.xp >= H.xpNext) {
       H.xp -= H.xpNext; H.level++; H.xpNext = xpFor(H.level); R.levelQueue++;
-      ev(R, { type: 'levelup', level: H.level });
+      ev(R, { type: 'levelup', level: H.level }, 1);
     }
     // pickups
     const P = R.pickups;
@@ -1246,7 +1328,7 @@
       case 'heal': healHero(R, H.max * 0.25); break;
       case 'magnet': for (let i = 0; i < R.gems.length; i++) R.gems[i].fly = 1; break;
       case 'coin': H.gold += p.v || 1; break;
-      case 'chest': R.chestQueue++; ev(R, { type: 'chest' }); break;
+      case 'chest': R.chestQueue++; ev(R, { type: 'chest' }, 1); break;
       case 'bomb': {
         const hw = R.view.w / 2 + 20, hh = R.view.h / 2 + 20, en = R.enemies;
         for (let i = 0; i < en.length; i++) {
@@ -1257,6 +1339,388 @@
         }
         break;
       }
+    }
+  }
+
+  // ---------------------------------------------------------------- combo
+  // milestones fire on every streak (UI juice); each milestone's gold is paid once per run
+  function comboKill(R) {
+    if (R.t - R.comboAt > COMBO_GAP) { R.combo = 0; R._comboIdx = 0; }
+    R.combo++; R.comboAt = R.t;
+    if (R.combo > R.comboBest) R.comboBest = R.combo;
+    const i = R._comboIdx;
+    if (i < COMBO_N.length && R.combo >= COMBO_N[i]) {
+      const gold = i >= R._comboPaid ? COMBO_GOLD[i] : 0;
+      R._comboIdx++;
+      if (gold) { R._comboPaid = i + 1; R.hero.gold += gold; }
+      ev(R, { type: 'combo', n: COMBO_N[i], gold }, 1);
+    }
+  }
+
+  // ---------------------------------------------------------------- piggy bandit
+  function spawnPiggy(R) {
+    if (R.over || (R.piggy && !R.piggy.dead) || R.enemies.length >= MAXE) return null;
+    const H = R.hero, m = R.t / 60, a = rnd(R) * TAU, c = Math.cos(a), s = Math.sin(a);
+    // inside the view, near its edge, so the player sees it bolt
+    const k = Math.min((R.view.w / 2) / Math.abs(c || 1e-6), (R.view.h / 2) / Math.abs(s || 1e-6)) * 0.78;
+    const E = newEnemy(R);
+    E.id = 'piggy'; E.name = 'Piggy Bandit'; E.piggy = true; E.x = H.x + c * k; E.y = H.y + s * k;
+    E.hp = E.max = PIGGY_HP * hpScale(m) * (1 + (R.S.hp - 1) * stageRamp(m));
+    E.speed = 110; E.dmg = 0; E.xp = 10; E.size = 40; E.r = E.size / 3; E.life = PIGGY_LIFE; E.zig = rnd(R) * TAU; E.tint = null;
+    R.enemies.push(E);
+    R.piggy = E; R.stats.piggySpawns++;
+    ev(R, { type: 'piggy', x: E.x, y: E.y }, 1);
+    return E;
+  }
+  function piggyEscape(R, E) {
+    killEnemy(R, E, false);
+    if (R.piggy === E) R.piggy = null;
+    R.stats.piggyEscapes++;
+    ev(R, { type: 'piggyEscape', x: E.x, y: E.y }, 1);
+  }
+  function piggyLoot(R, E) {
+    if (R.piggy === E) R.piggy = null;
+    R.stats.piggies++;
+    const n = 25 + ((rnd(R) * 16) | 0);
+    for (let i = 0; i < n; i++) {
+      const a = rnd(R) * TAU, d = 20 + rnd(R) * 100;
+      addPickup(R, 'coin', E.x + Math.cos(a) * d, E.y + Math.sin(a) * d, 2, true);
+    }
+    addPickup(R, 'chest', E.x, E.y);
+    ev(R, { type: 'piggyLoot', x: E.x, y: E.y, coins: n, gold: n * 2 }, 1);
+  }
+
+  // ---------------------------------------------------------------- supers
+  // charge per ordinary kill, scaled down as the kill rate climbs so a super is ready every ~35-50 s all run long
+  function killCharge(m) { return 0.0039 / (1 + 0.62 * m + 0.045 * m * m + 0.004 * m * m * m); }
+  function addCharge(R, v) {
+    const H = R.hero;
+    if (H.superReady || R._sup || R.over || !(v > 0)) return;
+    H.superCharge += v;
+    if (H.superCharge >= 1) {
+      H.superCharge = 1; H.superReady = true;
+      if (R.stats.superFirst < 0) R.stats.superFirst = R.t;
+      ev(R, { type: 'superReady' }, 1);
+    }
+  }
+  function superDmg(R) {
+    const m = R.t / 60;
+    return SUPER_K * hpScale(m) * R.superInfo.power * R.lvlDmg * (1 + R.st.might);
+  }
+  function superHit(R, E, mult, fx, fy, knock) {
+    const d = R._supD * mult;
+    if (E.boss) { // bosses take less, and one super can only take SUPER_BOSS_CAP of a boss's max HP (no crits, /1.1 for the roll)
+      const b = Math.min(d * SUPER_BOSS, (E.max * SUPER_BOSS_CAP - R._supBoss) / 1.1);
+      if (b < 1) return 0;
+      const got = hitFrom(R, E, b, R._supW, fx, fy, knock, -1);
+      R._supBoss += got;
+      return got;
+    }
+    return hitFrom(R, E, d, R._supW, fx, fy, knock, 0);
+  }
+  const onScreen = (R, E, pad) => Math.abs(E.x - R.hero.x) < R.view.w / 2 + pad && Math.abs(E.y - R.hero.y) < R.view.h / 2 + pad;
+  // hit everything within r of (x,y) once per stamp
+  function ringHit(R, x, y, r, stamp, mult, knock) {
+    const n = query(R, x, y, r, R._q2), en = R.enemies;
+    let hit = 0;
+    for (let k = 0; k < n; k++) {
+      const E = en[R._q2[k]];
+      if (E.dead || E.wcd[SUP_SLOT] === stamp) continue;
+      E.wcd[SUP_SLOT] = stamp; hit++;
+      superHit(R, E, mult, x, y, knock);
+    }
+    return hit;
+  }
+  function clearEshots(R, x, y, r) {
+    const sh = R.shots;
+    for (let i = 0; i < sh.length; i++) {
+      const S = sh[i]; if (!S.hostile) continue;
+      const dx = S.x - x, dy = S.y - y;
+      if (dx * dx + dy * dy < r * r) S.life = 0;
+    }
+  }
+  function useSuper(R) {
+    if (!R || R.over || R.pending || R._sup || !R.hero.superReady) return false;
+    const H = R.hero, info = R.superInfo, type = info.type, hw = R.view.w / 2, hh = R.view.h / 2;
+    const SR = Math.sqrt(hw * hw + hh * hh) + 30; // reaches every corner of the view
+    H.superCharge = 0; H.superReady = false;
+    R.supersUsed++;
+    R._supD = superDmg(R); R._supBoss = 0;
+    gridBuild(R);
+    const f = { kind: 'super', type, x: H.x, y: H.y, t: 0, life: 1, r: 0, color: info.color, name: info.name, heroId: R.heroId,
+      follow: false, maxR: 0, ring: 0, n: 0, pts: null, pull: 0, blastR: 0, r0: 0, w: R.view.w, h: R.view.h };
+    const P = { type, t: 0, dur: 0, f, stamp: ++R._stamp, stamp2: 0, ringR: 0, ringMult: 0, k: 0, on: false, left: 0, dx: 0, dy: 0,
+      ph: 0, acc: 0, n: 0, cx: 0, cy: 0, blasted: false, tick: 0, ringX: H.x, ringY: H.y, ringT0: 0, ringStamp: 0 };
+    P.ringStamp = P.stamp;
+    R._sup = P;
+    const en = R.enemies;
+    switch (type) {
+      case 'nova':
+        f.life = 0.9; f.maxR = SR; P.dur = RING_T * 1.6; P.ringR = SR; P.ringMult = 2.2;
+        clearEshots(R, H.x, H.y, SR);
+        break;
+      case 'dash':
+        f.life = 1.3; f.pts = new Float32Array(2 * (DASH_N + 1)); f.pts[0] = H.x; f.pts[1] = H.y; f.n = 1; f.r = DASH_W; f.maxR = SR;
+        P.dur = 9; // ends after the last dash
+        startDash(R, P);
+        break;
+      case 'freeze':
+        f.life = FREEZE_T + 0.3; f.r = SR; P.dur = FREEZE_T;
+        freezeSweep(R, P, 1.4);
+        clearEshots(R, H.x, H.y, SR);
+        break;
+      case 'barrage':
+        f.life = BARRAGE_T + 0.3; f.follow = true; f.n = BARRAGE_N; P.dur = BARRAGE_T; P.n = BARRAGE_N; P.acc = 6;
+        break;
+      case 'heal': {
+        f.life = 1.4; f.follow = true; f.r = SR * 0.85; f.pts = new Float32Array(48); P.dur = f.life;
+        healHero(R, H.max * 0.5);
+        H.shieldT = Math.max(H.shieldT, HEAL_SHIELD);
+        const n = query(R, H.x, H.y, f.r, R._q2);
+        let drained = 0;
+        for (let k = 0; k < n; k++) {
+          const E = en[R._q2[k]];
+          if (E.dead) continue;
+          if (f.n < 24) { f.pts[2 * f.n] = E.x; f.pts[2 * f.n + 1] = E.y; f.n++; }
+          superHit(R, E, 1.5, H.x, H.y, 5); drained++;
+        }
+        healHero(R, H.max * Math.min(0.15, 0.01 * drained));
+        clearEshots(R, H.x, H.y, f.r);
+        break;
+      }
+      case 'rage':
+        f.life = RAGE_T; f.follow = true; f.maxR = SR * 0.8; P.dur = RAGE_T; P.ringR = f.maxR; P.ringMult = 1.5;
+        R.rageT = RAGE_T;
+        break;
+      case 'army': {
+        f.life = ARMY_T; f.follow = true; f.n = ARMY_N; P.dur = ARMY_T;
+        for (let i = 0; i < ARMY_N; i++) {
+          const a = i / ARMY_N * TAU + 0.3, S = newShot(R, 'summon', R._supW);
+          if (!S.w) break; // shot cap reached
+          S.sup = true; S.id = R.heroId; S.color = info.color; S.i = i; S.n = ARMY_N;
+          S.x = H.x + Math.cos(a) * 110; S.y = H.y + Math.sin(a) * 110; S.delay = i * 0.06; S.life = ARMY_T - i * 0.06; S.r = 12;
+          S.ang = Math.cos(a) < 0 ? Math.PI : 0; S.armed = 0.2;
+        }
+        break;
+      }
+      case 'vortex': {
+        P.cx = H.x + H.dirX * 140; P.cy = H.y + H.dirY * 140;
+        f.x = P.cx; f.y = P.cy; f.life = PULL_T + 0.6; f.pull = PULL_T; f.blastR = BLAST_R; f.r0 = f.r = SR; P.dur = f.life;
+        for (let i = 0; i < en.length; i++) {
+          const E = en[i];
+          if (E.dead || !onScreen(R, E, 100)) continue;
+          E.wcd[SUP_SLOT] = P.stamp;
+          if (!E.boss) { E.frozen = PULL_T + 0.15; E.stunT = Math.max(E.stunT, PULL_T + 0.15); E.kx = E.ky = 0; }
+        }
+        clearEshots(R, H.x, H.y, SR);
+        break;
+      }
+      case 'bubble':
+        f.life = BUBBLE_T; f.follow = true; f.r = BUBBLE_R; f.maxR = SR * 0.9; P.dur = BUBBLE_T; P.ringR = f.maxR; P.ringMult = 1.6;
+        H.shieldT = Math.max(H.shieldT, BUBBLE_T);
+        clearEshots(R, H.x, H.y, f.maxR);
+        break;
+    }
+    R.fx.push(f);
+    ev(R, { type: 'super', super: type, x: H.x, y: H.y, name: info.name, color: info.color }, 1);
+    if (P.ringR) updateRing(R, P);
+    return true;
+  }
+  // expanding shockwave (nova, rage roar, bubble pop): reaches P.ringR after RING_T (nova: a little slower)
+  function updateRing(R, P) {
+    const T = P.type === 'nova' ? RING_T * 1.6 : RING_T;
+    const p = Math.min(1, (P.t - P.ringT0) / T), r = Math.max(24, P.ringR * (1 - (1 - p) * (1 - p)));
+    const f = P.f;
+    if (P.type === 'nova') f.r = r; else f.ring = r;
+    if (P.type !== 'dash') { P.ringX = f.x; P.ringY = f.y; }
+    ringHit(R, P.ringX, P.ringY, r, P.ringStamp, P.ringMult, 12);
+    if (p >= 1) P.ringR = 0;
+  }
+  // freeze every not-yet-frozen foe on (or just entering) the screen until the freeze ends, with a hit of mult x D
+  function freezeSweep(R, P, mult) {
+    const en = R.enemies, left = P.dur - P.t, H = R.hero;
+    for (let i = 0; i < en.length; i++) {
+      const E = en[i];
+      if (E.dead || E.wcd[SUP_SLOT] === P.stamp || !onScreen(R, E, 80)) continue;
+      E.wcd[SUP_SLOT] = P.stamp;
+      if (E.boss) slowEnemy(E, 0.7, left);
+      else { E.frozen = left; E.stunT = Math.max(E.stunT, left); E.kx = E.ky = 0; }
+      superHit(R, E, mult, H.x, H.y, 0);
+    }
+  }
+  function startDash(R, P) {
+    const H = R.hero, ml = Math.sqrt(H.mx * H.mx + H.my * H.my);
+    if (ml > 0.05) { P.dx = H.mx / ml; P.dy = H.my / ml; } else { P.dx = H.dirX; P.dy = H.dirY; }
+    H.dirX = P.dx; H.dirY = P.dy; if (Math.abs(P.dx) > 0.05) H.face = P.dx > 0 ? 1 : -1;
+    P.on = true; P.left = DASH_LEN; P.stamp2 = ++R._stamp;
+    H.dashing = true; H.shieldT = Math.max(H.shieldT, DASH_LEN / DASH_SPEED + DASH_GAP + 0.25);
+    const f = P.f; f.n = P.k + 2; f.pts[2 * P.k + 2] = H.x; f.pts[2 * P.k + 3] = H.y;
+  }
+  function dashSweep(R, P, ax, ay, bx, by) {
+    const sx = bx - ax, sy = by - ay, L2 = sx * sx + sy * sy || 1, mx = (ax + bx) / 2, my = (ay + by) / 2;
+    const n = query(R, mx, my, Math.sqrt(L2) / 2 + DASH_W, R._q2), en = R.enemies;
+    for (let k = 0; k < n; k++) {
+      const E = en[R._q2[k]];
+      if (E.dead || E.wcd[SUP_SLOT] === P.stamp2) continue;
+      let u = ((E.x - ax) * sx + (E.y - ay) * sy) / L2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+      const px = ax + sx * u, py = ay + sy * u, dx = E.x - px, dy = E.y - py, rr = DASH_W + E.r;
+      if (dx * dx + dy * dy > rr * rr) continue;
+      E.wcd[SUP_SLOT] = P.stamp2;
+      superHit(R, E, 2.4, px - P.dy * 0.01, py + P.dx * 0.01, 9);
+    }
+  }
+  function updateSuper(R, dt) {
+    const P = R._sup, f = P.f, H = R.hero, en = R.enemies;
+    P.t += dt;
+    if (f.follow) { f.x = H.x; f.y = H.y; }
+    if (P.ringR) updateRing(R, P);
+    switch (P.type) {
+      case 'dash': {
+        if (P.on) {
+          const stp = Math.min(P.left, DASH_SPEED * dt), ox = H.x, oy = H.y;
+          H.x += P.dx * stp; H.y += P.dy * stp; P.left -= stp;
+          dashSweep(R, P, ox, oy, H.x, H.y);
+          f.pts[2 * P.k + 2] = H.x; f.pts[2 * P.k + 3] = H.y;
+          if (P.left <= 0.5) {
+            P.on = false; H.dashing = false; P.ph = DASH_GAP;
+            ringHit(R, H.x, H.y, DASH_BURST, ++R._stamp, 1.4, 8);
+            ev(R, { type: 'boom', x: H.x, y: H.y, r: DASH_BURST, weapon: 'super' }, 1);
+            P.k++;
+            if (P.k >= DASH_N) { // finale: a big shockwave from where the hero lands
+              P.ringR = f.maxR; P.ringMult = 1.6; P.ringT0 = P.t; P.ringX = H.x; P.ringY = H.y; P.ringStamp = ++R._stamp;
+              P.dur = P.t + RING_T + 0.01;
+            }
+          }
+        } else {
+          P.ph -= dt;
+          if (P.ph <= 0 && P.k < DASH_N) startDash(R, P);
+        }
+        break;
+      }
+      case 'freeze':
+        if (P.t < P.dur) freezeSweep(R, P, 0.3); // the cold snap holds: foes arriving on screen freeze too
+        else { // shatter whatever is still frozen
+          for (let i = 0; i < en.length; i++) {
+            const E = en[i];
+            if (E.dead || E.wcd[SUP_SLOT] !== P.stamp) continue;
+            E.frozen = 0; E.stunT = 0;
+            superHit(R, E, 2.2, f.x, f.y, 3);
+            if (!E.dead) slowEnemy(E, 0.5, 2.5); // still chilled
+          }
+          ev(R, { type: 'boom', x: H.x, y: H.y, r: f.r, weapon: 'super' }, 1);
+        }
+        break;
+      case 'barrage': {
+        P.acc += dt * (BARRAGE_N - 6) / BARRAGE_T;
+        while (P.acc >= 1 && P.n > 0) { P.acc -= 1; P.n--; spawnBolt(R); }
+        break;
+      }
+      case 'vortex': {
+        if (!P.blasted && P.t < PULL_T) {
+          const p = P.t / PULL_T, k = 1 - Math.exp(-(2.5 + 7 * p) * dt);
+          f.r = 36 + (f.r0 - 36) * (1 - p);
+          for (let i = 0; i < en.length; i++) {
+            const E = en[i];
+            if (E.dead) continue;
+            if (E.wcd[SUP_SLOT] !== P.stamp) { // newcomers on screen get sucked in too
+              if (!onScreen(R, E, 100)) continue;
+              E.wcd[SUP_SLOT] = P.stamp;
+              if (!E.boss) { E.frozen = PULL_T + 0.15 - P.t; E.stunT = Math.max(E.stunT, E.frozen); E.kx = E.ky = 0; }
+            }
+            const dx = P.cx - E.x, dy = P.cy - E.y, kk = E.boss ? k * 0.15 : k;
+            if (dx * dx + dy * dy < 400) continue;
+            E.x += (dx + dy * 0.7) * kk; E.y += (dy - dx * 0.7) * kk;
+          }
+        } else if (!P.blasted) {
+          P.blasted = true; f.r = BLAST_R;
+          const s2 = ++R._stamp;
+          for (let i = 0; i < en.length; i++) {
+            const E = en[i];
+            if (E.dead || E.wcd[SUP_SLOT] !== P.stamp) continue;
+            E.frozen = 0; E.stunT = 0; E.wcd[SUP_SLOT] = s2;
+            superHit(R, E, 3.2, P.cx, P.cy, 14);
+          }
+          gridBuild(R); // everything just moved
+          ringHit(R, P.cx, P.cy, BLAST_R, s2, 3.2, 14);
+          ev(R, { type: 'boom', x: P.cx, y: P.cy, r: BLAST_R, weapon: 'super' }, 1);
+        }
+        break;
+      }
+      case 'bubble': {
+        P.tick -= dt;
+        const n = query(R, H.x, H.y, BUBBLE_R, R._q2), tick = P.tick <= 0;
+        if (tick) P.tick = 0.25;
+        for (let k = 0; k < n; k++) {
+          const E = en[R._q2[k]];
+          if (E.dead) continue;
+          if (tick) superHit(R, E, 0.7, H.x, H.y, 10);
+          if (!E.boss && !E.dead) {
+            const dx = E.x - H.x, dy = E.y - H.y, d = Math.sqrt(dx * dx + dy * dy) || 1, want = BUBBLE_R + E.r * 0.5;
+            if (d < want) { E.x = H.x + dx / d * want; E.y = H.y + dy / d * want; }
+          }
+        }
+        break;
+      }
+    }
+    if (P.t >= P.dur) endSuper(R);
+  }
+  function endSuper(R) {
+    const P = R._sup;
+    if (!P) return;
+    R._sup = null; R.hero.dashing = false;
+    ev(R, { type: 'superEnd', super: P.type }, 1);
+  }
+  function spawnBolt(R) {
+    const H = R.hero, T = randomNear(R, H.x, H.y, Math.max(R.view.w, R.view.h) * 0.6);
+    const S = newShot(R, 'superbolt', R._supW);
+    if (!S.w) return; // shot cap reached
+    let a = T ? Math.atan2(T.y - H.y, T.x - H.x) : rnd(R) * TAU;
+    a += (rnd(R) - 0.5) * 2.4;
+    S.sup = true; S.id = R.heroId; S.color = R.superInfo.color; S.ang = a; S.vx = Math.cos(a) * 470; S.vy = Math.sin(a) * 470;
+    S.r = 10; S.life = 1.9; S.target = T; S.tu = T ? T.uid : 0; S.vang = 10;
+  }
+  // returns true when the bolt is spent
+  function updateBolt(R, S, dt) {
+    let T = S.target;
+    if (!T || T.dead || T.uid !== S.tu) { T = S.target = nearest(R, S.x, S.y, 380, -1); S.tu = T ? T.uid : 0; }
+    if (T) {
+      const want = Math.atan2(T.y - S.y, T.x - S.x);
+      let da = want - S.ang; while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+      const mx = S.vang * dt; S.ang += da > mx ? mx : da < -mx ? -mx : da;
+      S.vx = Math.cos(S.ang) * 470; S.vy = Math.sin(S.ang) * 470;
+    }
+    S.x += S.vx * dt; S.y += S.vy * dt;
+    const n = query(R, S.x, S.y, S.r, R._q);
+    if (!n) return false;
+    const E = R.enemies[R._q[0]];
+    superHit(R, E, 1.1, S.x - S.vx, S.y - S.vy, 2);
+    const m = query(R, S.x, S.y, 64, R._q2);
+    for (let k = 0; k < m; k++) { const O = R.enemies[R._q2[k]]; if (O !== E) superHit(R, O, 0.7, S.x, S.y, 3); }
+    return true;
+  }
+  // a hero clone from the army super: slams down on arrival, then rushes foes and bonks with a splash
+  function updateClone(R, S, dt) {
+    const H = R.hero;
+    if (!S.done) { S.done = true; ringHit(R, S.x, S.y, 90, ++R._stamp, 1.4, 6); }
+    S.rt -= dt;
+    if (S.armed > 0) S.armed -= dt;
+    let T = S.target;
+    if (T && (T.dead || T.uid !== S.tu)) T = S.target = null;
+    if (S.rt <= 0 || !T) {
+      S.rt = 0.25;
+      const N = nearest(R, S.x, S.y, 260, -1);
+      if (N) { const dx = N.x - H.x, dy = N.y - H.y; if (dx * dx + dy * dy < 420 * 420) { T = S.target = N; S.tu = N.uid; } }
+    }
+    let tx, ty;
+    if (T) { tx = T.x; ty = T.y; } else { const a = R.t * 1.6 + S.i / S.n * TAU; tx = H.x + Math.cos(a) * 64; ty = H.y + Math.sin(a) * 64; }
+    const dx = tx - S.x, dy = ty - S.y, d = Math.sqrt(dx * dx + dy * dy) || 1, reach = T ? T.r + S.r : 4;
+    if (d > reach) { const sp = Math.min(d - reach + 1, 330 * dt); S.x += dx / d * sp; S.y += dy / d * sp; S.vx = dx / d; }
+    S.ang = S.vx < 0 ? Math.PI : 0;
+    if (T && d <= reach + 6 && S.armed <= 0) {
+      S.armed = 0.3;
+      superHit(R, T, 1, S.x, S.y, 3);
+      const n = query(R, T.x, T.y, 56, R._q2);
+      for (let k = 0; k < n; k++) { const O = R.enemies[R._q2[k]]; if (O !== T) superHit(R, O, 0.5, T.x, T.y, 3); }
     }
   }
 
@@ -1363,7 +1827,7 @@
       recompute(R);
     } else if (c.type === 'evolve') {
       const d = WD().get(c.id), w = slotOf(R, d.from);
-      if (w && !w.evo) { w.id = d.id; w.evo = true; w.kind = d.kind; slotEff(R, w); ev(R, { type: 'evolve', id: d.id, from: d.from }); }
+      if (w && !w.evo) { w.id = d.id; w.evo = true; w.kind = d.kind; slotEff(R, w); R.stats.evolutions++; ev(R, { type: 'evolve', id: d.id, from: d.from }, 1); }
     } else if (c.type === 'heal') healHero(R, H.max * 0.3);
     else if (c.type === 'gold') H.gold += c.amount || 25;
   }
@@ -1401,22 +1865,29 @@
     // hero
     const ml = Math.sqrt(H.mx * H.mx + H.my * H.my);
     H.moving = ml > 0.05;
-    if (H.moving) {
-      H.x += H.mx * H.speed * dt; H.y += H.my * H.speed * dt;
+    if (H.moving && !H.dashing) {
+      const sp = R.rageT > 0 ? H.speed * RAGE_SPEED : H.speed;
+      H.x += H.mx * sp * dt; H.y += H.my * sp * dt;
       H.dirX = H.mx / ml; H.dirY = H.my / ml;
       if (Math.abs(H.mx) > 0.05) H.face = H.mx > 0 ? 1 : -1;
     }
     if (H.inv.t > 0) H.inv.t -= dt;
     if (H.hurtT > 0) H.hurtT -= dt;
+    if (H.shieldT > 0) H.shieldT -= dt;
+    if (R.rageT > 0) R.rageT -= dt;
     if (R.st.regen > 0 && H.hp < H.max) healHero(R, R.st.regen * dt);
+    addCharge(R, dt / CHARGE_T);
+    if (R.combo > 0 && R.t - R.comboAt > COMBO_GAP) { ev(R, { type: 'comboEnd', n: R.combo }, 1); R.combo = 0; R._comboIdx = 0; }
     director(R, dt);
     gridBuild(R);
+    if (R._sup) updateSuper(R, dt);
     updateEnemies(R, dt);
     if (R.over) return R;
     // weapons
+    const wdt = R.rageT > 0 ? dt * RAGE_RATE : dt;
     for (let i = 0; i < R.weapons.length; i++) {
       const w = R.weapons[i];
-      w.cdT -= dt;
+      w.cdT -= wdt;
       if (w.cdT <= 0) {
         const r = fireWeapon(R, w);
         if (r === true) w.cdT = w.e.cd;
@@ -1431,6 +1902,7 @@
     const en = R.enemies;
     for (let i = 0; i < en.length; i++) if (en[i].dead) { const E = en[i]; en[i] = en[en.length - 1]; en.pop(); R._epool.push(E); i--; }
     if (R.boss && R.boss.dead) R.boss = null;
+    if (R.piggy && R.piggy.dead) R.piggy = null;
     updateGems(R, dt);
     // end conditions
     if (R.t >= RUN_LEN && R._finalSpawned && R._finalDead) { endRun(R, true); return R; }
@@ -1445,18 +1917,21 @@
     R.result = {
       won: R.won, quit: R.quit, time: Math.round(R.t * 10) / 10, kills: H.kills, level: H.level, gold: H.gold, heroId: R.heroId, stage: R.stage,
       weapons: R.weapons.map(w => { const d = WD().get(w.id); return { id: w.id, base: w.base, name: d ? d.name : w.id, level: w.level, evo: w.evo, dmg: Math.round(w.dmgDealt) }; }),
-      passives: R.passives.map(p => { const d = WD().get(p.id); return { id: p.id, name: d ? d.name : p.id, level: p.level }; })
+      passives: R.passives.map(p => { const d = WD().get(p.id); return { id: p.id, name: d ? d.name : p.id, level: p.level }; }),
+      supersUsed: R.supersUsed, piggies: R.stats.piggies, piggyEscapes: R.stats.piggyEscapes, comboBest: R.comboBest,
+      evolutions: R.stats.evolutions, minibossKills: R.stats.minibossKills, superDmg: Math.round(R._supW.dmgDealt), superKills: R.stats.superKills, heroLevel: R.heroLevel
     };
-    ev(R, { type: 'over', won: R.won });
+    R._sup = null; R.hero.dashing = false;
+    ev(R, { type: 'over', won: R.won }, 1);
   }
   function giveUp(R) { endRun(R, false, true); return R.result; }
 
   const api = {
-    create, step, setMove, setView, choose, giveUp,
+    create, step, setMove, setView, choose, giveUp, useSuper,
     xpFor, STAGES, STAGE_IDS, WAVES, EVENTS, BOSSES, FODDER, RUN_LEN,
     stagePool, nearest: (R, x, y, r) => { gridBuild(R); return nearest(R, x, y, r, -1); },
     _rnd: rnd,
-    _test: { addWeapon, spawnOne, makeEnemy, applyChoice, mkChoice, newShot, recompute, evolvable }
+    _test: { addWeapon, spawnOne, makeEnemy, applyChoice, mkChoice, newShot, recompute, evolvable, spawnPiggy, superDmg, killCharge, addCharge, killEnemy }
   };
   HK.run = api;
   if (typeof module !== 'undefined') module.exports = api;

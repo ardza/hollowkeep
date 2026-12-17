@@ -75,7 +75,10 @@
   // ---------------------------------------------------------------- summons
   const SUMMON_COST = 300, SUMMON10_COST = 2700;
   const ODDS = { common: 60, rare: 28, epic: 10, legendary: 2 };
-  const DUP_GOLD = { common: 60, rare: 120, epic: 250, legendary: 500 };
+  const DUP_GOLD_V1 = { common: 60, rare: 120, epic: 250, legendary: 500 };
+  // v2: a duplicate mostly becomes hero shards; a little gold (about 30% of the old amount) still comes back
+  const DUP_GOLD = { common: 20, rare: 35, epic: 75, legendary: 150 };
+  const DUP_SHARDS = { common: 5, rare: 8, epic: 12, legendary: 20 };
   function rollRarity(r, min) {
     const tot = RARITIES.reduce((a, k) => a + ODDS[k], 0); let x = r() * tot, out = 'common';
     for (const k of RARITIES) { if ((x -= ODDS[k]) < 0) { out = k; break; } }
@@ -85,8 +88,13 @@
   function grant(id) {
     const c = byId(id); if (!c) return null;
     const isNew = !S.unlocked.includes(id);
-    const out = { id, name: c.name, rarity: c.rarity, isNew, gold: 0 };
-    if (isNew) S.unlocked.push(id); else { out.gold = DUP_GOLD[c.rarity] || 50; S.gold += out.gold; }
+    const out = { id, name: c.name, rarity: c.rarity, isNew, gold: 0, shards: 0 };
+    if (isNew) S.unlocked.push(id);
+    else {
+      out.gold = DUP_GOLD[c.rarity] || 20; S.gold += out.gold;
+      out.shards = DUP_SHARDS[c.rarity] || 5; S.shards[id] = (S.shards[id] || 0) + out.shards;
+      out.level = heroLevel(id); out.shardsNow = S.shards[id]; out.shardsNeed = levelShards(out.level); out.canLevel = canLevelUp(id);
+    }
     return out;
   }
   function pickHero(r, rarity) {
@@ -97,12 +105,14 @@
     if (fresh.length && r() < 0.4) pool = fresh;
     return pool[Math.floor(r() * pool.length)];
   }
-  function summon(n, seed) {
+  /* summon(n, seed, opts): opts.ticket (x1 only) pays with a free summon ticket instead of gold */
+  function summon(n, seed, opts) {
     st();
     n = n === 10 ? 10 : 1;
-    const cost = n === 10 ? SUMMON10_COST : SUMMON_COST;
-    if (S.gold < cost) return null;
-    S.gold -= cost; S.stats.goldSpent += cost;
+    const useTicket = n === 1 && !!(opts && opts.ticket);
+    const cost = useTicket ? 0 : n === 10 ? SUMMON10_COST : SUMMON_COST;
+    if (useTicket) { if (S.tickets < 1) return null; S.tickets--; }
+    else { if (S.gold < cost) return null; S.gold -= cost; S.stats.goldSpent += cost; }
     const r = rng(seed == null ? ((Date.now() ^ hash('s' + S.stats.summons)) >>> 0) : seed);
     const res = [];
     for (let i = 0; i < n; i++) {
@@ -110,8 +120,166 @@
       S.stats.summons++;
       res.push(grant(pickHero(r, rar).id));
     }
+    bumpMission('summon', n);
     save();
-    return { n, cost, results: res, goldBack: res.reduce((a, x) => a + x.gold, 0) };
+    return { n, cost, ticket: useTicket, results: res, goldBack: res.reduce((a, x) => a + x.gold, 0), shards: res.reduce((a, x) => a + (x.shards || 0), 0) };
+  }
+
+  // ---------------------------------------------------------------- hero levels (duplicates -> shards -> levels)
+  const MAX_HERO_LEVEL = 10;
+  const LEVEL_SHARDS = [0, 5, 10, 15, 20, 30, 40, 50, 65, 80]; // shards to go from level L to L+1 (index L)
+  const LEVEL_STEP = 0.06; // +6% damage and +6% max HP per level above 1
+  const heroLevel = id => clamp(Math.floor(+(st().levels[id]) || 1), 1, MAX_HERO_LEVEL);
+  const heroShards = id => Math.max(0, Math.floor(+(st().shards[id]) || 0));
+  const levelShards = l => (l >= MAX_HERO_LEVEL ? 0 : LEVEL_SHARDS[clamp(l, 1, MAX_HERO_LEVEL - 1)]);
+  const levelGold = l => (l >= MAX_HERO_LEVEL ? 0 : l * 120);
+  const levelBonus = l => LEVEL_STEP * (clamp(Math.floor(+l || 1), 1, MAX_HERO_LEVEL) - 1);
+  /* levelUpCost(id): { level, next, shards, gold, haveShards, haveGold, ok } or null at max level */
+  function levelUpCost(id) {
+    const l = heroLevel(id);
+    if (l >= MAX_HERO_LEVEL) return null;
+    const sh = levelShards(l), g = levelGold(l), hs = heroShards(id);
+    return { level: l, next: l + 1, shards: sh, gold: g, haveShards: hs, haveGold: S.gold, ok: isUnlocked(id) && hs >= sh && S.gold >= g };
+  }
+  function canLevelUp(id) { const c = levelUpCost(id); return !!(c && c.ok); }
+  function levelUpHero(id) {
+    const c = levelUpCost(id); if (!c || !c.ok) return false;
+    S.shards[id] = c.haveShards - c.shards; S.gold -= c.gold; S.stats.goldSpent += c.gold;
+    S.levels[id] = c.next; S.stats.heroLevelUps = (S.stats.heroLevelUps || 0) + 1;
+    bumpMission('levelup', 1);
+    save(); return true;
+  }
+  const anyCanLevel = () => st().unlocked.some(canLevelUp);
+
+  // ---------------------------------------------------------------- supers (engine data when present, a sensible stand-in otherwise)
+  const SUPER_BASE = {
+    nova:    { name: 'Mega Shockwave',   color: '#ffb347', desc: 'A huge shockwave blasts out from you and flings every foe back.' },
+    dash:    { name: 'Triple Dash',      color: '#6fe3ff', desc: 'Three lightning dashes. Untouchable while dashing, and everything in the way gets flattened.' },
+    freeze:  { name: 'Deep Freeze',      color: '#9fe4ff', desc: 'Freezes every foe on screen solid for a few seconds and chips them.' },
+    barrage: { name: 'Missile Barrage',  color: '#ff7a4c', desc: 'A storm of homing shots hunts down everything nearby.' },
+    heal:    { name: 'Second Wind',      color: '#62d36f', desc: 'Heals half your HP, adds a shield and drains foes around you.' },
+    rage:    { name: 'Total Frenzy',     color: '#ff4d5e', desc: 'Six seconds of double damage, faster weapons and quick feet.' },
+    army:    { name: 'Clone Party',      color: '#4ecdc4', desc: 'Six tiny copies of you join the fight for a while.' },
+    vortex:  { name: 'Black-Hole Sun',   color: '#b366ff', desc: 'Sucks every foe on screen into one spot, then it goes boom.' },
+    bubble:  { name: 'Bubble Fortress',  color: '#7fb8ff', desc: 'Five seconds in an invincible bubble that bonks and repels foes.' }
+  };
+  const KIND_SUPER = { stomp: 'nova', explode: 'nova', aura: 'nova', charge: 'dash', blink: 'dash', freeze: 'freeze', slow: 'freeze', stun: 'freeze', fear: 'freeze',
+    volley: 'barrage', snipe: 'barrage', energy: 'barrage', heal: 'heal', lifesteal: 'heal', drain: 'heal', revive: 'heal', rage: 'rage', summon: 'army', clone: 'army',
+    pull: 'vortex', taunt: 'vortex', shield: 'bubble' };
+  const ROLE_SUPER = { tank: 'bubble', melee: 'nova', ranged: 'barrage', support: 'heal', swarm: 'army', siege: 'vortex', assassin: 'dash' };
+  const RAR_POWER = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5 };
+  /* heroSuper(id): { type, name, desc, power, color, typeName } — HK.weapons.heroSuper when the engine has it */
+  function heroSuper(id) {
+    const c = byId(id) || {};
+    let out = null;
+    try { if (HK.weapons && typeof HK.weapons.heroSuper === 'function') out = HK.weapons.heroSuper(id); } catch (e) { out = null; }
+    const kind = c.ability && c.ability.kind;
+    const type = (out && SUPER_BASE[out.type] ? out.type : null) || KIND_SUPER[kind] || ROLE_SUPER[c.role] || 'nova';
+    const base = SUPER_BASE[type];
+    let typeName = base.name;
+    try { const d = HK.weapons && HK.weapons.SUPERS && [].concat(HK.weapons.SUPERS).find(x => x && x.id === type); if (d && d.name) typeName = d.name; } catch (e) { /* stand-in */ }
+    return {
+      type, typeName,
+      name: (out && out.name) || typeName,
+      desc: (out && out.desc) || base.desc,
+      power: +(out && out.power) || RAR_POWER[c.rarity] || 1,
+      color: (out && out.color) || base.color,
+      engine: !!out
+    };
+  }
+
+  // ---------------------------------------------------------------- daily missions
+  /* t: template id; m: how progress counts (sum over today's runs, or the best single run); tiers: [target, reward] */
+  const MISSION_TPL = [
+    { id: 'kills',    m: 'sum', text: n => `Defeat ${fmtN(n)} foes`,                tiers: [[400, 60], [800, 90], [1500, 140]], val: r => r.kills },
+    { id: 'killrun',  m: 'max', text: n => `Defeat ${fmtN(n)} foes in one run`,     tiers: [[300, 80], [600, 120], [1000, 170]], val: r => r.kills },
+    { id: 'survive',  m: 'max', text: n => `Survive ${n}:00 in one run`,            tiers: [[3, 70], [5, 110], [8, 180]], val: r => Math.floor(r.time / 60) },
+    { id: 'minutes',  m: 'sum', text: n => `Play for ${n} minutes`,                  tiers: [[8, 60], [15, 100], [25, 150]], val: r => r.time / 60, fmtP: v => Math.floor(v) },
+    { id: 'level',    m: 'max', text: n => `Reach level ${n} in a run`,              tiers: [[12, 70], [20, 110], [28, 170]], val: r => r.level },
+    { id: 'evolve',   m: 'sum', text: n => n > 1 ? `Evolve ${n} weapons` : 'Evolve a weapon', tiers: [[1, 120], [2, 180]], val: r => r.evolutions, needs: 'evo' },
+    { id: 'supers',   m: 'sum', text: n => `Use your SUPER ${n} times`,              tiers: [[3, 70], [6, 110], [10, 160]], val: r => r.supersUsed, needs: 'super' },
+    { id: 'piggy',    m: 'sum', text: n => n > 1 ? `Catch ${n} Piggy Bandits` : 'Catch a Piggy Bandit', tiers: [[1, 110], [2, 170]], val: r => r.piggies, needs: 'super' },
+    { id: 'miniboss', m: 'sum', text: n => n > 1 ? `Beat ${n} mini-bosses` : 'Beat a mini-boss', tiers: [[1, 100], [3, 170]], val: r => r.minibossKills, needs: 'super' },
+    { id: 'gold',     m: 'sum', text: n => `Collect ${fmtN(n)} gold in runs`,        tiers: [[150, 60], [300, 100], [500, 150]], val: r => r.runGold },
+    { id: 'rareplus', m: 'sum', text: n => n > 1 ? `Play ${n} runs with a Rare+ hero` : 'Play a run with a Rare+ hero', tiers: [[1, 70], [2, 110]], val: r => (r.rarity >= 1 && r.time >= 30 ? 1 : 0), needs: 'rare' },
+    { id: 'combo',    m: 'max', text: n => `Reach a ${n} combo`,                     tiers: [[100, 90], [250, 140], [500, 200]], val: r => r.comboBest, needs: 'super' },
+    { id: 'runs',     m: 'sum', text: n => `Play ${n} runs`,                         tiers: [[2, 60], [3, 80], [5, 120]], val: r => (r.time >= 20 ? 1 : 0) },
+    { id: 'summon',   m: 'sum', text: n => n > 1 ? `Summon ${n} heroes` : 'Summon a hero', tiers: [[1, 60], [3, 90]], meta: true },
+    { id: 'levelup',  m: 'sum', text: () => 'Level up any hero',                     tiers: [[1, 120]], meta: true, needs: 'shards' }
+  ];
+  const fmtN = n => Math.round(n).toLocaleString('en-US');
+  function todayKey(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function tplOk(t) {
+    if (t.needs === 'super') return !!(HK.run && typeof HK.run.useSuper === 'function');
+    if (t.needs === 'rare') return S.unlocked.some(id => { const c = byId(id); return c && c.rarity !== 'common'; });
+    if (t.needs === 'shards') return S.unlocked.some(id => heroLevel(id) < MAX_HERO_LEVEL && heroShards(id) >= levelShards(heroLevel(id)));
+    return true;
+  }
+  /* the same three for everyone on a given local date (eligibility aside); stored so they never shift mid-day */
+  function genMissions(date) {
+    // shuffle every template with the date as the seed, then take the first three the player can do:
+    // a template the player can't do yet only shifts the picks after it
+    const r = rng(hash('missions|' + date));
+    const order = MISSION_TPL.map(t => ({ t, k: r() })).sort((x, y) => x.k - y.k).map(x => x.t);
+    const out = [];
+    for (const t of order) {
+      if (out.length >= 3) break;
+      if (!tplOk(t)) continue;
+      // at most one 'meta' (non-run) mission, so every day still needs you to play
+      if (t.meta && out.some(x => tplOf(x).meta)) continue;
+      // later slots lean harder: slot 0 easy, slot 1 easy/mid, slot 2 any
+      const maxTier = Math.min(t.tiers.length - 1, out.length);
+      const tier = Math.floor(rng(hash(date + '|' + t.id))() * (maxTier + 1));
+      out.push({ t: t.id, tier, target: t.tiers[tier][0], reward: t.tiers[tier][1], prog: 0, claimed: false });
+    }
+    out.sort((a, b) => a.reward - b.reward);
+    return { date, list: out, bonus: false };
+  }
+  function missions() {
+    const s = st(), d = todayKey();
+    if (!s.missions || s.missions.date !== d || !Array.isArray(s.missions.list) || !s.missions.list.length) { s.missions = genMissions(d); save(); }
+    return s.missions;
+  }
+  const tplOf = m => MISSION_TPL.find(t => t.id === m.t) || MISSION_TPL[0];
+  /* missionList(): display rows for today */
+  function missionList() {
+    const ms = missions();
+    return ms.list.map((m, i) => {
+      const t = tplOf(m), p = Math.min(m.target, m.prog);
+      return { i, id: m.t, text: t.text(m.target), target: m.target, prog: t.fmtP ? t.fmtP(p) : Math.floor(p), frac: m.target ? Math.min(1, m.prog / m.target) : 0,
+        reward: m.reward, done: m.prog >= m.target, claimed: !!m.claimed };
+    });
+  }
+  const missionsClaimable = () => missionList().filter(m => m.done && !m.claimed).length + (bonusReady() ? 1 : 0);
+  function bonusReady() { const ms = missions(); return !ms.bonus && ms.list.length > 0 && ms.list.every(m => m.claimed); }
+  function claimMission(i) {
+    const ms = missions(), m = ms.list[i];
+    if (!m || m.claimed || m.prog < m.target) return 0;
+    m.claimed = true; S.gold += m.reward; S.stats.goldEarned += m.reward; S.stats.missions = (S.stats.missions || 0) + 1;
+    save(); return m.reward;
+  }
+  function claimMissionBonus() {
+    if (!bonusReady()) return false;
+    S.missions.bonus = true; S.tickets += 1; save(); return true;
+  }
+  function bumpMission(id, n) {
+    if (!S) return;
+    missions().list.forEach(m => { if (m.t === id && !m.claimed) m.prog = Math.min(m.target, m.prog + n); });
+  }
+  /* feed one run into today's missions; returns the rows that moved */
+  function missionsFromRun(rv) {
+    const ms = missions(), moved = [];
+    ms.list.forEach((m, i) => {
+      const t = tplOf(m); if (t.meta || m.claimed) return;
+      const v = Math.max(0, +t.val(rv) || 0), before = m.prog;
+      m.prog = Math.min(m.target, t.m === 'max' ? Math.max(m.prog, v) : m.prog + v);
+      if (m.prog > before) {
+        const f = x => (t.fmtP ? t.fmtP(x) : Math.floor(x));
+        moved.push({ i, id: m.t, text: t.text(m.target), target: m.target, before: f(before), after: f(m.prog), fracBefore: before / m.target, frac: m.prog / m.target,
+          done: m.prog >= m.target, newlyDone: m.prog >= m.target && before < m.target, reward: m.reward });
+      }
+    });
+    return moved;
   }
 
   // ---------------------------------------------------------------- milestones (free heroes)
@@ -146,7 +314,10 @@
     const sts = starters();
     return { v: 1, gold: 150, gems: 0, unlocked: sts.slice(), hero: sts[0] || (heroes()[0] || {}).id, stage: 0, sel: 0, best: {}, cleared: [],
       upgrades: { might: 0, maxhp: 0, speed: 0, magnet: 0, luck: 0, growth: 0, revive: 0 }, milestones: {}, seen: {},
-      stats: { runs: 0, wins: 0, kills: 0, bestLevel: 0, timePlayed: 0, summons: 0, goldEarned: 0, goldSpent: 0 } };
+      // v2 fields (added to old saves with these defaults; the save key and v stay the same so nothing is wiped)
+      levels: {}, shards: {}, tickets: 0, missions: null,
+      stats: { runs: 0, wins: 0, kills: 0, bestLevel: 0, timePlayed: 0, summons: 0, goldEarned: 0, goldSpent: 0,
+        bestCombo: 0, supersUsed: 0, piggies: 0, minibossKills: 0, evolutions: 0, missions: 0, heroLevelUps: 0 } };
   }
   function repair(j) {
     const f = fresh();
@@ -164,6 +335,16 @@
     s.stage = clamp(Math.floor(+s.stage || 0), 0, STAGES.length - 1);
     s.sel = clamp(Math.floor(+s.sel || 0), 0, s.stage);
     UPGRADES.forEach(u => { s.upgrades[u.id] = clamp(Math.floor(+s.upgrades[u.id] || 0), 0, u.max); });
+    // v2: hero levels / shards / tickets / missions
+    const obj = o => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+    s.levels = {}; Object.keys(obj(j.levels)).forEach(id => { const l = Math.floor(+j.levels[id] || 1); if (byId(id) && l > 1) s.levels[id] = clamp(l, 1, MAX_HERO_LEVEL); });
+    s.shards = {}; Object.keys(obj(j.shards)).forEach(id => { const n = Math.floor(+j.shards[id] || 0); if (byId(id) && n > 0) s.shards[id] = n; });
+    s.tickets = clamp(Math.floor(+j.tickets || 0), 0, 99);
+    const ms = j.missions;
+    s.missions = ms && typeof ms === 'object' && typeof ms.date === 'string' && Array.isArray(ms.list)
+      ? { date: ms.date, bonus: !!ms.bonus, list: ms.list.filter(m => m && MISSION_TPL.some(t => t.id === m.t)).slice(0, 3).map(m => ({
+          t: m.t, tier: Math.floor(+m.tier || 0), target: Math.max(1, +m.target || 1), reward: clamp(Math.floor(+m.reward || 60), 0, 500), prog: Math.max(0, +m.prog || 0), claimed: !!m.claimed })) }
+      : null;
     return s;
   }
   function load() {
@@ -195,7 +376,7 @@
   function runOpts() {
     const s = st(), sg = stage();
     lastOpts = { seed: ((Date.now() & 0x7fffffff) ^ Math.imul(s.stats.runs + 1, 2654435761)) >>> 0, heroId: hero().id, stage: sg.id, stageIndex: sg.index,
-      difficulty: sg.mult, meta: metaLevels(), metaValues: metaValues() };
+      difficulty: sg.mult, meta: metaLevels(), metaValues: metaValues(), heroLevel: heroLevel(hero().id) };
     return lastOpts;
   }
   function recordRun(result, opts) {
@@ -223,9 +404,23 @@
       if (sg.index >= s.stage && sg.index + 1 < STAGES.length) { s.stage = sg.index + 1; unlockedStage = STAGES[s.stage]; }
     }
     const heroesGot = checkMilestones({ time, kills, level, won });
+    // v2 result fields (0 when the engine does not report them)
+    const n0 = v => Math.max(0, Math.floor(+v || 0));
+    const comboBest = n0(r.comboBest), supersUsed = n0(r.supersUsed), piggies = n0(r.piggies), minibossKills = n0(r.minibossKills);
+    const evolutions = r.evolutions != null ? n0(r.evolutions) : (Array.isArray(r.weapons) ? r.weapons.filter(w => w && w.evo).length : 0);
+    const prevCombo = s.stats.bestCombo || 0;
+    s.stats.bestCombo = Math.max(prevCombo, comboBest); s.stats.supersUsed += supersUsed; s.stats.piggies += piggies;
+    s.stats.minibossKills += minibossKills; s.stats.evolutions += evolutions;
+    const heroIdRun = opts.heroId || r.heroId || s.hero, hc = byId(heroIdRun);
+    const missionsMoved = missionsFromRun({ time, kills, level, won, runGold, comboBest, supersUsed, piggies, minibossKills, evolutions,
+      rarity: hc ? RARITIES.indexOf(hc.rarity) : 0 });
+    const shardsGot = heroesGot.reduce((a, h) => a + (h.shards || 0), 0);
     save();
     lastOpts = null;
-    return { won, quit, time, kills, level, heroId: opts.heroId || r.heroId || s.hero, stage: sg, stageIndex: sg.index,
+    return { won, quit, time, kills, level, heroId: heroIdRun, stage: sg, stageIndex: sg.index,
+      comboBest, newBestCombo: comboBest > prevCombo && comboBest >= 10, supersUsed, piggies, minibossKills, evolutions,
+      heroLevel: opts.heroLevel || heroLevel(heroIdRun), missions: missionsMoved, missionsClaimable: missionsClaimable(), shards: shardsGot,
+      canLevel: canLevelUp(heroIdRun),
       gold: { run: runGold, time: timeBonus, kills: killBonus, clear: clearBonus, total }, totalGold: s.gold,
       best: Math.max(prevBest, Math.floor(time)), prevBest, newBest: newBest && time > 0, firstClear, unlockedStage, heroes: heroesGot,
       weapons: Array.isArray(r.weapons) ? r.weapons.slice() : [], passives: Array.isArray(r.passives) ? r.passives.slice() : [], result: r, opts };
@@ -233,7 +428,10 @@
 
   const api = {
     KEY, state: null, load, save, reset, byId, starters,
-    STAGES, UPGRADES, MILESTONES, ODDS, DUP_GOLD, SUMMON_COST, SUMMON10_COST, RARITIES,
+    STAGES, UPGRADES, MILESTONES, ODDS, DUP_GOLD, DUP_GOLD_V1, DUP_SHARDS, SUMMON_COST, SUMMON10_COST, RARITIES,
+    MAX_HERO_LEVEL, LEVEL_SHARDS, LEVEL_STEP, heroLevel, heroShards, levelShards, levelGold, levelBonus, levelUpCost, canLevelUp, levelUpHero, anyCanLevel,
+    SUPER_TYPES: SUPER_BASE, heroSuper,
+    MISSION_TPL, todayKey, missions, missionList, missionsClaimable, missionBonusReady: bonusReady, claimMission, claimMissionBonus,
     isUnlocked, selectHero, hero, stageUnlocked, selectStage, stage, bestTime, isCleared, fmtTime, milestoneDone,
     upgradeCost, upgradeValue, fmtUpgrade, buyUpgrade, refundUpgrades,
     summon, runOpts, recordRun, metaLevels, metaValues

@@ -2,7 +2,12 @@
    - drawGround(ctx, stageId, camX, camY, viewW, viewH, o): endless themed ground. World point (camX, camY) is drawn at the
      top-left of the view (ctx NOT translated by the caller). 512x512 world chunks are pre-rendered to offscreen canvases
      (LRU cache) so a frame is a handful of drawImage calls. Props are deterministic per 128px tile (hash of tile x,y).
-   - iconSVG(id, size, o) / drawIcon(ctx, id, x, y, size): chunky sticker icons for every weapon, passive and evolution id.
+   - iconSVG(id, size, o) / drawIcon(ctx, id, x, y, size): chunky sticker icons for every weapon, passive and evolution id,
+     plus the hero super types 'super_nova' | 'super_dash' | 'super_freeze' | 'super_barrage' | 'super_heal' | 'super_rage' |
+     'super_army' | 'super_vortex' | 'super_bubble'.
+   - drawFxSprite(ctx, name, x, y, size, rot): cached sticker sprites for run-screen juice (FX_SPRITES lists the names:
+     rocks, ice, iceblock, flake, shard, plus, heart, missile, flame, spark, twinkle, coin, cloud, drop, bolt, orb, swirl, vein).
+   - drawGlow(ctx, col, x, y, r, a): soft cached radial glow.
    - drawShot(ctx, s, x, y, t): projectiles / effects by s.kind with per-weapon flavour (s.weapon).
    - drawGem(ctx, x, y, size, t), drawPickup(ctx, kind, x, y, t).
    Same sticker look as js/charart.js: dark outline #1c1526, flat fills with a darker bottom-right shade. */
@@ -445,6 +450,75 @@
   };
   ICON.star = b => { b.add(star(32, 33, 26, 12, 5), '#ffd34d', { sd: '#e0a020', so: 3 }); shine(b, 26, 22, 3, 2, 0.5); };
   ICON.orb = b => { b.add(circ(32, 32, 20), '#6fe3ff', { sd: '#2fa8d0', so: 3 }); shine(b, 25, 24, 6, 4, 0.55); };
+  // ---- hero super types (64 box): big, readable silhouettes on a coloured burst so they read at badge size
+  function supBurst(b, c) { b.add(star(32, 32, 31, 24, 10, 0.16), lt(c, 0.2), { sd: dk(c, 0.2), so: 2.2, lw: 2.2 }); }
+  ICON.super_nova = b => {
+    supBurst(b, '#ff8a3d');
+    b.add(circ(32, 32, 19) + circ(32, 32, 13), '#ffe14d', { eo: true, sd: '#f0a020', so: 1.6, lw: 2 });
+    b.add(star(32, 32, 11, 4.4, 8, 0), '#ffffff', { sd: '#ffd84a', so: 1.2, lw: 2 });
+    b.line(D`M8 10l5 5M56 10l-5 5M8 54l5 -5M56 54l-5 -5`, OL, 3.4); b.line(D`M8 10l5 5M56 10l-5 5M8 54l5 -5M56 54l-5 -5`, '#ffffff', 1.6);
+  };
+  ICON.super_dash = b => {
+    supBurst(b, '#3bd3ff');
+    speedLines(b, [[4, 22, 14], [2, 32, 16], [6, 42, 12]]);
+    b.add(D`M18 50L30 30H22L36 12L34 26H44L28 52L32 38Z`, '#ffe14d', { sd: '#f0b020', so: 2, lw: 2.2 });
+    b.add(D`M36 52L48 32H40L54 14L52 28H60L46 52L50 40Z`, '#ffffff', { sd: '#cfe8ff', so: 1.6, lw: 2 });
+  };
+  ICON.super_freeze = b => {
+    supBurst(b, '#6fe3ff');
+    const d = D`M32 8V56M11.2 20L52.8 44M11.2 44L52.8 20`;
+    b.line(d, OL, 7.4); b.line(d, '#ffffff', 3.6);
+    const tips = D`M26 14l6 6l6 -6M26 50l6 -6l6 6M12 28l8 2l-2 -8M52 36l-8 -2l2 8M12 36l8 -2l-2 8M52 28l-8 2l2 -8`;
+    b.line(tips, OL, 6); b.line(tips, '#bdf2ff', 2.4);
+    b.add(star(32, 32, 8, 3.6, 6, 0), '#9ee8ff', { lw: 2 });
+  };
+  ICON.super_barrage = b => {
+    supBurst(b, '#ff5c8a');
+    b.add(circ(48, 16, 10), 'none', { lw: 4.4 }); b.add(circ(48, 16, 10), 'none', { lw: 2, sc: '#ffffff' });
+    b.line(D`M48 2V9M48 23V30M34 16H41M55 16H62`, OL, 4.4); b.line(D`M48 2V9M48 23V30M34 16H41M55 16H62`, '#ffffff', 2);
+    const m = (cx, cy) => {
+      b.tf = rotAbout(-Math.PI / 4, cx, cy);
+      b.add(D`M${cx - 15} ${cy}l-7 -4l2 4l-2 4Z`, '#ffb02e', { lw: 1.6 });
+      b.add(D`M${cx - 10} ${cy - 4}l-4 -4h4l4 4ZM${cx - 10} ${cy + 4}l-4 4h4l4 -4Z`, '#e23b3b', { lw: 1.6 });
+      b.add(D`M${cx - 12} ${cy - 4.4}H${cx + 6}Q${cx + 13} ${cy - 4.4} ${cx + 15} ${cy}Q${cx + 13} ${cy + 4.4} ${cx + 6} ${cy + 4.4}H${cx - 12}Z`, '#ffffff', { sd: '#c8cfe0', so: 1.2, lw: 2 });
+      b.add(D`M${cx + 6} ${cy - 4.4}Q${cx + 13} ${cy - 4.4} ${cx + 15} ${cy}Q${cx + 13} ${cy + 4.4} ${cx + 6} ${cy + 4.4}Z`, '#ff5a4e', { lw: 1.8 });
+      b.tf = null;
+    };
+    m(20, 44); m(36, 50); m(16, 28);
+  };
+  ICON.super_heal = b => {
+    supBurst(b, '#5dd84a');
+    b.add(heart(32, 34, 17), '#ff5c8a', { sd: '#c8305e', so: 2.6, lw: 2.4 });
+    b.add(D`M28 22h8v8h8v8h-8v8h-8v-8h-8v-8h8Z`, '#ffffff', { sd: '#cfe8d0', so: 1.2, lw: 2 });
+    b.add(star(52, 12, 6, 2, 4, 0), '#ffffff', { lw: 1.3 });
+  };
+  ICON.super_rage = b => {
+    supBurst(b, '#e23b3b');
+    b.add(D`M32 6Q44 18 44 30Q50 26 50 20Q58 32 54 44Q50 58 32 58Q14 58 10 44Q6 32 14 20Q14 28 20 30Q18 16 32 6Z`, '#ff8a3d', { sd: '#d8501e', so: 2.6 });
+    b.add(D`M32 24Q40 32 40 42Q40 52 32 52Q24 52 24 42Q24 34 28 30Q30 36 32 36Q30 30 32 24Z`, '#ffe14d', { lw: 2 });
+    b.line(D`M22 40l7 3M42 40l-7 3`, OL, 2.6);
+  };
+  ICON.super_army = b => {
+    supBurst(b, '#9b5de5');
+    const g = (x, y, s, c) => { b.add(D`M${x - 9 * s} ${y + 12 * s}Q${x - 9 * s} ${y} ${x} ${y}Q${x + 9 * s} ${y} ${x + 9 * s} ${y + 12 * s}Z`, c, { sd: dk(c, 0.25), so: 1.6, lw: 2 }); b.add(circ(x, y - 5 * s, 7 * s), '#ffd9b0', { sd: '#e8b080', so: 1.4, lw: 2 }); b.flat(circ(x - 2.4 * s, y - 5.4 * s, 1.2 * s), OL); b.flat(circ(x + 2.4 * s, y - 5.4 * s, 1.2 * s), OL); };
+    g(16, 36, 0.8, '#3bd3ff'); g(48, 36, 0.8, '#5dd84a'); g(32, 38, 1.05, '#ffd34d');
+  };
+  ICON.super_vortex = b => {
+    supBurst(b, '#7a5cff');
+    b.add(circ(32, 32, 21), '#3a2a7a', { lw: 2.2 });
+    const sw = D`M32 32m0 -4a4 4 0 1 1 -4 4a8 8 0 0 1 8 -8a12 12 0 0 1 12 12a16 16 0 0 1 -16 16a19 19 0 0 1 -19 -19`;
+    b.line(sw, OL, 6); b.line(sw, '#c8b0ff', 2.8);
+    b.add(circ(32, 32, 3.4), '#ffffff', { lw: 1.6 });
+    b.add(star(50, 14, 5, 1.8, 4, 0), '#ffffff', { lw: 1.2 }); b.add(star(14, 50, 4, 1.5, 4, 0), '#ffffff', { lw: 1.1 });
+  };
+  ICON.super_bubble = b => {
+    supBurst(b, '#3bd3ff');
+    b.add(circ(32, 32, 22), '#bdf2ff', { sd: '#6fc8f0', so: 3, lw: 2.4, op: 0.95 });
+    b.add(D`M32 20L42 24V33Q42 41 32 46Q22 41 22 33V24Z`, '#5ab8ff', { sd: '#2f80d0', so: 1.6, lw: 2 });
+    b.line(D`M27 32l4 4l6 -8`, '#ffffff', 2.4);
+    b.flat(ell(22, 20, 6, 3.6), '#ffffff', { op: 0.85, tf: rotAbout(-0.7, 22, 20) });
+    b.flat(circ(44, 44, 2), '#ffffff', { op: 0.7 });
+  };
 
   // fallbacks for unknown ids (by kind or passive stat)
   const KIND_ICON = { projectile: 'dodgeball', spread: 'confetti_cannon', orbit: 'ramen_orbit', aura: 'bad_vibes', zone: 'sticky_fan_mail', chain: 'group_chat',
@@ -1804,10 +1878,63 @@
     drawBob(ctx, bobAtlas(pickupDef(name, sz >= 40), sz, devScale(ctx), 2.4, 0, sz * 0.32, sz * 0.1, sz * 0.45), x, y, t * 3.4 + ph);
   }
 
+  // ---- super / juice sprites for the run screen: drawFxSprite(ctx, name, x, y, size, rot), cached like every SDef
+  const FXS = {
+    rock1: bldDef(1.3, b => { b.add(D`M10 30L20 12L40 8L56 22L54 44L34 56L14 48Z`, '#a88a6a', { sd: '#6e5640', so: 4 }); b.flat(D`M20 14L38 10L30 24Z`, '#ffffff', { op: 0.3 }); }),
+    rock2: bldDef(1.3, b => { b.add(D`M8 40L16 16L36 6L54 18L58 38L40 58L18 56Z`, '#8d8fa6', { sd: '#5a5c72', so: 4 }); b.line(D`M26 22L34 34L46 30`, '#5a5c72', 2); }),
+    rock3: bldDef(1.3, b => { b.add(D`M12 22L30 6L52 14L58 40L36 58L10 44Z`, '#c49a5a', { sd: '#8a6530', so: 4 }); b.flat(ell(28, 20, 7, 3.6), '#ffffff', { op: 0.3 }); }),
+    ice: bldDef(1.2, b => {
+      b.add(D`M6 58L10 30L20 22L26 34L24 58Z`, '#9ee8ff', { sd: '#4fb8e8', so: 3 });
+      b.add(D`M42 58L40 26L50 14L58 28L56 58Z`, '#9ee8ff', { sd: '#4fb8e8', so: 3 });
+      b.add(D`M18 60L20 18L32 2L44 18L46 60Z`, '#c8f4ff', { sd: '#6fc8f0', so: 3.4 });
+      b.flat(D`M24 20L32 8L32 56L26 56Z`, '#ffffff', { op: 0.55 });
+      b.flat(D`M44 26L50 18L50 50L46 50Z`, '#ffffff', { op: 0.4 });
+    }),
+    flake: bldDef(1, b => {
+      const d = D`M32 6V58M9.5 19L54.5 45M9.5 45L54.5 19M26 12l6 6l6 -6M26 52l6 -6l6 6M12 26l8 3l-2 -8M52 38l-8 -3l2 8M12 38l8 -3l-2 8M52 26l-8 3l2 -8`;
+      b.line(d, OL, 8); b.line(d, '#ffffff', 4);
+    }),
+    plus: bldDef(1.2, b => { b.add(D`M24 6H40V24H58V40H40V58H24V40H6V24H24Z`, '#5dff8a', { sd: '#22b04a', so: 3.4, lw: 3 }); b.flat(rr(26, 9, 5, 14, 2.5), '#ffffff', { op: 0.6 }); }),
+    heart: HEART_D,
+    missile: bldDef(1.2, b => {
+      b.add(D`M10 22L22 26L22 38L10 42L14 32Z`, '#e23b3b', { lw: 2.6 });
+      b.add(D`M18 24H44Q58 24 62 32Q58 40 44 40H18Z`, '#ffffff', { sd: '#c8cfe0', so: 2.4, lw: 2.8 });
+      b.add(D`M48 25Q58 26 62 32Q58 38 48 39Z`, '#ff5a4e', { lw: 2.4 });
+      b.add(D`M28 24L36 14H42L38 24Z`, '#e23b3b', { lw: 2.4 }); b.add(D`M28 40L36 50H42L38 40Z`, '#e23b3b', { lw: 2.4 });
+      b.flat(rr(22, 27, 20, 3, 1.5), '#ffffff', { op: 0.9 });
+    }),
+    flame: bldDef(1.3, b => { b.add(D`M32 2Q42 16 50 24Q60 38 54 50Q47 62 32 62Q17 62 10 50Q4 38 14 24Q18 34 25 34Q20 18 32 2Z`, '#ffc21e', { sd: '#ff7a00', so: 3.4 }); b.flat(D`M32 26Q38 36 42 42Q44 54 32 56Q20 54 22 44Q24 38 28 40Q28 32 32 26Z`, '#fff3a0'); }),
+    spark: SPARK_D,
+    twinkle: TWINKLE_D,
+    coin: new SDef(() => iconShapes('coin'), 1.5),
+    cloud: bldDef(1.3, b => { b.add(D`M14 50Q2 50 4 38Q6 28 16 30Q16 14 32 14Q46 12 48 26Q60 24 60 38Q60 50 48 50Z`, '#ffffff', { sd: '#cfd6e6', so: 3.4 }); }),
+    drop: bldDef(1.2, b => { b.add(D`M32 4Q46 26 48 38Q48 58 32 58Q16 58 16 38Q18 26 32 4Z`, '#bdf2ff', { sd: '#6fc8f0', so: 3 }); b.flat(ell(25, 38, 4, 7), '#ffffff', { op: 0.75 }); }),
+    bolt: bldDef(1.2, b => b.add(D`M38 2L12 36H28L20 62L52 24H34L42 2Z`, '#ffe14d', { sd: '#f0a020', so: 2.6, lw: 3 })),
+    orb: bldDef(1.2, b => { b.add(circ(32, 32, 22), '#b58cff', { sd: '#7a4fe0', so: 3.4, lw: 3 }); b.flat(ell(25, 24, 6, 4), '#ffffff', { op: 0.7 }); }),
+    swirl: bldDef(1, b => { const sw = D`M32 32m0 -5a5 5 0 1 1 -5 5a10 10 0 0 1 10 -10a15 15 0 0 1 15 15a20 20 0 0 1 -20 20a25 25 0 0 1 -25 -25`; b.line(sw, OL, 9); b.line(sw, '#d8c4ff', 4.6); }),
+    shard: bldDef(1.2, b => b.add(D`M32 2L44 30L32 62L20 30Z`, '#c8f4ff', { sd: '#6fc8f0', so: 2.6, lw: 2.6 })),
+    gem: GEM_D[3],
+    // translucent ice block for frozen foes (drawn over the enemy sprite)
+    iceblock: bldDef(1.2, b => {
+      b.add(D`M14 4H50L60 16V54L50 62H14L4 54V16Z`, '#bdf2ff', { op: 0.5, lw: 0 });
+      b.add(D`M14 4H50L60 16V54L50 62H14L4 54V16Z`, 'none', { lw: 3 });
+      b.line(D`M8 17H56M14 4L18 17M50 4L46 17`, '#ffffff', 2, { op: 0.8 });
+      b.line(D`M13 24V44M19 22V30`, '#ffffff', 3.4, { op: 0.85 });
+      b.add(D`M2 62L6 46L12 40L16 50L14 62Z`, '#c8f4ff', { sd: '#6fc8f0', so: 2, lw: 2 });
+      b.add(D`M48 62L50 44L58 36L62 48L60 62Z`, '#c8f4ff', { sd: '#6fc8f0', so: 2, lw: 2 });
+    }),
+    // cartoon anger mark
+    vein: bldDef(1.4, b => {
+      const d = D`M28 8Q28 24 12 26M36 8Q36 24 52 26M28 56Q28 40 12 38M36 56Q36 40 52 38`;
+      b.line(d, OL, 11); b.line(d, '#ff3b3b', 6.4);
+    })
+  };
+  function drawFxSprite(ctx, name, x, y, size, rot) { const d = FXS[name]; if (d) drawDef(ctx, d, x, y, size, rot || 0); }
+
   const api = {
     drawGround, prewarm, clearCache, groundColor, groundStats,
     iconSVG, drawIcon, iconShapes, resolveIcon: resolve,
-    drawShot, drawGem, drawPickup, drawFx, drawBoom, shotColor,
+    drawShot, drawGem, drawPickup, drawFx, drawBoom, shotColor, drawFxSprite, drawGlow, FX_SPRITES: Object.keys(FXS),
     CHUNK: CS, TILE: T
   };
   HK.worldart = api;

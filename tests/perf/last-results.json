@@ -3,361 +3,340 @@
   "full": {
    "info": {
     "t": 510.00000000019014,
-    "ms": 1289.5999999996275,
+    "ms": 2557.5,
     "enemies": 400,
-    "shots": 19,
-    "gems": 177,
-    "peak": 450,
+    "shots": 28,
+    "gems": 178,
+    "peak": 421,
     "weapons": [
      "rubber_chicken:5",
-     "laser_pointer:5",
-     "group_chat:5",
-     "confetti_cannon:5",
-     "barrel_toss:5",
-     "dodgeball:3"
+     "sticky_fan_mail:5",
+     "spare_plumbing:5",
+     "banana_mines:5",
+     "intern_army:5",
+     "selfie_stick:5"
     ],
     "passives": [
-     "lucky_sock:4",
-     "chicken_soup:1",
-     "bubble_wrap:1",
-     "copy_paste:1"
+     "big_energy:1",
+     "espresso:1",
+     "long_weekend:1"
     ],
-    "level": 35
+    "level": 33
    },
    "iv": {
-    "n": 179,
-    "avg": 80.8167597765363,
-    "p50": 83.29999999999927,
-    "p95": 133.39999999999964,
-    "p99": 150,
-    "max": 166.70000000000073
+    "n": 149,
+    "avg": 136.79530201342283,
+    "p50": 133.29999999999927,
+    "p95": 249.90000000000146,
+    "p99": 316.59999999999854,
+    "max": 316.60000000000036
    },
    "perf": {
-    "avgMs": 14.630729166640473,
-    "frames": 192
+    "avgMs": 21.33292682927738,
+    "frames": 164
    },
    "gc": {
     "gc": {
      "MinorGC": {
-      "n": 7,
-      "ms": 20.194000000000003,
-      "max": 3.62
+      "n": 11,
+      "ms": 38.579,
+      "max": 9.468
      },
      "V8.GCScavenger": {
-      "n": 7,
-      "ms": 15.183,
-      "max": 2.891
-     },
-     "V8.GCIncrementalMarking": {
-      "n": 5,
-      "ms": 3.203,
-      "max": 1.045
-     },
-     "V8.GC_MC_INCREMENTAL": {
-      "n": 5,
-      "ms": 3.1870000000000003,
-      "max": 1.038
-     },
-     "MajorGC": {
-      "n": 1,
-      "ms": 9.773,
-      "max": 9.773
-     },
-     "V8.GCFinalizeMC": {
-      "n": 1,
-      "ms": 8.748,
-      "max": 8.748
+      "n": 11,
+      "ms": 34.843,
+      "max": 9.343
      }
     },
-    "gcTotalMs": 29.967,
-    "gcMaxMs": 9.773,
-    "longTasks": 161,
-    "longTaskMaxMs": 163.922,
-    "tasks": 1421
+    "gcTotalMs": 38.579,
+    "gcMaxMs": 9.468,
+    "longTasks": 149,
+    "longTaskMaxMs": 319.98,
+    "tasks": 1960
    },
-   "heapDelta": -1596072,
+   "heapDelta": 556158,
    "hot": [
     {
      "name": "(program)",
      "where": "",
-     "pct": 80.53249714786725
+     "pct": 83.13207207744139
     },
     {
      "name": "drawImage",
      "where": "",
-     "pct": 11.301708110620497
+     "pct": 8.017470898137953
     },
     {
      "name": "updateEnemies",
-     "where": "js/survivor.js:590",
-     "pct": 2.7526976422369174
+     "where": "js/survivor.js:660",
+     "pct": 2.2925811893183696
     },
     {
      "name": "(idle)",
      "where": "",
-     "pct": 1.2908673652631355
+     "pct": 1.6992319152355309
     },
     {
-     "name": "gridBuild",
-     "where": "js/survivor.js:261",
-     "pct": 0.32859606405678915
+     "name": "restore",
+     "where": "",
+     "pct": 0.9529211006027781
     },
     {
      "name": "render",
-     "where": "js/runui.js:1200",
-     "pct": 0.32403397207022583
+     "where": "js/runui.js:2000",
+     "pct": 0.3786537409967643
     },
     {
      "name": "drawEnemy",
-     "where": "js/runui.js:1033",
-     "pct": 0.25071039232670655
-    },
-    {
-     "name": "(garbage collector)",
-     "where": "",
-     "pct": 0.2365157501109163
-    },
-    {
-     "name": "frame",
-     "where": "js/runui.js:1246",
-     "pct": 0.17641629518517735
-    },
-    {
-     "name": "requestAnimationFrame",
-     "where": "",
-     "pct": 0.16151522193818266
+     "where": "js/runui.js:1812",
+     "pct": 0.2727319762062467
     },
     {
      "name": "save",
      "where": "",
-     "pct": 0.14268586398495764
+     "pct": 0.2640525616933149
     },
     {
-     "name": "drawShot",
-     "where": "js/worldart.js:1482",
-     "pct": 0.11502941922126213
-    },
-    {
-     "name": "byY",
-     "where": "js/runui.js:844",
-     "pct": 0.09425242431284728
+     "name": "gridBuild",
+     "where": "js/survivor.js:324",
+     "pct": 0.19613922822956947
     },
     {
      "name": "fill",
      "where": "",
-     "pct": 0.09141349586968922
+     "pct": 0.16895835508138357
     },
     {
-     "name": "fillRect",
+     "name": "drawShot",
+     "where": "js/worldart.js:1556",
+     "pct": 0.15051174266738016
+    },
+    {
+     "name": "frame",
+     "where": "js/runui.js:2051",
+     "pct": 0.14947880550049097
+    },
+    {
+     "name": "byY",
+     "where": "js/runui.js:1600",
+     "pct": 0.13470688991028804
+    },
+    {
+     "name": "(garbage collector)",
      "where": "",
-     "pct": 0.08860757822238184
+     "pct": 0.1279927983255083
     },
     {
-     "name": "drawParticles",
-     "where": "js/runui.js:1080",
-     "pct": 0.0875974478693512
+     "name": "defCanvas",
+     "where": "js/worldart.js:609",
+     "pct": 0.11957390336351764
     },
     {
-     "name": "updateGems",
-     "where": "js/survivor.js:1178",
-     "pct": 0.08646187649208797
+     "name": "runStep",
+     "where": "js/worldart.js:1214",
+     "pct": 0.11931338381257657
     },
     {
-     "name": "setTransform",
+     "name": "ellipse",
      "where": "",
-     "pct": 0.08027565334967147
+     "pct": 0.08747058185807663
+    },
+    {
+     "name": "requestAnimationFrame",
+     "where": "",
+     "pct": 0.08565151551992664
     }
    ],
    "nat": [
     {
-     "name": "drawImage <- drawEnemy js/runui.js:1033",
-     "pct": 8.397649367249064
+     "name": "drawImage <- drawEnemy js/runui.js:1812",
+     "pct": 3.7301783471140557
     },
     {
-     "name": "drawImage <- drawNumbers js/runui.js:1102",
-     "pct": 1.1890950816555046
+     "name": "drawImage <- drawNumbers js/runui.js:1887",
+     "pct": 2.817656058980895
     },
     {
-     "name": "drawImage <- drawBob js/worldart.js:1745",
-     "pct": 0.43846919696617587
+     "name": "restore <- drawDef js/worldart.js:623",
+     "pct": 0.9402379119385416
     },
     {
-     "name": "drawImage <- drawGround js/worldart.js:1279",
-     "pct": 0.26625847717237444
+     "name": "drawImage <- drawDef js/worldart.js:623",
+     "pct": 0.350974681338884
     },
     {
-     "name": "drawImage <- drawGlow js/worldart.js:1400",
-     "pct": 0.2527240508735977
+     "name": "drawImage <- drawBob js/worldart.js:1819",
+     "pct": 0.3354760533171086
     },
     {
      "name": "drawImage <- drawCore js/charart.js:1337",
-     "pct": 0.2521694695033064
+     "pct": 0.24579791105368917
     },
     {
-     "name": "drawImage <- drawDef js/worldart.js:549",
-     "pct": 0.2515224579046331
+     "name": "save <- drawDef js/worldart.js:623",
+     "pct": 0.20773920402410384
     },
     {
-     "name": "requestAnimationFrame <- frame js/runui.js:1246",
-     "pct": 0.1392461390573173
+     "name": "drawImage <- drawGround js/worldart.js:1353",
+     "pct": 0.15850557941467747
     },
     {
-     "name": "drawImage <- drawPickup js/worldart.js:1786",
-     "pct": 0.10951001415502927
+     "name": "drawImage <- drawGlow js/worldart.js:1474",
+     "pct": 0.1434914263472837
     },
     {
-     "name": "save <- drawDef js/worldart.js:549",
-     "pct": 0.07220781484376651
+     "name": "fill <- drawGroundMarks js/runui.js:1799",
+     "pct": 0.10004864859824941
     },
     {
-     "name": "drawImage <- drawLayer js/charart.js:1193",
-     "pct": 0.05702945091162614
+     "name": "drawImage <- ellA js/runui.js:1792",
+     "pct": 0.09182628592907396
     },
     {
-     "name": "fillRect <- drawParticles js/runui.js:1080",
-     "pct": 0.05691721420573384
+     "name": "ellipse <- drawGroundMarks js/runui.js:1799",
+     "pct": 0.08289092238363871
     },
     {
-     "name": "drawImage <- ellA js/runui.js:1014",
-     "pct": 0.053332241776350535
+     "name": "requestAnimationFrame <- frame js/runui.js:2051",
+     "pct": 0.06547267661808694
     },
     {
-     "name": "Path2D <- gp js/worldart.js:581",
-     "pct": 0.04832780512538821
+     "name": "drawImage <- drawPickup js/worldart.js:1860",
+     "pct": 0.05728687809641198
     },
     {
-     "name": "fill <- drawHero js/runui.js:1058",
-     "pct": 0.043785519616335325
+     "name": "rotate <- drawDef js/worldart.js:623",
+     "pct": 0.04710833353595965
     },
     {
-     "name": "roundRect <- drawHero js/runui.js:1058",
-     "pct": 0.041171064584961864
+     "name": "drawImage <- stampAt js/worldart.js:1188",
+     "pct": 0.03959897174304399
     },
     {
-     "name": "stroke <- drawShot js/worldart.js:1482",
-     "pct": 0.03751346840470708
+     "name": "RUN.step <- frame js/runui.js:2051",
+     "pct": 0.038214104656462466
     },
     {
-     "name": "RUN.setMove <- frame js/runui.js:1246",
-     "pct": 0.03381625926943148
+     "name": "setTransform <- worldTf js/worldart.js:1213",
+     "pct": 0.027541944104753358
     },
     {
-     "name": "lineTo <- tufts js/worldart.js:610",
-     "pct": 0.033697420404369044
+     "name": "fill <- drawHero js/runui.js:1837",
+     "pct": 0.024516260899086793
     },
     {
-     "name": "setTransform <- render js/runui.js:1200",
-     "pct": 0.03119520207888788
+     "name": "fillRect <- lane js/worldart.js:710",
+     "pct": 0.022861733224689065
     },
     {
-     "name": "fillRect <- lane js/worldart.js:636",
-     "pct": 0.03032371706843006
+     "name": "roundRect <- drawHero js/runui.js:1837",
+     "pct": 0.021207205550291337
     },
     {
-     "name": "getTransform <- drawGround js/worldart.js:1279",
-     "pct": 0.027458379988591467
+     "name": "arc <- flower js/worldart.js:678",
+     "pct": 0.021111224663102515
     }
    ],
    "inc": [
     {
-     "name": "frame js/runui.js:1246",
-     "pct": 17.88481344939049
+     "name": "frame js/runui.js:2051",
+     "pct": 14.978128241068886
     },
     {
-     "name": "render js/runui.js:1200",
-     "pct": 13.858460270846978
+     "name": "render js/runui.js:2000",
+     "pct": 11.834032043721946
     },
     {
-     "name": "drawEnemy js/runui.js:1033",
-     "pct": 8.712143219318445
+     "name": "drawEnemy js/runui.js:1812",
+     "pct": 4.073607102512524
     },
     {
-     "name": "step js/survivor.js:1395",
-     "pct": 3.4638954323621998
+     "name": "drawNumbers js/runui.js:1887",
+     "pct": 2.8365688642755296
     },
     {
-     "name": "updateEnemies js/survivor.js:590",
-     "pct": 2.756830593877422
+     "name": "step js/survivor.js:1843",
+     "pct": 2.7400349443557666
     },
     {
-     "name": "drawNumbers js/runui.js:1102",
-     "pct": 1.2280214121226205
+     "name": "updateEnemies js/survivor.js:660",
+     "pct": 2.2970145922028053
     },
     {
-     "name": "drawShot js/runui.js:987",
-     "pct": 0.8403954429256544
+     "name": "drawShot js/runui.js:1764",
+     "pct": 1.9650212739351196
     },
     {
-     "name": "drawShot js/worldart.js:1482",
-     "pct": 0.8281748463017345
+     "name": "drawShot js/worldart.js:1556",
+     "pct": 1.9497191782061594
     },
     {
-     "name": "drawGround js/runui.js:847",
-     "pct": 0.7735551834872076
+     "name": "drawDef js/worldart.js:623",
+     "pct": 1.7663819721202032
     },
     {
-     "name": "drawGround js/worldart.js:1279",
-     "pct": 0.7233787737941816
+     "name": "drawSh js/worldart.js:1453",
+     "pct": 1.381475761900853
     },
     {
-     "name": "drawHero js/runui.js:1058",
-     "pct": 0.6300242431284728
+     "name": "drawGround js/runui.js:1603",
+     "pct": 0.7099340583881902
     },
     {
-     "name": "drawGem js/runui.js:997",
-     "pct": 0.5030449158092662
+     "name": "drawGround js/worldart.js:1353",
+     "pct": 0.698781993400537
     },
     {
-     "name": "drawGem js/worldart.js:1765",
-     "pct": 0.49677286459763803
+     "name": "stepJob js/worldart.js:1302",
+     "pct": 0.46781084415830154
+    },
+    {
+     "name": "drawHero js/runui.js:1837",
+     "pct": 0.4566496381337732
+    },
+    {
+     "name": "runStep js/worldart.js:1214",
+     "pct": 0.4369735562600654
+    },
+    {
+     "name": "drawGem js/runui.js:1775",
+     "pct": 0.4160542933713406
+    },
+    {
+     "name": "drawGem js/worldart.js:1839",
+     "pct": 0.4055466714833837
+    },
+    {
+     "name": "drawPickup js/runui.js:1781",
+     "pct": 0.3747276656588978
     },
     {
      "name": "drawCharFast js/charart.js:1401",
-     "pct": 0.4602827308643019
-    },
-    {
-     "name": "drawBob js/worldart.js:1745",
-     "pct": 0.4516669131472757
+     "pct": 0.3722870088132393
     },
     {
      "name": "drawCore js/charart.js:1337",
-     "pct": 0.436079215346587
+     "pct": 0.36374470985343443
     },
     {
-     "name": "drawDef js/worldart.js:549",
-     "pct": 0.4110636342509454
+     "name": "drawPickup js/worldart.js:1860",
+     "pct": 0.36178395744372
     },
     {
-     "name": "drawPickup js/runui.js:1003",
-     "pct": 0.3900489616124057
+     "name": "drawBob js/worldart.js:1819",
+     "pct": 0.34759249769508754
     },
     {
-     "name": "drawPickup js/worldart.js:1786",
-     "pct": 0.3769700842963683
+     "name": "drawGroundMarks js/runui.js:1799",
+     "pct": 0.33458937274022144
     },
     {
-     "name": "gridBuild js/survivor.js:261",
-     "pct": 0.32859606405678915
+     "name": "gridBuild js/survivor.js:324",
+     "pct": 0.19613922822956947
     },
     {
-     "name": "stepJob js/worldart.js:1228",
-     "pct": 0.3220797329558659
-    },
-    {
-     "name": "runStep js/worldart.js:1140",
-     "pct": 0.32125446305959904
-    },
-    {
-     "name": "drawGlow js/worldart.js:1400",
-     "pct": 0.30081417826886103
-    },
-    {
-     "name": "scatter js/worldart.js:630",
-     "pct": 0.21892759808167664
-    },
-    {
-     "name": "drawParticles js/runui.js:1080",
-     "pct": 0.15805569053303192
+     "name": "drawGlow js/worldart.js:1474",
+     "pct": 0.19402764871141545
     }
    ],
    "art": {
@@ -365,246 +344,6 @@
     "resources": 4,
     "layerSprites": 2,
     "cap": 41943040
-   }
-  },
-  "abl": {
-   "no ground": {
-    "iv": {
-     "n": 119,
-     "avg": 81.50924369747898,
-     "p50": 83.29999999999927,
-     "p95": 133.3000000000011,
-     "p99": 150,
-     "max": 150
-    },
-    "perf": {
-     "avgMs": 8.577692307696607,
-     "frames": 130
-    },
-    "gc": {
-     "gc": {
-      "MinorGC": {
-       "n": 5,
-       "ms": 12.895999999999999,
-       "max": 3.821
-      },
-      "V8.GCScavenger": {
-       "n": 5,
-       "ms": 8.123999999999999,
-       "max": 2.225
-      }
-     },
-     "gcTotalMs": 12.895999999999999,
-     "gcMaxMs": 3.821,
-     "longTasks": 105,
-     "longTaskMaxMs": 148.321,
-     "tasks": 945
-    }
-   },
-   "no enemies": {
-    "iv": {
-     "n": 119,
-     "avg": 49.71848739495798,
-     "p50": 50,
-     "p95": 83.30000000000109,
-     "p99": 83.40000000000055,
-     "max": 100
-    },
-    "perf": {
-     "avgMs": 6.980769230783559,
-     "frames": 130
-    },
-    "gc": {
-     "gc": {
-      "MinorGC": {
-       "n": 6,
-       "ms": 11.732000000000001,
-       "max": 2.797
-      },
-      "V8.GCScavenger": {
-       "n": 6,
-       "ms": 9.874,
-       "max": 2.688
-      },
-      "V8.GCIncrementalMarking": {
-       "n": 6,
-       "ms": 1.148,
-       "max": 0.726
-      },
-      "V8.GC_MC_INCREMENTAL": {
-       "n": 6,
-       "ms": 1.131,
-       "max": 0.721
-      },
-      "MajorGC": {
-       "n": 1,
-       "ms": 8.048,
-       "max": 8.048
-      },
-      "V8.GCFinalizeMC": {
-       "n": 1,
-       "ms": 7.905,
-       "max": 7.905
-      }
-     },
-     "gcTotalMs": 19.78,
-     "gcMaxMs": 8.048,
-     "longTasks": 46,
-     "longTaskMaxMs": 84.721,
-     "tasks": 888
-    }
-   },
-   "no shots/fx": {
-    "iv": {
-     "n": 119,
-     "avg": 81.7890756302521,
-     "p50": 66.80000000000018,
-     "p95": 133.40000000000146,
-     "p99": 150.10000000000036,
-     "max": 166.6999999999989
-    },
-    "perf": {
-     "avgMs": 18.834090909088086,
-     "frames": 132
-    },
-    "gc": {
-     "gc": {
-      "MinorGC": {
-       "n": 4,
-       "ms": 11.396,
-       "max": 3.191
-      },
-      "V8.GCScavenger": {
-       "n": 4,
-       "ms": 7.945,
-       "max": 2.419
-      }
-     },
-     "gcTotalMs": 11.396,
-     "gcMaxMs": 3.191,
-     "longTasks": 107,
-     "longTaskMaxMs": 149.485,
-     "tasks": 977
-    }
-   },
-   "no gems": {
-    "iv": {
-     "n": 119,
-     "avg": 89.77226890756303,
-     "p50": 83.30000000000109,
-     "p95": 133.40000000000146,
-     "p99": 150.09999999999854,
-     "max": 150.09999999999854
-    },
-    "perf": {
-     "avgMs": 18.387692307730994,
-     "frames": 130
-    },
-    "gc": {
-     "gc": {
-      "MinorGC": {
-       "n": 4,
-       "ms": 12.86,
-       "max": 4.283
-      },
-      "V8.GCScavenger": {
-       "n": 4,
-       "ms": 9.804,
-       "max": 2.83
-      },
-      "V8.GCIncrementalMarking": {
-       "n": 5,
-       "ms": 0.794,
-       "max": 0.519
-      },
-      "V8.GC_MC_INCREMENTAL": {
-       "n": 5,
-       "ms": 0.757,
-       "max": 0.492
-      },
-      "MajorGC": {
-       "n": 1,
-       "ms": 12.262,
-       "max": 12.262
-      },
-      "V8.GCFinalizeMC": {
-       "n": 1,
-       "ms": 12.077,
-       "max": 12.077
-      }
-     },
-     "gcTotalMs": 25.122,
-     "gcMaxMs": 12.262,
-     "longTasks": 117,
-     "longTaskMaxMs": 143.651,
-     "tasks": 998
-    }
-   },
-   "hero still": {
-    "iv": {
-     "n": 119,
-     "avg": 146.77310924369746,
-     "p50": 150,
-     "p95": 183.29999999999927,
-     "p99": 183.39999999999782,
-     "max": 200
-    },
-    "perf": {
-     "avgMs": 74.96279069771197,
-     "frames": 129
-    },
-    "gc": {
-     "gc": {
-      "MinorGC": {
-       "n": 9,
-       "ms": 19.805000000000003,
-       "max": 3.046
-      },
-      "V8.GCScavenger": {
-       "n": 9,
-       "ms": 14.782000000000002,
-       "max": 2.22
-      }
-     },
-     "gcTotalMs": 19.805000000000003,
-     "gcMaxMs": 3.046,
-     "longTasks": 119,
-     "longTaskMaxMs": 187.595,
-     "tasks": 1093
-    }
-   },
-   "no sim": {
-    "iv": {
-     "n": 119,
-     "avg": 67.78403361344539,
-     "p50": 66.69999999999891,
-     "p95": 83.39999999999964,
-     "p99": 83.40000000000055,
-     "max": 83.40000000000055
-    },
-    "perf": {
-     "avgMs": 57.14418604647264,
-     "frames": 129
-    },
-    "gc": {
-     "gc": {
-      "MinorGC": {
-       "n": 2,
-       "ms": 4.443,
-       "max": 2.949
-      },
-      "V8.GCScavenger": {
-       "n": 2,
-       "ms": 3.4829999999999997,
-       "max": 2.098
-      }
-     },
-     "gcTotalMs": 4.443,
-     "gcMaxMs": 2.949,
-     "longTasks": 118,
-     "longTaskMaxMs": 78.587,
-     "tasks": 1048
-    }
    }
   }
  }

@@ -1,5 +1,7 @@
 /* Plain node test for js/weapons.js + js/survivor.js.   Run: node tests/survivor.test.js
-   Env: RUNS1 (stage-1 runs, default 200), RUNSN (runs per later stage, default 50), WORKERS (default: cpu count), QUICK=1 (fewer runs). */
+   Env: RUNS1 (stage-1 runs, default 200), RUNSN (runs per later stage, default 50), WORKERS (default: cpu count), QUICK=1 (fewer runs).
+   Bots: 'smart' kites, chases piggies and fires its super the moment it is ready; 'nosuper' is the same bot that never does
+   (same seeds: all of stage 1, half of each later stage); 'idle'/'idleX' stand still. */
 'use strict';
 const path = require('path');
 const os = require('os');
@@ -52,6 +54,9 @@ function smartMove(R, mem) {
     const pr = p.kind === 'chest' ? 0.3 : 1;
     if (d2 * pr < bd && d2 < 600 * 600) { bd = d2 * pr; best = p; }
   }
+  // chase a Piggy Bandit when it is not suicidal
+  const pg = R.piggy;
+  if (pg && !pg.dead && danger < 0.004) { best = pg; bd = 0; }
   if (!best && danger < 0.0012) {
     for (let i = 0; i < R.gems.length; i += 2) {
       const g = R.gems[i], dx = g.x - H.x, dy = g.y - H.y, d2 = dx * dx + dy * dy;
@@ -90,18 +95,31 @@ function playRun(opts, mode) {
   const lvAt = [], onScr = [];
   const dt = 1 / 30;
   let steps = 0, pendSteps = 0, nanSeen = false, levels2min = 0, firstLvl = -1, lateMs = 0, lateN = 0, lateMax = 0, lateEn = 0, lateSh = 0;
+  const smart = mode === 'smart' || mode === 'nosuper', useSup = mode === 'smart';
+  const supT = [], pig = { spawn: 0, loot: 0, escape: 0, coins: 0 }, combos = [];
+  R.recordEvents = true;
   while (!R.over && steps < 30 * 1500) {
     if (R.pending) {
       pendSteps++;
       if (pendSteps > 50) break;
-      RUN.choose(R, mode !== 'smart' ? Math.floor(RUN._rnd(R) * R.choices.length) : smartPick(R));
+      RUN.choose(R, !smart ? Math.floor(RUN._rnd(R) * R.choices.length) : smartPick(R));
       continue;
     }
     pendSteps = 0;
-    if (mode === 'smart' && steps % 2 === 0) smartMove(R, mem);
+    if (smart && steps % 2 === 0) smartMove(R, mem);
+    if (useSup && R.hero.superReady) { if (RUN.useSuper(R)) supT.push(R.t); }
     if (R.t >= 480) { const t0 = now(); RUN.step(R, dt); const d = now() - t0; lateMs += d; lateN++; if (d > lateMax) lateMax = d; lateEn += R.enemies.length; lateSh += R.shots.length; }
     else RUN.step(R, dt);
     steps++;
+    const evs = R.events;
+    for (let k = 0; k < evs.length; k++) {
+      const e = evs[k];
+      if (e.type === 'piggy') pig.spawn++;
+      else if (e.type === 'piggyLoot') { pig.loot++; pig.coins += e.coins; }
+      else if (e.type === 'piggyEscape') pig.escape++;
+      else if (e.type === 'combo') combos.push(e.n);
+    }
+    evs.length = 0;
     if (firstLvl < 0 && R.hero.level > 1) firstLvl = R.t;
     if (!levels2min && R.t >= 120) levels2min = R.hero.level;
     for (let k = 0; k < MARKS.length; k++) if (lvAt[k] == null && R.t >= MARKS[k]) {
@@ -120,7 +138,10 @@ function playRun(opts, mode) {
   return {
     over: R.over, won: R.won, time: R.t, level: R.hero.level, kills: R.hero.kills, gold: R.hero.gold, nan: nanSeen, stuck: !!R.pending && !R.over,
     firstLvl, levels2min, picks: R.stats.picks, dmg: R.stats.dmgByWeapon, evolved: R.weapons.filter(w => w.evo).map(w => w.id),
-    lvAt, onScr, lateMs, lateN, lateMax, lateEn, lateSh, bossKills: R.stats.bossKills.map(b => b.t), dmgTaken: R.stats.dmgTaken, cause: R.stats.lastHit, healed: R.stats.healed, maxEnemies: 0, hero: opts.heroId, stage: opts.stage
+    lvAt, onScr, lateMs, lateN, lateMax, lateEn, lateSh, bossKills: R.stats.bossKills.map(b => b.t), dmgTaken: R.stats.dmgTaken, cause: R.stats.lastHit, healed: R.stats.healed, maxEnemies: 0, hero: opts.heroId, stage: opts.stage,
+    supT, firstReady: R.stats.superFirst, pig, combos, comboBest: R.comboBest, superDmg: R.stats.dmgByWeapon.super || 0, superKills: R.stats.superKills,
+    res: R.result ? { supersUsed: res.supersUsed, piggies: res.piggies, comboBest: res.comboBest, evolutions: res.evolutions, minibossKills: res.minibossKills } : null,
+    pigAlive: !!(R.piggy && !R.piggy.dead)
   };
 }
 
@@ -247,6 +268,212 @@ const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart
   t(0);
 })();
 
+// ---------- 3b. supers: data, every hero fires, per-type behaviour, screen-clear power ----------
+const T_ = RUN._test;
+function arena(heroId, opts) { // a run at minute m with a fresh on-screen crowd, no other weapons firing
+  opts = opts || {};
+  const R = RUN.create(Object.assign({ seed: 21, heroId, stage: 'cul_de_sac', recordEvents: true }, opts));
+  RUN.setView(R, 390, 780);
+  R.weapons.length = 0; T_.recompute(R);
+  R.t = (opts.minute || 0.9) * 60; R._spawnAcc = -1e9; R._bossIdx = 3; R._warned = 3; R._evIdx = 99; R._pigIdx = 9;
+  R.hero.hp = R.hero.max = 1e6; R.hero.xpNext = 1e12; // no level-ups: only the super fights
+  const m = Math.floor(R.t / 60), rnd = () => RUN._rnd(R);
+  const n = opts.crowd != null ? opts.crowd : 90;
+  for (let i = 0; i < n; i++) {
+    const E = T_.spawnOne(R, Math.min(9, m)); E.elite = false;
+    E.x = R.hero.x + (rnd() - 0.5) * 370; E.y = R.hero.y + (rnd() - 0.5) * 760;
+    if (Math.abs(E.x - R.hero.x) < 40 && Math.abs(E.y - R.hero.y) < 40) E.x += 80;
+  }
+  return R;
+}
+function fire(R) { R.hero.superCharge = 1; R.hero.superReady = true; return RUN.useSuper(R); }
+function run(R, sec, each) { for (let i = 0; i < Math.round(sec * 30); i++) { if (each) each(R, i); RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0); } }
+const zigzag = R => RUN.setMove(R, 0, R._sup && R._sup.k % 2 ? -1 : 1); // a player steering the dash back through the crowd
+function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.abs(E.x - R.hero.x) < 195 && Math.abs(E.y - R.hero.y) < 390) n++; return n; }
+(function supers() {
+  const types = W.SUPERS.map(s => s.id);
+  ok(types.length === 9, '9 super types');
+  ['nova', 'dash', 'freeze', 'barrage', 'heal', 'rage', 'army', 'vortex', 'bubble'].forEach(t => {
+    const s = W.getSuper(t);
+    ok(s && s.name && s.desc && s.color && s.icon === 'super_' + t, 'super type ' + t + ' has name/desc/color/icon');
+  });
+  const KIND = { stomp: 'nova', explode: 'nova', aura: 'nova', charge: 'dash', blink: 'dash', freeze: 'freeze', slow: 'freeze', stun: 'freeze', fear: 'freeze',
+    volley: 'barrage', snipe: 'barrage', energy: 'barrage', heal: 'heal', lifesteal: 'heal', drain: 'heal', revive: 'heal', rage: 'rage', summon: 'army', clone: 'army',
+    pull: 'vortex', taunt: 'vortex', shield: 'bubble' };
+  const ROLE = { tank: 'bubble', melee: 'nova', ranged: 'barrage', support: 'heal', swarm: 'army', siege: 'vortex', assassin: 'dash' };
+  const POW = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5 };
+  const names = {}, byType = {};
+  C.CHARACTERS.forEach(c => {
+    const s = W.heroSuper(c.id);
+    const want = (c.ability && KIND[c.ability.kind]) || ROLE[c.role];
+    ok(s.type === want, c.id + ' super type ' + s.type + ' (want ' + want + ')');
+    ok(typeof s.name === 'string' && s.name.length >= 6 && s.name !== W.getSuper(s.type).name, c.id + ' has its own super name');
+    ok(!names[s.name], 'super name unique: ' + s.name);
+    names[s.name] = c.id;
+    ok(s.power === POW[c.rarity] && s.desc && s.color, c.id + ' super power/desc/color');
+    byType[s.type] = (byType[s.type] || 0) + 1;
+  });
+  console.log('[supers] types by hero: ' + Object.keys(byType).map(k => k + ' ' + byType[k]).join(', '));
+
+  // every hero's super fires and deals damage or heals
+  let fired = 0;
+  const rows = {};
+  C.CHARACTERS.forEach((c, ci) => {
+    const R = arena(c.id, { minute: 0.9 });
+    R.hero.hp = R.hero.max * 0.4;
+    ok(RUN.useSuper(R) === false, c.id + ' super refused when not ready');
+    const hp0 = R.hero.hp, healed0 = R.stats.healed;
+    const ok1 = fire(R);
+    ok(ok1, c.id + ' super fires');
+    const e = R.events.find(x => x.type === 'super');
+    ok(e && e.super === R.superInfo.type && e.name === R.superInfo.name, c.id + ' super event');
+    const f = R.fx.find(x => x.kind === 'super');
+    ok(f && f.type === R.superInfo.type && f.life > 0 && isFinite(f.x) && isFinite(f.y), c.id + ' super fx record');
+    ok(!R.hero.superReady && R.hero.superCharge === 0, c.id + ' super spends the charge');
+    for (let i = 0; i < 30 * 9; i++) { RUN.setMove(R, Math.cos(i / 40), Math.sin(i / 40)); RUN.step(R, 1 / 30); R.events.length = 0; if (R.pending) RUN.choose(R, 0); }
+    const dmg = R.stats.dmgByWeapon.super || 0, healed = R.stats.healed - healed0;
+    ok(dmg > 0 || healed > 0, c.id + ' super deals damage or heals');
+    if (R.superInfo.type === 'heal') ok(healed >= R.hero.max * 0.45 || R.hero.hp > hp0, c.id + ' heal super heals');
+    ok(!R._sup && !R.hero.dashing, c.id + ' super finished');
+    if (ok1 && (dmg > 0 || healed > 0)) fired++;
+    const t = R.superInfo.type; (rows[t] = rows[t] || []).push(dmg);
+  });
+  console.log('[supers] ' + fired + '/' + C.CHARACTERS.length + ' heroes fired a super that dealt damage or healed. mean super dmg at 0:54 by type: ' +
+    Object.keys(rows).map(k => k + ' ' + Math.round(rows[k].reduce((a, b) => a + b, 0) / rows[k].length)).join(', '));
+  ok(fired === 104, 'all 104 supers fire');
+
+  // refusals: pending choice, run over, super already running
+  { const R = arena('a_plumbo'); R.pending = 'levelup'; ok(!fire(R), 'no super while a choice is pending'); }
+  { const R = arena('a_plumbo'); RUN.giveUp(R); ok(!fire(R), 'no super after the run is over'); }
+  { const R = arena('a_gokoo'); fire(R); ok(!fire(R), 'no second super while one runs'); }
+
+  // power: share of on-screen foes killed, early (0:54) and late (9:00, stage 1 and stage 6), per type
+  const pow = [];
+  types.forEach(type => {
+    const res = [[0.9, 'cul_de_sac'], [9, 'cul_de_sac'], [9, 'retro_arcade']].map(([minute, stage]) => {
+      const R = arena('a_weegee', { minute, stage, superType: type, crowd: 120 });
+      const n0 = onScr(R), k0 = R.hero.kills;
+      fire(R);
+      run(R, 9, R2 => { R2.events.length = 0; if (type === 'dash') zigzag(R2); });
+      return (R.hero.kills - k0) / Math.max(1, n0);
+    });
+    pow.push(type + ' ' + res.map(v => Math.round(v * 100) + '%').join('/'));
+    ok(res[0] >= 0.6, type + ' super clears >= 60% of the screen at 0:54 (got ' + Math.round(res[0] * 100) + '%)');
+    ok(res[1] >= 0.35, type + ' super still kills >= 35% of the screen at 9:00 (got ' + Math.round(res[1] * 100) + '%)');
+  });
+  console.log('[supers] on-screen foes killed within 9 s (0:54 / 9:00 / 9:00 stage 6, common hero): ' + pow.join(', '));
+
+  // per-type behaviour
+  const ST = t => arena('a_weegee', { superType: t });
+  { const R = ST('nova'); fire(R); run(R, 1 / 30); const f = R.fx.find(x => x.kind === 'super'); ok(f.r > 0 && f.maxR > 400, 'nova ring grows to cover the screen'); }
+  { const R = ST('dash'); const x0 = R.hero.x, y0 = R.hero.y; RUN.setMove(R, 1, 0); fire(R);
+    let inv = true, maxShield = 0;
+    run(R, 1, () => { if (R.hero.dashing && R.hero.shieldT <= 0) inv = false; maxShield = Math.max(maxShield, R.hero.shieldT); });
+    const f = R.fx.find(x => x.kind === 'super') || {};
+    ok(inv && maxShield > 0, 'dash: hero shielded while dashing');
+    ok(R.hero.x - x0 > 500 && Math.abs(R.hero.y - y0) < 5, 'dash moves the hero ~600 px in the move direction (got ' + Math.round(R.hero.x - x0) + ')');
+    ok(f.n === 4 && f.pts && f.pts.length >= 8, 'dash fx records 4 path points'); }
+  { const R = ST('freeze'); R.enemies.forEach(E => { E.hp = E.max = 1e9; }); fire(R); const fz = R.enemies.filter(E => !E.dead && E.frozen > 0).length;
+    ok(fz > 30, 'freeze freezes on-screen foes (' + fz + ')');
+    const E = R.enemies.find(E => !E.dead && E.frozen > 0); E.hp = E.max = 1e9; const x = E.x, y = E.y;
+    run(R, 2);
+    ok(Math.abs(E.x - x) + Math.abs(E.y - y) < 1, 'frozen foe does not move'); }
+  { const R = ST('barrage'); fire(R); let mx = 0; run(R, 2.3, () => { mx = Math.max(mx, R.shots.filter(S => S.kind === 'superbolt').length); });
+    ok(mx >= 10, 'barrage launches homing superbolts (max alive ' + mx + ')'); }
+  { const R = ST('heal'); R.hero.hp = R.hero.max = 200; R.hero.hp = 40; fire(R); ok(R.hero.hp >= 140 && R.hero.shieldT > 2, 'heal restores ~50% HP and shields (hp ' + Math.round(R.hero.hp) + ')'); }
+  { const R = ST('rage'); R.weapons.length = 0; T_.addWeapon(R, 'dodgeball'); T_.recompute(R); fire(R);
+    ok(R.rageT > 5.9, 'rage starts a 6 s frenzy');
+    const E = R.enemies.find(E => !E.dead); const sp = R.hero.speed; RUN.setMove(R, 1, 0); run(R, 0.5); const x0 = R.hero.x; run(R, 1 / 30);
+    ok((R.hero.x - x0) > sp / 30 * 1.2, 'rage speeds the hero up'); ok(E, 'rage arena has foes'); }
+  { const R = ST('army'); fire(R); const cl = R.shots.filter(S => S.kind === 'summon' && S.sup);
+    ok(cl.length === 6 && cl.every(S => S.id === 'a_weegee' && S.weapon === 'super'), 'army: 6 hero clones as summon shots');
+    run(R, 8.5);
+    ok(!R.shots.some(S => S.sup), 'army clones leave after 8 s'); }
+  { const R = ST('vortex'); fire(R); const P = R._sup, d0 = [];
+    R.enemies.forEach(E => { if (!E.dead && E.frozen > 0) { E.hp = E.max = 1e9; d0.push([E, Math.hypot(E.x - P.cx, E.y - P.cy)]); } });
+    run(R, 1.1);
+    const closer = d0.filter(([E, d]) => Math.hypot(E.x - P.cx, E.y - P.cy) < d * 0.5).length;
+    ok(d0.length > 20 && closer > d0.length * 0.8, 'vortex drags on-screen foes into its centre (' + closer + '/' + d0.length + ')'); }
+  { const R = ST('bubble'); fire(R); R.hero.hp = R.hero.max = 100; let hit = 0;
+    run(R, 4.5, () => { const E = R.enemies.find(E => !E.dead); if (E) { E.x = R.hero.x + 5; E.y = R.hero.y; } hit += R.events.filter(e => e.type === 'herohit').length; R.events.length = 0; });
+    ok(hit === 0 && R.hero.hp === 100, 'bubble: invulnerable for its duration'); }
+  // bosses: at most 8% of max HP per super
+  { const R = ST('army'); const B = T_.makeEnemy(R, 'bot', R.hero.x + 60, R.hero.y, 1); B.boss = true; B.hp = B.max = 30000; B.r = 30;
+    fire(R); run(R, 9, () => { B.x = R.hero.x + 60; B.y = R.hero.y; });
+    const lost = (B.max - B.hp) / B.max; ok(lost > 0 && lost <= 0.081, 'a super takes at most 8% of a boss (took ' + (lost * 100).toFixed(1) + '%)'); }
+})();
+
+// ---------- 3c. hero level, piggy, combo ----------
+(function extras() {
+  // hero level: +6% damage and +6% max HP per level above 1
+  const R1 = RUN.create({ seed: 1, heroId: 'a_plumbo' }), R10 = RUN.create({ seed: 1, heroId: 'a_plumbo', heroLevel: 10 });
+  ok(R10.hero.max === Math.round(R1.hero.max * 1.54) && R10.hero.hp === R10.hero.max, 'heroLevel 10: +54% max HP (' + R1.hero.max + ' -> ' + R10.hero.max + ')');
+  ok(Math.abs(R10.weapons[0].e.dmg / R1.weapons[0].e.dmg - 1.54) < 1e-9, 'heroLevel 10: +54% weapon damage');
+  ok(Math.abs(T_.superDmg(R10) / T_.superDmg(R1) - 1.54) < 1e-9, 'heroLevel 10: +54% super damage');
+  ok(RUN.create({ seed: 1, heroId: 'a_plumbo', heroLevel: 99 }).heroLevel === 10 && RUN.create({ seed: 1, heroId: 'a_plumbo', heroLevel: 0 }).heroLevel === 1, 'heroLevel clamped to 1..10');
+
+  // piggy: escapes after 20 s if ignored, never hurts
+  { const R = arena('a_plumbo', { crowd: 0 }); R.hero.hp = R.hero.max = 100;
+    const P = T_.spawnPiggy(R); ok(P && P.piggy && P.id === 'piggy' && R.piggy === P, 'piggy spawns');
+    ok(R.events.some(e => e.type === 'piggy'), 'piggy event');
+    let d0 = Math.hypot(P.x - R.hero.x, P.y - R.hero.y), maxD = 0; ok(Math.abs(P.x - R.hero.x) < 195 && Math.abs(P.y - R.hero.y) < 390, 'piggy spawns on screen');
+    for (let i = 0; i < 30 * 21 && !R.events.some(e => e.type === 'piggyEscape'); i++) { RUN.step(R, 1 / 30); if (R.piggy) maxD = Math.max(maxD, Math.hypot(R.piggy.x - R.hero.x, R.piggy.y - R.hero.y)); }
+    ok(maxD > d0 + 100, 'piggy flees the hero');
+    ok(R.events.some(e => e.type === 'piggyEscape') && !R.piggy && R.stats.piggyEscapes === 1, 'piggy escapes after 20 s');
+    ok(R.hero.hp === 100, 'piggy never hurts the hero'); }
+  { const R = arena('a_plumbo', { crowd: 0 }); const P = T_.spawnPiggy(R); P.x = R.hero.x + 300; P.y = R.hero.y; const n0 = R.pickups.length;
+    T_.killEnemy(R, P, true);
+    const loot = R.events.find(e => e.type === 'piggyLoot'), coins = R.pickups.filter(p => p.kind === 'coin').length, chests = R.pickups.filter(p => p.kind === 'chest').length;
+    ok(loot && loot.coins >= 25 && loot.coins <= 40 && coins === loot.coins && chests === 1 && n0 === 0, 'piggy bursts into 25-40 coins + 1 chest (' + coins + ' coins, ' + chests + ' chest)');
+    ok(!R.piggy && R.stats.piggies === 1, 'piggy counted as caught'); }
+  // piggy schedule: 1:30, 4:30, 7:30
+  { const R = RUN.create({ seed: 5, heroId: 'a_plumbo', recordEvents: true }); RUN.setView(R, 390, 780); R.hero.hp = R.hero.max = 1e9; const at = [];
+    while (R.t < 460) { RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0); R.hero.hp = R.hero.max; for (const e of R.events) if (e.type === 'piggy') at.push(Math.round(R.t)); R.events.length = 0; }
+    ok([90, 270, 450].every(t => at.includes(t)), 'piggies at 1:30, 4:30, 7:30 (got ' + at.join(', ') + ')'); }
+
+  // combo: streaks, milestones, gold once per run
+  { const R = arena('a_plumbo', { crowd: 0 }); const g0 = R.hero.gold, mk = () => { const E = T_.makeEnemy(R, 'pip', R.hero.x + 900, R.hero.y, 1); T_.killEnemy(R, E, true); };
+    for (let i = 0; i < 260; i++) { mk(); R.t += 0.05; }
+    ok(R.combo === 260 && R.comboBest === 260, 'combo counts kills');
+    const ce = R.events.filter(e => e.type === 'combo');
+    ok(ce.length === 2 && ce[0].n === 100 && ce[0].gold === 5 && ce[1].n === 250 && ce[1].gold === 15 && R.hero.gold - g0 === 20, 'combo milestones 100/250 pay 5/15 gold');
+    R.t += 2; RUN.step(R, 1 / 30);
+    ok(R.combo === 0 && R.events.some(e => e.type === 'comboEnd' && e.n === 260), 'combo breaks after 1.6 s');
+    R.events.length = 0; for (let i = 0; i < 120; i++) { mk(); R.t += 0.05; }
+    const again = R.events.filter(e => e.type === 'combo');
+    ok(again.length === 1 && again[0].gold === 0 && R.comboBest === 260, 'a repeat milestone pops again but pays no gold'); }
+
+  // result fields
+  { const R = arena('a_plumbo'); fire(R); for (let i = 0; i < 60; i++) RUN.step(R, 1 / 30); const r = RUN.giveUp(R);
+    ['supersUsed', 'piggies', 'comboBest', 'evolutions', 'minibossKills', 'piggyEscapes', 'superDmg'].forEach(k => ok(typeof r[k] === 'number' && isFinite(r[k]), 'result.' + k));
+    ok(r.supersUsed === 1 && r.comboBest > 0, 'result counts supers and combo'); }
+})();
+
+// ---------- 3d. performance with supers running ----------
+(function perfSupers() {
+  const R = RUN.create({ seed: 12, heroId: 'a_plumbo', stage: 'retro_arcade' });
+  RUN.setView(R, 390, 780);
+  R.weapons.length = 0;
+  ['world_champ', 'bottomless_noodles', 'reply_all_storm', 'pipe_dream', 'toxic_positivity', 'banana_republic'].forEach(id => { T_.addWeapon(R, id); });
+  T_.recompute(R);
+  R.t = 500; R._bossIdx = 3; R._evIdx = 99; R._warned = 3; R._pigIdx = 9;
+  R.hero.hp = R.hero.max = 1e12;
+  const rnd = () => RUN._rnd(R), types = W.SUPERS.map(s => s.id);
+  const fill = () => { while (R.enemies.length < 400) { const E = T_.spawnOne(R, 8); const a = rnd() * Math.PI * 2, d = 40 + rnd() * 460; E.x = R.hero.x + Math.cos(a) * d; E.y = R.hero.y + Math.sin(a) * d; E.hp = E.max = 1e6; } };
+  const { performance } = require('perf_hooks');
+  let tot = 0, worst = 0, n = 0, k = 0;
+  for (let i = 0; i < 1500; i++) {
+    RUN.setMove(R, Math.cos(i / 50), Math.sin(i / 50));
+    fill(); R.pending = null; R.levelQueue = 0; R.chestQueue = 0;
+    if (!R._sup) { R.superInfo = Object.assign({}, R.superInfo, { type: types[k++ % types.length] }); fire(R); }
+    const t0 = performance.now(); RUN.step(R, 1 / 60); const d = performance.now() - t0;
+    if (i >= 120) { tot += d; n++; if (d > worst) worst = d; }
+  }
+  const avg = tot / n;
+  console.log('[perf] step with 400 enemies and a super always running (all 9 types in turn, ' + k + ' fired) @ dt 1/60: avg ' + avg.toFixed(3) + ' ms, worst ' + worst.toFixed(2) + ' ms');
+  ok(avg < 1, 'avg step with supers under 1 ms (got ' + avg.toFixed(3) + ')');
+})();
+
 // ---------- 4. bot runs (parallel) ----------
 const QUICK = !!process.env.QUICK;
 const RUNS1 = +(process.env.RUNS1 || (QUICK ? 40 : 200)), RUNSN = +(process.env.RUNSN || (QUICK ? 12 : 50));
@@ -256,6 +483,10 @@ const jobs = [];
 RUN.STAGE_IDS.forEach((st, si) => {
   const n = si === 0 ? RUNS1 : RUNSN;
   for (let i = 0; i < n; i++) jobs.push({ opts: { seed: 1000 + si * 7919 + i * 31, heroId: HEROES[i % HEROES.length], stage: st }, mode: 'smart' });
+});
+RUN.STAGE_IDS.forEach((st, si) => {
+  const n = si === 0 ? RUNS1 : Math.ceil(RUNSN / 2);
+  for (let i = 0; i < n; i++) jobs.push({ opts: { seed: 1000 + si * 7919 + i * 31, heroId: HEROES[i % HEROES.length], stage: st }, mode: 'nosuper' });
 });
 const IDLE = QUICK ? 10 : 30;
 for (let i = 0; i < IDLE; i++) jobs.push({ opts: { seed: 500 + i, heroId: HEROES[i % HEROES.length], stage: 'cul_de_sac' }, mode: 'idle' });
@@ -278,6 +509,50 @@ Promise.all(chunks.map(ch => new Promise((res, rej) => {
     ok(!r.stuck, 'stuck pending in run ' + r.i);
     ok(r.over, 'run ' + r.i + ' ended (t=' + r.time.toFixed(0) + ')');
   });
+  // determinism with supers, piggies and combos in play
+  { const o = { seed: 7, heroId: 'a_gokoo', stage: 'cul_de_sac' }, a = playRun(o, 'smart'), b = playRun(o, 'smart');
+    ok(a.time === b.time && a.kills === b.kills && a.gold === b.gold && a.supT.join() === b.supT.join() && a.comboBest === b.comboBest &&
+      a.pig.loot === b.pig.loot && a.superDmg === b.superDmg, 'same seed -> same run (supers, combo, piggy)');
+    console.log('  determinism: seed 7 a_gokoo twice -> ' + mmss(a.time) + ', ' + a.kills + ' kills, ' + a.supT.length + ' supers, best combo ' + a.comboBest + ' (identical)'); }
+  const smartAll = all.filter(r => r.mode === 'smart');
+  // super cadence
+  { const fr = smartAll.filter(r => r.firstReady > 0), gaps = [];
+    smartAll.forEach(r => { for (let k = 1; k < r.supT.length; k++) if (r.supT[k] < 590) gaps.push(r.supT[k] - r.supT[k - 1]); });
+    const mf = fr.reduce((s, r) => s + r.firstReady, 0) / fr.length, mg = gaps.reduce((s, v) => s + v, 0) / gaps.length;
+    const sorted = gaps.slice().sort((a, b) => a - b), q = p => sorted[Math.floor(p * (sorted.length - 1))];
+    console.log('  supers: first ready at ' + mf.toFixed(1) + ' s (mean), then every ' + mg.toFixed(1) + ' s (median ' + q(0.5).toFixed(0) + ', 10-90% ' + q(0.1).toFixed(0) + '-' + q(0.9).toFixed(0) +
+      ' s), ' + (smartAll.reduce((s, r) => s + r.supT.length, 0) / smartAll.length).toFixed(1) + ' per run, ' +
+      pct(smartAll.reduce((s, r) => s + r.superKills, 0) / smartAll.reduce((s, r) => s + r.kills, 0)) + ' of kills by supers');
+    ok(mf >= 40 && mf <= 60, 'first super ready ~0:40-0:55 (got ' + mf.toFixed(1) + ' s)');
+    ok(mg >= 33 && mg <= 52, 'later supers every ~35-50 s (got ' + mg.toFixed(1) + ' s)'); }
+  // piggy + combo
+  { const pr = all.filter(r => r.mode === 'smart' || r.mode === 'nosuper');
+    const sp = pr.reduce((s, r) => s + r.pig.spawn, 0), lo = pr.reduce((s, r) => s + r.pig.loot, 0), es = pr.reduce((s, r) => s + r.pig.escape, 0);
+    pr.forEach(r => ok(r.pig.spawn === r.pig.loot + r.pig.escape + (r.pigAlive ? 1 : 0), 'run ' + r.i + ': every piggy dies or escapes'));
+    pr.forEach(r => { if (r.time > 452) ok(r.pig.spawn >= 3, 'run ' + r.i + ': 3 scheduled piggies by 7:30'); });
+    pr.forEach(r => { if (r.res) ok(r.res.supersUsed === r.supT.length && r.res.comboBest === r.comboBest && r.res.piggies === r.pig.loot, 'run ' + r.i + ': result has supersUsed/comboBest/piggies'); });
+    const sm = smartAll.filter(r => r.res);
+    console.log('  piggy bandits: ' + (sp / pr.length).toFixed(2) + ' per run, caught ' + pct(lo / Math.max(1, sp)) + ' (super bot ' + pct(smartAll.reduce((s, r) => s + r.pig.loot, 0) / Math.max(1, smartAll.reduce((s, r) => s + r.pig.spawn, 0))) +
+      '), escaped ' + es + ', avg ' + (pr.reduce((s, r) => s + r.pig.coins, 0) / Math.max(1, lo)).toFixed(1) + ' coins per catch');
+    console.log('  combos (super bot): best ' + Math.round(smartAll.reduce((s, r) => s + r.comboBest, 0) / smartAll.length) + ' avg, milestones/run ' +
+      (smartAll.reduce((s, r) => s + r.combos.length, 0) / smartAll.length).toFixed(1) + ', mini-boss kills/run ' + (sm.reduce((s, r) => s + r.res.minibossKills, 0) / Math.max(1, sm.length)).toFixed(2) +
+      ', evolutions/run ' + (sm.reduce((s, r) => s + r.res.evolutions, 0) / Math.max(1, sm.length)).toFixed(2));
+    ok(smartAll.filter(r => r.comboBest >= 100).length > smartAll.length * 0.9, 'combos reach 100 in most runs'); }
+  // super bot vs the same bot that never fires its super
+  { console.log('  super bot vs never-super bot (same seeds):');
+    const cmp = [];
+    RUN.STAGE_IDS.forEach((st, si) => {
+      const ns = all.filter(r => r.mode === 'nosuper' && r.stage === st), seeds = {};
+      ns.forEach(r => { seeds[r.i] = 1; });
+      const sm = all.filter(r => r.mode === 'smart' && r.stage === st).slice(0, ns.length);
+      if (!ns.length) return;
+      const wr = rs => rs.filter(r => r.won).length / rs.length, tm = rs => rs.reduce((s, r) => s + r.time, 0) / rs.length;
+      cmp.push([wr(sm), wr(ns), tm(sm), tm(ns), ns.length]);
+      console.log('    stage ' + (si + 1) + ' (' + ns.length + ' each): super ' + pct(wr(sm)).padStart(6) + ' win, survive ' + mmss(tm(sm)) + '   |   no super ' + pct(wr(ns)).padStart(6) + ' win, survive ' + mmss(tm(ns)));
+    });
+    const tot = k => cmp.reduce((s, c) => s + c[k] * c[4], 0) / cmp.reduce((s, c) => s + c[4], 0);
+    ok(tot(2) > tot(3) + 30, 'super bot survives noticeably longer (' + mmss(tot(2)) + ' vs ' + mmss(tot(3)) + ')');
+    ok(tot(0) > tot(1) + 0.1, 'super bot wins more (' + pct(tot(0)) + ' vs ' + pct(tot(1)) + ')'); }
   const winRates = [];
   RUN.STAGE_IDS.forEach((st, si) => {
     const rs = all.filter(r => r.mode === 'smart' && r.stage === st);
@@ -305,7 +580,7 @@ Promise.all(chunks.map(ch => new Promise((res, rej) => {
     }
   });
   // weapon pick + damage share across smart runs
-  const smart = all.filter(r => r.mode === 'smart');
+  const smart = smartAll;
   const picks = {}, dmg = {};
   let pt = 0, dtot = 0;
   smart.forEach(r => {
@@ -330,9 +605,11 @@ Promise.all(chunks.map(ch => new Promise((res, rej) => {
   console.log('  do-nothing bot: mean survive ' + mmss(idleMean) + ', longest ' + mmss(idleMax) + ', wins ' + idle.filter(r => r.won).length);
   ok(idleMax < 240, 'do-nothing bot dies before 4:00 (longest ' + mmss(idleMax) + ')');
   if (!QUICK && winRates.length === 6) {
-    ok(winRates[0] >= 0.35 && winRates[0] <= 0.65, 'stage 1 win rate ~40-60% (got ' + pct(winRates[0]) + ')');
+    // targets for the super-using bot: stage 1 ~50-65%, stage 6 ~5-15% (bounds allow for sampling noise)
+    ok(winRates[0] >= 0.45 && winRates[0] <= 0.82, 'stage 1 win rate ~55-75% (got ' + pct(winRates[0]) + ')');
     ok(winRates[5] >= 0.03 && winRates[5] <= 0.2, 'stage 6 win rate ~5-15% (got ' + pct(winRates[5]) + ')');
     for (let i = 1; i < 6; i++) ok(winRates[i] <= winRates[i - 1] + 0.1, 'stage ' + (i + 1) + ' not easier than stage ' + i);
+    ok(winRates[5] < winRates[0] - 0.25 && winRates[3] < winRates[0], 'later stages clearly harder');
   }
   console.log(fails ? '\n' + fails + ' FAILURES' : '\nALL OK');
   process.exit(fails ? 1 : 0);

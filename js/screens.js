@@ -91,7 +91,15 @@
     swap: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     map: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M3 6l5.5-2.5 7 2.5L21 3.5v14.5l-5.5 2.5-7-2.5L3 20.5z" fill="#7fd36a" stroke="#16301a" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.5 3.5v14.5M15.5 6v14.5" stroke="#16301a" stroke-width="1.4"/><path d="M11 10.5l2 2m0-2l-2 2" stroke="#e8483c" stroke-width="1.8" stroke-linecap="round"/></svg>',
     back: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    gift: '<svg viewBox="0 0 24 24" class="ms-ico"><rect x="3" y="9" width="18" height="12" rx="2" fill="#ff5f7a" stroke="#3a0010" stroke-width="1.5"/><rect x="2" y="6.5" width="20" height="4.5" rx="1.5" fill="#ff7a90" stroke="#3a0010" stroke-width="1.5"/><path d="M12 6.5V21" stroke="#ffd34d" stroke-width="3"/><path d="M12 6.5C9 2 5.5 4 8 6.5M12 6.5c3-4.5 6.5-2.5 4 0" fill="none" stroke="#3a0010" stroke-width="1.5"/></svg>'
+    gift: '<svg viewBox="0 0 24 24" class="ms-ico"><rect x="3" y="9" width="18" height="12" rx="2" fill="#ff5f7a" stroke="#3a0010" stroke-width="1.5"/><rect x="2" y="6.5" width="20" height="4.5" rx="1.5" fill="#ff7a90" stroke="#3a0010" stroke-width="1.5"/><path d="M12 6.5V21" stroke="#ffd34d" stroke-width="3"/><path d="M12 6.5C9 2 5.5 4 8 6.5M12 6.5c3-4.5 6.5-2.5 4 0" fill="none" stroke="#3a0010" stroke-width="1.5"/></svg>',
+    shard: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M12 1.8 19.5 9 12 22.2 4.5 9z" fill="#c58bff" stroke="#2a0a4a" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 1.8 15 9 12 22.2 9 9z" fill="#e2c4ff" stroke="#2a0a4a" stroke-width="1.1" stroke-linejoin="round"/><path d="M4.5 9h15" stroke="#2a0a4a" stroke-width="1.1"/><path d="M8.6 5.4l1.4-1.5" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>',
+    ticket: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M2.5 7.5a1 1 0 0 1 1-1h17a1 1 0 0 1 1 1v2.6a2 2 0 0 0 0 3.8v2.6a1 1 0 0 1-1 1h-17a1 1 0 0 1-1-1v-2.6a2 2 0 0 0 0-3.8z" fill="#ffd34d" stroke="#5a3a00" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.5 7v10" stroke="#b8860b" stroke-width="1.4" stroke-dasharray="1.6 1.6"/><path d="M14.5 9.2l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z" fill="#ff7a2b" stroke="#5a3a00" stroke-width=".8" stroke-linejoin="round"/></svg>',
+    up: '<svg viewBox="0 0 24 24" class="ms-ico"><circle cx="12" cy="12" r="10.5" fill="#46c35a" stroke="#0b2a10" stroke-width="1.6"/><path d="M12 5.5l5.5 6h-3.3v6.5h-4.4v-6.5H6.5z" fill="#fff" stroke="#0b2a10" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M13.5 1.5 4 13.5h6.5L9.5 22.5 20 9.5h-6.8z" fill="#ffd34d" stroke="#4a2a00" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 5.5 8 11" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".8"/></svg>',
+    pig: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M5 6.5 4 2.8l4.2 2.2M19 6.5l1-3.7-4.2 2.2" fill="#ff8fb0" stroke="#4a1020" stroke-width="1.4" stroke-linejoin="round"/><ellipse cx="12" cy="13" rx="9" ry="8" fill="#ffb3c7" stroke="#4a1020" stroke-width="1.6"/><path d="M4 10.5h16v3H4z" fill="#2b2b3a"/><circle cx="8.6" cy="12" r="1.3" fill="#fff"/><circle cx="15.4" cy="12" r="1.3" fill="#fff"/><ellipse cx="12" cy="16.6" rx="3.4" ry="2.4" fill="#ff8fb0" stroke="#4a1020" stroke-width="1.3"/><circle cx="10.8" cy="16.6" r=".7" fill="#4a1020"/><circle cx="13.2" cy="16.6" r=".7" fill="#4a1020"/></svg>',
+    crown: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M3 18.5 2 7l5.5 4.5L12 4l4.5 7.5L22 7l-1 11.5z" fill="#ffd34d" stroke="#5a3a00" stroke-width="1.6" stroke-linejoin="round"/><path d="M3.2 18.5h17.6v2.6H3.2z" fill="#e0a000" stroke="#5a3a00" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="1.7" fill="#ff4d5e" stroke="#5a3a00" stroke-width="1"/></svg>',
+    fire: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M12 22c-4.5 0-7.5-3-7.5-7 0-3.4 2.3-5.4 3.6-8 .9 1.6 1.6 2.6 2.9 3.2C11 6.6 12.7 3.6 15.5 2c-.6 3 .8 5 2.4 7 1.2 1.6 1.6 3.4 1.6 5 0 4-3 8-7.5 8z" fill="#ff7a2b" stroke="#4a1400" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 21c-2 0-3.4-1.4-3.4-3.3 0-1.9 1.5-3 2.5-4.6.6 1.2 1.3 1.6 2 1.8.3-1 .9-1.8 1.6-2.4.4 1.5 1 2.5 1 3.9 0 2.6-1.6 4.6-3.7 4.6z" fill="#ffd34d"/></svg>',
+    swords: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M4 3l9.5 9.5-2 2L2 5V3zM20 3l-9.5 9.5 2 2L22 5V3z" fill="#dfe6f2" stroke="#16181d" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.5 14.5l4 4M18.5 14.5l-4 4M3.5 19.5l2.5 2.5M20.5 19.5 18 22" stroke="#a0522d" stroke-width="2.6" stroke-linecap="round"/></svg>'
   };
   const UPG_ICON = {
     might: '<svg viewBox="0 0 40 40"><rect x="3" y="3" width="34" height="34" rx="11" fill="#ff6a5a" stroke="#141414" stroke-width="3"/><path d="M11 26c0-6 3-9 7-9l2-5c1-2 4-1 3 1l-1 4h5c3 0 4 3 3 5l-2 6c-1 2-2 3-4 3H14c-2 0-3-2-3-5z" fill="#ffd9a8" stroke="#141414" stroke-width="2.2" stroke-linejoin="round"/></svg>',
@@ -102,6 +110,40 @@
     growth: '<svg viewBox="0 0 40 40"><rect x="3" y="3" width="34" height="34" rx="11" fill="#ffcf3d" stroke="#141414" stroke-width="3"/><path d="M9 11c4-1.5 8-1 11 1 3-2 7-2.5 11-1v18c-4-1.5-8-1-11 1-3-2-7-2.5-11-1z" fill="#fff" stroke="#141414" stroke-width="2.2" stroke-linejoin="round"/><path d="M20 12v18" stroke="#141414" stroke-width="2"/><path d="M12 16h5M12 20h5M23 16h5M23 20h4" stroke="#4fa3ff" stroke-width="1.8" stroke-linecap="round"/></svg>',
     revive: '<svg viewBox="0 0 40 40"><rect x="3" y="3" width="34" height="34" rx="11" fill="#ff8ab0" stroke="#141414" stroke-width="3"/><path d="M20 32S9 25 9 17.5A5.5 5.5 0 0 1 20 14a5.5 5.5 0 0 1 11 3.5C31 25 20 32 20 32z" fill="#fff" stroke="#141414" stroke-width="2.4" stroke-linejoin="round"/><path d="M20 16v10M15 21h10" stroke="#ff4d5e" stroke-width="3.2" stroke-linecap="round"/><path d="M12 9q8-5 16 0" stroke="#ffd34d" stroke-width="3" fill="none" stroke-linecap="round"/></svg>'
   };
+
+  // ---------------------------------------------------------------- supers and hero levels (engine / run-screen art is optional)
+  const SUPER_GLYPH = {
+    nova: '<circle cx="20" cy="20" r="6" fill="#fff"/><path d="M20 5v6M20 29v6M5 20h6M29 20h6M9.4 9.4l4.2 4.2M26.4 26.4l4.2 4.2M30.6 9.4l-4.2 4.2M13.6 26.4l-4.2 4.2" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>',
+    dash: '<path d="M8 12l8 8-8 8M17 12l8 8-8 8M26 12l6 8-6 8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    freeze: '<path d="M20 6v28M8 13l24 14M32 13 8 27" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M16 8l4 4 4-4M16 32l4-4 4 4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    barrage: '<path d="M9 30 22 17M15 32l13-13M7 24l13-13" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M22 10l6-1-1 6zM28 16l6-1-1 6zM20 4l6-1-1 6" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>',
+    heal: '<path d="M20 32S8.5 25 8.5 17A5.5 5.5 0 0 1 20 14a5.5 5.5 0 0 1 11.5 3c0 8-11.5 15-11.5 15z" fill="#fff"/><path d="M20 17v9M15.5 21.5h9" stroke="#2fae46" stroke-width="3.2" stroke-linecap="round"/>',
+    rage: '<path d="M20 34c-6 0-10-4-10-9.5 0-4.5 3-7.2 4.8-10.6 1.2 2.1 2.1 3.4 3.9 4.3.4-4.6 2.6-8.6 6.3-10.7-.8 4 1 6.6 3.2 9.3 1.6 2.1 2.1 4.5 2.1 6.7C30.3 29 26 34 20 34z" fill="#fff"/>',
+    army: '<circle cx="12" cy="15" r="4.2" fill="#fff"/><circle cx="28" cy="15" r="4.2" fill="#fff"/><circle cx="20" cy="12" r="5" fill="#fff"/><path d="M5 31c0-5 3-8 7-8s7 3 7 8zM21 31c0-5 3-8 7-8s7 3 7 8z" fill="#fff"/><path d="M12.5 30c0-6 3.4-10 7.5-10s7.5 4 7.5 10z" fill="#fff" stroke="#0004" stroke-width="1.6"/>',
+    vortex: '<path d="M20 20m-2 0a2 2 0 1 1 4 0 5 5 0 0 1-9 2.5 8 8 0 0 1 13-8 11 11 0 0 1-4 17 14 14 0 0 1-16-10" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>',
+    bubble: '<circle cx="20" cy="20" r="12.5" fill="#fff3" stroke="#fff" stroke-width="3.2"/><path d="M13.5 16a7.5 7.5 0 0 1 5-4.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="27" cy="26" r="2" fill="#fff"/>'
+  };
+  function heroSuper(id) {
+    try { if (M() && M().heroSuper) return M().heroSuper(id); } catch (e) { /* fallback */ }
+    return { type: 'nova', typeName: 'Super', name: 'Super Move', desc: 'A huge blast that clears the screen.', power: 1, color: '#ffb347' };
+  }
+  function hasArtIcon(id) {
+    const wa = HK.worldart;
+    if (!wa || !wa.iconSVG) return false;
+    try { return wa.resolveIcon ? wa.resolveIcon(id).base === id : true; } catch (e) { return false; }
+  }
+  function superIcon(sp, size) {
+    size = size || 40;
+    const id = 'super_' + sp.type;
+    if (hasArtIcon(id)) { try { const svg = HK.worldart.iconSVG(id, size); if (svg) return svg; } catch (e) { /* fallback */ } }
+    const col = sp.color || '#ffb347';
+    return `<svg viewBox="0 0 40 40" width="${size}" height="${size}"><circle cx="20" cy="20" r="18" fill="${esc(col)}" stroke="#141414" stroke-width="3"/><circle cx="20" cy="20" r="13.5" fill="#0002"/><g stroke-linejoin="round">${SUPER_GLYPH[sp.type] || SUPER_GLYPH.nova}</g></svg>`;
+  }
+  const hLevel = id => { try { return M().heroLevel ? M().heroLevel(id) : 1; } catch (e) { return 1; } };
+  const canLevel = id => { try { return !!(M().canLevelUp && M().canLevelUp(id)); } catch (e) { return false; } };
+  const pct = v => '+' + Math.round(v * 100) + '%';
+  const MISSION_ICON = { kills: 'skull', killrun: 'swords', survive: 'clock', minutes: 'clock', level: 'level', evolve: 'star', supers: 'bolt', piggy: 'pig', miniboss: 'crown',
+    gold: 'coin', rareplus: 'heroes', combo: 'fire', runs: 'play', summon: 'summon', levelup: 'up' };
 
   // ---------------------------------------------------------------- CSS
   const CSS = `
@@ -123,9 +165,10 @@
 .ms-pill{display:flex;align-items:center;gap:6px;background:#0d1015;border:2px solid #2d3440;border-radius:999px;padding:4px 12px 4px 6px;font-weight:900;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:inset 0 -3px 0 #0007;white-space:nowrap}
 .ms-pill .ms-ico{width:26px;height:26px}
 .ms-pill.gold{color:#ffd86b}
-.ms-pill.small{font-size:14px;color:#cfd6ee}.ms-pill.small .ms-ico{width:22px;height:22px}
-.ms-top .ms-sp{flex:1}
-.ms-logo{white-space:nowrap;font-weight:900;font-size:clamp(11px,3.7vw,15px);line-height:.95;text-transform:uppercase;letter-spacing:.04em;color:#ffd34d;-webkit-text-stroke:1px #3a1c00;text-shadow:0 2px 0 #000;text-align:center}
+.ms-pill.small{font-size:clamp(13px,3.7vw,14px);color:#cfd6ee}.ms-pill.small .ms-ico{width:22px;height:22px}
+.ms-top .ms-sp{flex:1;min-width:0}
+.ms-top>.ms-pill{flex:none}
+.ms-logo{white-space:nowrap;font-weight:900;font-size:clamp(10px,3.3vw,15px);line-height:.95;text-transform:uppercase;letter-spacing:.04em;color:#ffd34d;-webkit-text-stroke:1px #3a1c00;text-shadow:0 2px 0 #000;text-align:center}
 .ms-logo small{display:block;font-size:11px;color:#ff8a5c;letter-spacing:.22em;-webkit-text-stroke:0}
 .ms-bump{animation:ms-bump .5s}
 /* buttons */
@@ -158,6 +201,8 @@
 .ms-tab .ms-ico{width:30px;height:30px;transition:transform .2s}
 .ms-tab.on{background:linear-gradient(#4f8fff,#2f63d8);color:#fff;box-shadow:0 4px 0 #173a86;transform:translateY(-4px)}
 .ms-tab.on .ms-ico{transform:scale(1.15) rotate(-6deg)}
+.ms-badge.up{background:none;border:0;box-shadow:none;padding:0;width:26px;height:26px;top:-8px}
+.ms-badge.up .ms-ico{width:26px;height:26px;filter:drop-shadow(0 2px 0 #0008)}
 .ms-badge{position:absolute;top:-6px;right:-3px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#ff3b3b;color:#fff;font-size:12px;font-weight:900;
   display:flex;align-items:center;justify-content:center;border:2px solid #14171c;box-shadow:0 2px 0 #0008;letter-spacing:0}
 /* panels */
@@ -171,7 +216,7 @@
 .ms-back:active{transform:translateY(3px);box-shadow:0 1px 0 #0a0c10}
 .ms-back .ms-ico{width:20px;height:20px}
 /* home scene */
-.ms-scene{position:relative;height:clamp(300px,47vh,400px);border-radius:26px;border:4px solid #0b0d11;overflow:hidden;box-shadow:0 6px 0 #0009;isolation:isolate}
+.ms-scene{position:relative;height:clamp(300px,50vh,400px);border-radius:26px;border:4px solid #0b0d11;overflow:hidden;box-shadow:0 6px 0 #0009;isolation:isolate}
 .ms-scene canvas,.ms-stagecard canvas{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:-2}
 .ms-scene::after{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 70% 55% at 50% 64%,#ffffff26,#0000 70%),linear-gradient(#0008,#0000 26%,#0000 62%,#000a)}
 .ms-stagechip{z-index:3;position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:1px;background:#000b;border:2px solid #ffffff22;border-radius:14px;padding:5px 11px;max-width:62%}
@@ -180,16 +225,16 @@
 .ms-bestchip{z-index:3;position:absolute;right:10px;top:10px;display:flex;align-items:center;gap:5px;background:#000b;border:2px solid #ffffff22;border-radius:14px;padding:5px 10px;font-weight:900;font-size:14px;font-variant-numeric:tabular-nums}
 .ms-bestchip .ms-ico{width:18px;height:18px}
 .ms-bestchip small{font-size:10.5px;letter-spacing:.1em;color:#9ac7ff;display:block;line-height:1}
-.ms-stand{position:absolute;left:50%;bottom:66px;width:230px;margin-left:-115px;display:flex;flex-direction:column;align-items:center}
+.ms-stand{position:absolute;left:50%;bottom:80px;width:230px;margin-left:-115px;display:flex;flex-direction:column;align-items:center}
 .ms-glow{position:absolute;left:50%;top:44%;width:250px;height:250px;margin:-125px 0 0 -125px;border-radius:50%;z-index:-1;
   background:radial-gradient(circle,var(--rc) 0,#0000 62%);opacity:.5}
-.ms-heroimg{position:relative;width:clamp(150px,26vh,200px);height:clamp(150px,26vh,200px);margin-bottom:-26px;z-index:2;filter:drop-shadow(0 6px 0 #0005)}
+.ms-heroimg{position:relative;width:clamp(128px,24vh,196px);height:clamp(128px,24vh,196px);margin-bottom:-26px;z-index:2;filter:drop-shadow(0 6px 0 #0005)}
 .ms-heroimg svg{width:100%;height:100%;display:block}
 .ms-ped{position:relative;width:168px;height:58px;z-index:1}
 .ms-ped::before{content:"";position:absolute;left:0;right:0;top:0;height:40px;border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#fff7d6,#ffd34d 40%,#d08a10 75%);border:4px solid #141414;z-index:2}
 .ms-ped::after{content:"";position:absolute;left:4px;right:4px;top:18px;height:40px;border-radius:0 0 50% 50%/0 0 60% 60%;background:linear-gradient(90deg,#8a5a10,#c88a1a 35%,#a06810 70%,#6a4008);border:4px solid #141414;border-top:0;z-index:1}
 .ms-ped i{position:absolute;left:50%;top:6px;width:120px;height:22px;margin-left:-60px;border-radius:50%;border:3px solid #ffffff70;z-index:3}
-.ms-nameplate{position:absolute;left:0;right:0;bottom:10px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 10px}
+.ms-nameplate{position:absolute;left:0;right:0;bottom:6px;display:flex;flex-direction:column;align-items:center;gap:0;padding:0 10px}
 .ms-nameplate b{font-size:23px;line-height:1.05;text-align:center;text-shadow:0 3px 0 #000,0 0 10px #000}
 .ms-nameplate .ms-tags{justify-content:center;margin:0}
 .ms-scenebtns{z-index:3;position:absolute;left:8px;right:8px;top:62px;display:flex;justify-content:space-between;pointer-events:none}
@@ -204,7 +249,9 @@
 .ms-kit .ms-wbox{width:54px;height:54px;flex:none}
 .ms-kit div{flex:1;min-width:0;font-size:14px;line-height:1.25}
 .ms-kit b{display:block;font-size:16px}
-.ms-kit span{color:#9ac7ff;font-weight:800;font-size:13px}
+.ms-kit span{color:#9ac7ff;font-weight:800;font-size:12px;letter-spacing:.06em}
+.ms-kit p{color:#cfd6ee;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
 .ms-goal{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:800;line-height:1.25}
 .ms-goal .ms-ico{width:34px;height:34px}
 .ms-goal em{font-style:normal;font-weight:900}
@@ -248,7 +295,7 @@
 .ms-close{position:absolute;right:10px;top:10px;width:48px;height:48px;border-radius:50%;border:0;background:#3a414e;color:#fff;font-size:24px;font-weight:900;box-shadow:0 4px 0 #1a1e26;cursor:pointer;z-index:3}
 .ms-close:active{transform:translateY(3px);box-shadow:0 1px 0 #1a1e26}
 .ms-dtop{display:flex;gap:12px;align-items:flex-end}
-.ms-dpic{width:132px;height:132px;flex:none;position:relative;border-radius:24px;border:4px solid var(--rc);background:radial-gradient(circle at 50% 40%,#ffffff35,#0000 62%),linear-gradient(#3a4772,#232a48);display:flex;align-items:flex-end;justify-content:center;overflow:hidden;box-shadow:0 5px 0 #000a}
+.ms-dpic{width:clamp(108px,32vw,132px);height:clamp(108px,32vw,132px);flex:none;position:relative;border-radius:24px;border:4px solid var(--rc);background:radial-gradient(circle at 50% 40%,#ffffff35,#0000 62%),linear-gradient(#3a4772,#232a48);display:flex;align-items:flex-end;justify-content:center;overflow:hidden;box-shadow:0 5px 0 #000a}
 .r-rare .ms-dpic{background:radial-gradient(circle at 50% 40%,#ffffff35,#0000 62%),linear-gradient(#a8622a,#4a2a14)}
 .r-epic .ms-dpic{background:radial-gradient(circle at 50% 40%,#ffffff35,#0000 62%),linear-gradient(#7a3fc0,#33175a)}
 .r-legendary .ms-dpic{background:radial-gradient(circle at 50% 40%,#fff7,#0000 62%),linear-gradient(#e0a52a,#7a4a08)}
@@ -257,7 +304,7 @@
 .ms-rpic .ms-fr-in svg{filter:brightness(0);transition:filter .6s .35s}
 .ms-sumscr.lit .ms-rpic .ms-fr-in svg{filter:none}
 .ms-dinfo{flex:1;min-width:0;padding-right:40px;padding-bottom:4px}
-.ms-dname{font-size:23px;line-height:1.08}
+.ms-dname{font-size:clamp(19px,5.6vw,23px);line-height:1.08}
 .ms-fr{font-size:13px;font-weight:800;color:#9aa0b8;margin-top:3px}
 .ms-quip{position:relative;margin-top:14px;background:#fff;color:#1b1b1b;font-weight:800;font-style:italic;font-size:15px;line-height:1.3;border-radius:16px;padding:9px 12px;border:3px solid #111;box-shadow:0 3px 0 #0007}
 .ms-quip::before{content:"";position:absolute;left:40px;top:-14px;border:8px solid transparent;border-bottom-color:#111;border-top:0;border-width:0 9px 12px}
@@ -296,7 +343,9 @@
 .ms-odd{border-radius:12px;background:#0b0d11aa;border:2px solid var(--rc);padding:6px 4px;text-align:center;font-weight:900}
 .ms-odd b{display:block;font-size:19px;color:var(--rc)}
 .ms-odd span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#cfd6ee}
-.ms-odd small{display:block;font-size:11px;color:#ffd86b;margin-top:2px}
+.ms-odd small{display:flex;align-items:center;justify-content:center;gap:1px;font-size:12px;color:#e2c4ff;margin-top:2px}
+.ms-odd small .ms-ico{width:14px;height:14px}
+.ms-hint .ms-ico{width:18px;height:18px}
 .ms-mile{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:2px solid #ffffff10;font-weight:800;font-size:14px}
 .ms-mile:first-of-type{border-top:0}
 .ms-mile .ms-mi{width:36px;height:36px;flex:none;border-radius:10px;background:#0b0d11;border:2px solid var(--rc);display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
@@ -339,20 +388,21 @@
 .ms-sumgrid .ms-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 6px}
 .ms-sumgrid .ms-tile{animation:ms-fly .4s both;cursor:default}
 .ms-sumgrid .ms-tname{font-size:11px}
+.ms-sumgrid .ms-dupg .ms-ico{width:11px;height:11px;vertical-align:-1px;margin-left:1px}
 .ms-sumgrid .ms-dupg{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);background:#141414;color:#ffd86b;font-weight:900;font-size:11px;padding:1px 6px;border-radius:9px;border:2px solid #ffd86b;white-space:nowrap;z-index:2}
 /* upgrades */
 .ms-urow{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:2px solid #ffffff10}
 .ms-urow:first-child{border-top:0;padding-top:2px}
-.ms-urow .ms-uic{width:52px;height:52px;flex:none}.ms-urow .ms-uic svg{width:100%;height:100%;filter:drop-shadow(0 3px 0 #0008)}
+.ms-urow .ms-uic{width:clamp(44px,12.5vw,52px);height:clamp(44px,12.5vw,52px);flex:none}.ms-urow .ms-uic svg{width:100%;height:100%;filter:drop-shadow(0 3px 0 #0008)}
 .ms-urow .ms-ut{flex:1;min-width:0}
 .ms-urow b{display:block;font-size:16px;line-height:1.15}
-.ms-urow p{font-size:13px;color:#aeb4c6;line-height:1.25;margin:1px 0 4px}
-.ms-urow .ms-uv{font-size:13px;font-weight:900;color:#9ff0a8}
+.ms-urow p{font-size:clamp(12px,3.4vw,13px);color:#aeb4c6;line-height:1.25;margin:1px 0 4px}
+.ms-urow .ms-uv{font-size:clamp(12px,3.4vw,13px);font-weight:900;color:#9ff0a8;white-space:nowrap}
 .ms-urow .ms-uv i{font-style:normal;color:#6b7180}
 .ms-pips{display:flex;gap:4px;margin-top:4px}
 .ms-pips i{width:18px;height:10px;border-radius:4px;background:#0b0d11;border:2px solid #000}
 .ms-pips i.on{background:linear-gradient(#ffe36b,#ffa21e)}
-.ms-urow .ms-btn{min-width:92px;font-size:16px;padding:8px 10px;flex-direction:column;gap:1px;min-height:52px}
+.ms-urow .ms-btn{min-width:clamp(82px,23vw,92px);width:clamp(82px,23vw,92px);flex:none;font-size:16px;padding:8px 10px;flex-direction:column;gap:1px;min-height:52px}
 .ms-urow .ms-btn small{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
 .ms-urow.pop .ms-uic{animation:ms-pop .5s}
 .ms-urow.pop .ms-pips i.on:last-of-type{animation:ms-pop .5s}
@@ -367,7 +417,7 @@
 .ms-stagecard.locked:active{transform:none}
 .ms-sci{position:absolute;inset:0;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
 .ms-sci .ms-num{font-size:12px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:#ffd34d;text-shadow:0 2px 0 #000}
-.ms-sci b{font-size:21px;line-height:1.05;text-shadow:0 2px 0 #000;max-width:64%}
+.ms-sci b{font-size:clamp(18px,5.3vw,21px);line-height:1.05;text-shadow:0 2px 0 #000;max-width:68%}
 .ms-sci p{font-size:13px;font-weight:700;color:#e8e2d0;text-shadow:0 1px 0 #000;max-width:62%;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ms-sci .ms-diff{display:flex;gap:1px;color:#ff6a5a;margin-top:auto}
 .ms-sci .ms-diff .ms-ico{width:17px;height:17px}
@@ -388,6 +438,7 @@
 .ms-rhero{position:relative;height:150px;margin-top:-18px;display:flex;justify-content:center;align-items:flex-end}
 .ms-rhero .ms-heroimg{width:150px;height:150px;margin-bottom:-14px;z-index:2}
 .ms-rhero .ms-ped{transform:scale(.75);transform-origin:50% 0;position:absolute;bottom:-32px;left:50%;margin-left:-84px}
+.ms-rhero.lose{margin-top:-46px}
 .ms-rhero.lose .ms-heroimg{transform:rotate(-80deg) translate(-30px,10px);filter:grayscale(.5) drop-shadow(0 6px 0 #0005)}
 .ms-statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:22px}
 .ms-st{background:#0b0d11aa;border:2px solid #000;border-radius:16px;padding:8px 6px;text-align:center;position:relative;animation:ms-fly .4s both}
@@ -417,7 +468,157 @@
 .ms-wt .ms-wbar b{display:block;height:100%;background:linear-gradient(90deg,#ff8a4c,#ffd34d);border-radius:4px}
 .ms-rbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
 .ms-rbtns .ms-btn{min-height:64px;font-size:21px}
+/* v2: hero levels */
+.ms-lv{display:inline-flex;align-items:center;gap:2px;font-style:normal;font-weight:900;font-size:11px;letter-spacing:.04em;line-height:1;color:#fff;background:#141821;border:2px solid var(--rc,#9aa7c0);
+  border-radius:8px;padding:2px 5px 2px;font-variant-numeric:tabular-nums;text-shadow:0 1px 0 #000;white-space:nowrap}
+.ms-lv b{font-size:1.25em;line-height:.9}
+.ms-tface .ms-lv{position:absolute;left:3px;bottom:3px;z-index:2;font-size:9px;padding:1px 4px 2px;border-width:1.5px;border-radius:7px;background:#141821d0;border-color:#ffffff30;color:#cfd6ee}
+.ms-tface .ms-lv b{font-size:12px}
+.ms-tface .ms-lv.hi{background:var(--rc);color:#1a1206;border-color:#000a;text-shadow:none;font-size:10px}
+.ms-tface .ms-lv.hi b{font-size:14px}
+.ms-tup{position:absolute;left:-6px;top:-7px;z-index:3;width:26px;height:26px;filter:drop-shadow(0 2px 0 #0009)}
+.ms-tup .ms-ico{width:100%;height:100%}
+.ms-tsh{position:absolute;left:5px;right:5px;bottom:-1px;height:5px;border-radius:3px;background:#0009;overflow:hidden;z-index:2}
+.ms-tsh b{display:block;height:100%;background:linear-gradient(90deg,#b366ff,#e2c4ff)}
+.ms-tile.canlv .ms-tface{box-shadow:0 0 0 3px #46c35a99,0 4px 0 #0009}
+.ms-tile.sel.canlv .ms-tface{box-shadow:0 0 0 3px #46c35a,0 4px 0 #0009}
+/* v2: home nameplate */
+.ms-nprow{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:nowrap;max-width:100%;min-height:44px;border:0;background:none;padding:0 2px;font:inherit;color:inherit;cursor:pointer}
+.ms-nprow:active{transform:scale(.96)}
+.ms-nameplate .ms-lvtag b{font-size:15px;text-shadow:none;line-height:1}
+.ms-lvtag.up{background:linear-gradient(#7ff08c,#2fae46);color:#fff;text-shadow:0 1px 0 #0006;border-color:#0b2a10;align-items:center;padding-left:3px}
+.ms-lvtag.up .ms-ico{width:18px;height:18px}
+.ms-lvtag{flex:none;display:inline-flex;align-items:baseline;gap:3px;font-weight:900;font-size:12px;letter-spacing:.06em;text-transform:uppercase;border-radius:9px;padding:3px 8px;
+  background:var(--rc);color:#1a1206;border:2px solid #0006;line-height:1.1}
+.ms-lvtag b{font-size:15px}
+.ms-superchip{min-width:0;display:inline-flex;align-items:center;gap:5px;background:#000b;border:2px solid var(--sc,#ffb347);border-radius:12px;padding:2px 9px 2px 3px;font-weight:900;font-size:clamp(11.5px,3.4vw,13px);
+  line-height:1.1;color:#fff;box-shadow:0 0 12px -2px var(--sc,#ffb347)}
+.ms-superchip svg{width:24px!important;height:24px!important;flex:none}
+.ms-superchip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-superchip em{font-style:normal;font-size:10px;letter-spacing:.12em;color:var(--sc,#ffb347);margin-right:1px}
+/* v2: missions */
+.ms-mis{padding:10px 12px 12px}
+.ms-mis .ms-h{font-size:16px}
+.ms-mis .ms-h .ms-ico{width:24px;height:24px}
+.ms-mready{margin-left:6px;background:#ff3b3b;color:#fff;font-size:11px;letter-spacing:.06em;border-radius:9px;padding:2px 7px;border:2px solid #14171c;text-shadow:none}
+.ms-mrow{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:4px 10px;padding:8px 0;border-top:2px solid #ffffff0d}
+.ms-mrow:first-of-type{border-top:0}
+.ms-mrow .ms-mic{width:34px;height:34px;border-radius:11px;background:#0b0d11;border:2px solid #000;display:flex;align-items:center;justify-content:center;color:#ffd34d}
+.ms-mrow .ms-mic .ms-ico{width:23px;height:23px}
+.ms-mrow .ms-mt{min-width:0}
+.ms-mrow .ms-mt b{display:block;font-size:14px;line-height:1.2;font-weight:800}
+.ms-mbar{position:relative;height:14px;margin-top:4px;border-radius:7px;background:#0b0d11;border:2px solid #000;overflow:hidden}
+.ms-mbar>i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(#7fb8ff,#2f6fd8);transition:width .7s cubic-bezier(.2,1,.4,1)}
+.ms-mbar>i.old{background:#2f6fd8aa}
+.ms-mbar>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:900;font-variant-numeric:tabular-nums;text-shadow:0 1px 0 #000,0 0 3px #000;color:#fff}
+.ms-mrow.done .ms-mbar>i{background:linear-gradient(#7ff08c,#2fae46)}
+.ms-mrow.claimed{opacity:.55}
+.ms-mrow.claimed .ms-mt b{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:#ffffff60}
+.ms-rew{display:inline-flex;align-items:center;gap:3px;font-weight:900;font-size:14px;color:#ffd86b;font-variant-numeric:tabular-nums;background:#0b0d11;border-radius:10px;padding:5px 8px;border:2px solid #000;min-width:64px;justify-content:center}
+.ms-rew .ms-ico{width:17px;height:17px}
+.ms-rew.got{color:#7ff08c;border-color:#1b6e2a}
+.ms-rew.got .ms-ico{width:15px;height:15px}
+.ms-claim{min-height:44px!important;min-width:76px;padding:4px 10px!important;font-size:14px!important;flex-direction:column;gap:0!important;line-height:1.05;border-radius:13px!important}
+.ms-claim small{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:#fffbe0;letter-spacing:0}
+.ms-claim small .ms-ico{width:13px;height:13px}
+.ms-mbonus{display:flex;align-items:center;gap:10px;margin-top:6px;padding:8px 10px;border-radius:14px;background:linear-gradient(90deg,#ffd34d22,#0000 80%);border:2px dashed #ffd34d66}
+.ms-mbonus>.ms-ico{width:32px;height:32px;flex:none}
+.ms-mbonus div{flex:1;min-width:0;font-size:13px;font-weight:800;line-height:1.25;color:#e8e2d0}
+.ms-mbonus div b{display:block;font-size:14px;color:#ffd86b}
+.ms-mbonus .ms-dots{display:flex;gap:4px;margin-top:3px}
+.ms-mbonus .ms-dots i{width:16px;height:7px;border-radius:4px;background:#0b0d11;border:1.5px solid #000}
+.ms-mbonus .ms-dots i.on{background:linear-gradient(#ffe36b,#ffa21e)}
+.ms-mbonus.ready{border-style:solid;border-color:#ffd34d;background:linear-gradient(90deg,#ffd34d40,#ffd34d10)}
+.ms-mbonus.got{border-style:solid;border-color:#46c35a88;background:linear-gradient(90deg,#46c35a26,#0000)}
+.ms-mall{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;font-weight:800;color:#aeb4c6;line-height:1.3}
+.ms-mall>.ms-ico{width:34px;height:34px;flex:none;padding:6px;border-radius:50%;background:#46c35a;color:#fff;border:2px solid #0b2a10}
+.ms-mall b{display:block;color:#fff;font-size:15px}
+.ms-mfoot{font-size:12px;color:#8b90a0;font-weight:700;margin-top:6px;text-align:right}
+.ms-flyc{position:fixed;z-index:90;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:none;transition:transform .75s cubic-bezier(.5,-0.35,.7,.6),opacity .25s .6s}
+.ms-flyc .ms-ico{width:100%;height:100%;filter:drop-shadow(0 2px 0 #0008)}
+.ms-flyc.tk{width:40px;height:40px;margin:-20px 0 0 -20px;transition:transform .9s cubic-bezier(.4,-0.3,.6,1),opacity .3s .8s}
+.ms-flyt{position:fixed;z-index:91;pointer-events:none;white-space:nowrap;font-weight:900;font-size:22px;color:#ffd86b;-webkit-text-stroke:1px #3a1c00;text-shadow:0 2px 0 #000;transform:translate(-50%,-50%);animation:ms-rise 1s ease-out both}
+.ms-pill.gain{box-shadow:inset 0 -3px 0 #0007,0 0 0 3px #ffd34d88}
+/* v2: hero sheet */
+.ms-dpic .ms-lv{position:absolute;left:6px;top:6px;z-index:3;font-size:13px;padding:3px 7px;border-radius:10px}
+.ms-lvbox{position:relative;overflow:hidden}
+.ms-lvhead{display:flex;align-items:center;gap:10px}
+.ms-lvn{flex:none;width:54px;height:54px;border-radius:16px;background:radial-gradient(circle at 50% 35%,#ffffff30,#0000 60%),linear-gradient(var(--rc),#000a 160%);border:3px solid #000;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;line-height:1;text-shadow:0 2px 0 #000a;box-shadow:0 3px 0 #0008}
+.ms-lvn small{font-size:10px;letter-spacing:.1em;opacity:.9}
+.ms-lvn b{font-size:24px;font-variant-numeric:tabular-nums}
+.ms-lvmid{flex:1;min-width:0}
+.ms-lvmid .ms-shrow{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:900;color:#d9c4ff;letter-spacing:.04em;text-transform:uppercase}
+.ms-lvmid .ms-shrow span{display:inline-flex;align-items:center;gap:3px}
+.ms-lvmid .ms-shrow .ms-ico{width:16px;height:16px}
+.ms-lvmid .ms-shrow em{font-style:normal;font-variant-numeric:tabular-nums;color:#fff;text-transform:none;font-size:13px}
+.ms-shbar{position:relative;height:14px;margin-top:4px;border-radius:7px;background:#0b0d11;border:2px solid #000;overflow:hidden}
+.ms-shbar b{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(#e2c4ff,#9a4ff0);transition:width .6s cubic-bezier(.2,1,.4,1)}
+.ms-shbar.full b{background:linear-gradient(#7ff08c,#2fae46)}
+.ms-lvnext{margin-top:5px;font-size:13px;font-weight:800;color:#aeb4c6;line-height:1.25}
+.ms-lvnext b{color:#9ff0a8}
+.ms-lvnext i{font-style:normal;color:#6b7180}
+.ms-lvbtn{width:100%;margin-top:10px;min-height:52px;font-size:17px}
+.ms-lvbtn .ms-cost{margin-left:2px}
+.ms-lvwhy{text-align:center;font-size:12.5px;font-weight:800;color:#9aa0b8;margin-top:7px;line-height:1.25}
+.ms-lvmax{margin-top:8px;text-align:center;font-weight:900;color:#ffd34d;letter-spacing:.1em;text-transform:uppercase;font-size:14px}
+.ms-lvrib{position:absolute;left:50%;top:50%;z-index:4;transform:translate(-50%,-50%);font-weight:900;font-size:30px;color:#ffd34d;-webkit-text-stroke:1.5px #3a1c00;text-shadow:0 3px 0 #000;
+  white-space:nowrap;pointer-events:none;animation:ms-rib 1.3s cubic-bezier(.2,1.3,.4,1) both}
+.ms-lvbox.pop .ms-lvn{animation:ms-pop .55s cubic-bezier(.2,1.4,.4,1)}
+.ms-superbox{border-color:#000;background:radial-gradient(ellipse 80% 120% at 0% 0%,color-mix(in srgb,var(--sc) 30%,transparent),#0000 70%),#0b0d1199;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--sc) 45%,transparent)}
+.ms-superbox h4{display:flex;align-items:center;gap:6px;color:var(--sc)}
+.ms-superbox h4 .ms-ico{width:15px;height:15px}
+.ms-superbox h4 small{margin-left:auto;color:#9aa0b8;letter-spacing:.06em;font-size:11px}
+.ms-suprow{display:flex;gap:12px;align-items:center}
+.ms-suprow .ms-supic{width:58px;height:58px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,color-mix(in srgb,var(--sc) 55%,transparent),#0000 70%)}
+.ms-suprow .ms-supic svg{width:52px!important;height:52px!important}
+.ms-suprow b{display:block;font-size:18px;line-height:1.1;color:#fff;text-shadow:0 2px 0 #000}
+.ms-suprow p{font-size:13.5px;line-height:1.3;color:#dfe3ee;margin-top:3px}
+.ms-sheet .ms-dact{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));z-index:4;margin:12px -16px calc(-20px - env(safe-area-inset-bottom));
+  padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#191d2500,#191d25f2 28%,#191d25)}
+.ms-box2{display:grid;grid-template-columns:1fr;gap:10px}
+.ms-sheet .ms-box{margin-top:10px}
+.ms-wrow p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* v2: result additions */
+.ms-statgrid.four{grid-template-columns:repeat(4,1fr);gap:6px}
+.ms-statgrid.four .ms-st{padding:8px 3px;border-radius:14px}
+.ms-statgrid.four .ms-st b{font-size:19px}
+.ms-statgrid.four .ms-st span{font-size:clamp(9px,2.6vw,10.5px);letter-spacing:.03em;white-space:nowrap}
+.ms-statgrid.four .ms-st .ms-ico{width:24px;height:24px}
+.ms-xchips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:-4px}
+.ms-xchips.n4{display:grid;grid-template-columns:1fr 1fr}
+.ms-xchips.n4 span{justify-content:center}
+.ms-xchips span{display:inline-flex;align-items:center;gap:5px;background:#0b0d11aa;border:2px solid #000;border-radius:12px;padding:4px 10px 4px 6px;font-weight:900;font-size:13px;color:#dfe3ee}
+.ms-xchips span .ms-ico{width:18px;height:18px}
+.ms-xchips span b{color:#fff;font-variant-numeric:tabular-nums}
+.ms-rmis .ms-mrow{grid-template-columns:34px 1fr auto}
+.ms-rmis .ms-tick{font-weight:900;font-size:13px;color:#9ac7ff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ms-rmis .ms-tick.ok{color:#7ff08c}
+.ms-shnote{display:flex;align-items:center;gap:10px;border-radius:16px;padding:8px 12px;background:linear-gradient(90deg,#b366ff33,#0000);border:2px solid #b366ff;font-weight:800;font-size:14px;line-height:1.25;animation:ms-fly .45s both}
+.ms-shnote>.ms-ico{width:30px;height:30px}
+.ms-shnote div{flex:1;min-width:0}
+.ms-shnote b{display:block;color:#e2c4ff;font-size:15px}
+.ms-shnote .ms-btn{min-height:44px;font-size:14px;padding:6px 12px}
+.ms-rbtns .ms-btn .ms-badge{top:-8px;right:-6px}
+/* v2: summon additions */
+.ms-tkpill{color:#ffd86b}
+.ms-tkpill .ms-ico{width:24px;height:24px}
+.ms-sumbtns .ms-btn.tk{background:linear-gradient(#ffe066,#ffb21e);color:#4a2a00;text-shadow:0 1px 0 #fff8;box-shadow:0 5px 0 #b86f00,0 7px 10px #0006}
+.ms-sumbtns .ms-btn.tk .ms-cost{background:#fff6}
+.ms-rnote.dup{flex-direction:column;gap:6px;padding:8px 14px 10px}
+.ms-rnote .ms-rn1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+.ms-rnote .ms-rn1 span{display:inline-flex;align-items:center;gap:3px}
+.ms-rnote .ms-rn1 .sh{color:#e2c4ff}
+.ms-rnote .ms-shbar{width:220px;margin-top:0;height:16px}
+.ms-rnote .ms-shbar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;text-shadow:0 1px 0 #000}
+.ms-rnote .ms-rn2{font-size:14px;color:#7ff08c;display:flex;align-items:center;gap:5px}
+.ms-rnote .ms-rn2 .ms-ico{width:18px;height:18px}
+.ms-rnote .ms-rn1 .ms-ico{width:22px;height:22px}
+.ms-sumgrid .ms-dupg.sh{color:#e2c4ff;border-color:#b366ff}
 /* animations */
+@keyframes ms-glowg{50%{box-shadow:0 0 0 4px #46c35a55,0 0 14px #46c35a}}
+@keyframes ms-rise{0%{transform:translate(-50%,-20%) scale(.6);opacity:0}20%{transform:translate(-50%,-60%) scale(1.1);opacity:1}100%{transform:translate(-50%,-170%) scale(1);opacity:0}}
+@keyframes ms-rib{0%{transform:translate(-50%,-50%) scale(.3) rotate(-8deg);opacity:0}25%{transform:translate(-50%,-50%) scale(1.1) rotate(-4deg);opacity:1}75%{opacity:1}100%{transform:translate(-50%,-110%) scale(1) rotate(-4deg);opacity:0}}
 @keyframes ms-fade{from{opacity:0}}
 @keyframes ms-up{from{transform:translateY(40px);opacity:0}}
 @keyframes ms-bump{30%{transform:scale(1.25)}}
@@ -441,6 +642,7 @@
   .ms-portal .ms-peek{animation:ms-bob 2.2s ease-in-out infinite}
   .ms-sumscr.reveal .ms-rays{animation:ms-spin 16s linear infinite}
   .ms-tab.badge-pulse .ms-badge{animation:ms-pulse 1.2s ease-in-out infinite}
+  .ms-lvtag.up{animation:ms-glowg 1.8s ease-in-out infinite}
 }
 @media (prefers-reduced-motion:reduce){
   .ms *,.ms *::before,.ms *::after,.ms-sumscr,.ms-sumscr *,.ms-sheetwrap,.ms-sheetwrap *{animation:none!important;transition:none!important}
@@ -464,12 +666,57 @@
     const g = el.querySelector('[data-k=gold] span'), v = fmt(S().gold);
     if (g && g.textContent !== v) { g.textContent = v; bump(g.parentNode); }
   }
+  // count a number up (or down) in place; returns a cancel function. Reduced motion: jump straight to the end.
+  function countUp(node, from, to, dur, fmtFn) {
+    fmtFn = fmtFn || fmt;
+    if (!node) return () => {};
+    if (reduced() || from === to) { node.textContent = fmtFn(to); return () => {}; }
+    const t0 = performance.now(); let raf = 0;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / (dur || 700)), e = 1 - Math.pow(1 - k, 3);
+      node.textContent = fmtFn(from + (to - from) * e);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => { cancelAnimationFrame(raf); node.textContent = fmtFn(to); };
+  }
+  // the gold pill counts from the old to the new total, after the coins land
+  function goldTo(el, from, delay) {
+    const pill = el && el.querySelector('[data-k=gold]'), sp = pill && pill.querySelector('span');
+    if (!sp) return;
+    const to = S().gold;
+    if (reduced()) { sp.textContent = fmt(to); return; }
+    later(() => { pill.classList.add('gain'); bump(pill); countUp(sp, from, to, 650); later(() => pill.classList.remove('gain'), 900); }, delay || 0);
+  }
+  // a little shower of coins from a button to the gold pill, plus a floating "+N"
+  function coinBurst(fromEl, el, amount) {
+    if (reduced() || !fromEl) return 0;
+    const pill = el && el.querySelector('[data-k=gold]');
+    const a = fromEl.getBoundingClientRect(), b = pill ? pill.getBoundingClientRect() : { left: a.left, top: 0, width: 0, height: 0 };
+    const x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = b.left + 20, y1 = b.top + b.height / 2;
+    const tx = document.createElement('div'); tx.className = 'ms-flyt'; tx.textContent = '+' + fmt(amount);
+    tx.style.left = x0 + 'px'; tx.style.top = y0 + 'px'; document.body.appendChild(tx);
+    const n = Math.max(4, Math.min(9, Math.round(amount / 25)));
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('div'); c.className = 'ms-flyc'; c.innerHTML = ICON.coin;
+      const jx = (i - n / 2) * 7, jy = (i % 3) * 6;
+      c.style.transform = `translate(${x0 + jx}px,${y0 + jy}px) scale(.6)`; c.style.transitionDelay = (i * 45) + 'ms,' + (600 + i * 45) + 'ms';
+      document.body.appendChild(c);
+      requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transform = `translate(${x1}px,${y1}px) scale(1)`; c.style.opacity = '0'; }));
+      setTimeout(() => c.remove(), 1300 + i * 45);
+    }
+    setTimeout(() => tx.remove(), 1100);
+    return 650 + n * 45;
+  }
   function bump(el) { if (!el || reduced()) return; el.classList.remove('ms-bump'); void el.offsetWidth; el.classList.add('ms-bump'); }
   function badges() {
     const s = S(), b = {};
     const unseen = s.unlocked.filter(id => !(s.seen && s.seen[id]) && !M().starters().includes(id)).length;
     if (unseen) b.heroes = unseen;
-    if (s.gold >= M().SUMMON_COST) b.summon = '!';
+    else if (M().anyCanLevel && M().anyCanLevel()) b.heroes = 'up';
+    if (s.gold >= M().SUMMON_COST || s.tickets > 0) b.summon = '!';
+    const mc = M().missionsClaimable ? M().missionsClaimable() : 0;
+    if (mc) b.home = mc;
     const canBuy = M().UPGRADES.some(u => { const c = M().upgradeCost(u.id); return c != null && c <= s.gold; });
     if (canBuy) b.upgrades = '!';
     return b;
@@ -477,7 +724,7 @@
   function tabBar(active) {
     const tabs = [['home', 'Play', ICON.play], ['heroes', 'Heroes', ICON.heroes], ['summon', 'Summon', ICON.summon], ['upgrades', 'Upgrades', ICON.upgrades]];
     const b = badges();
-    return `<nav class="ms-tabs" aria-label="Main">${tabs.map(([k, l, ic]) => `<button class="ms-tab${k === active ? ' on' : ''}${b[k] ? ' badge-pulse' : ''}" data-tab="${k}"${k === active ? ' aria-current="page"' : ''}>${ic}<span>${l}</span>${b[k] && k !== active ? `<i class="ms-badge">${b[k]}</i>` : ''}</button>`).join('')}</nav>`;
+    return `<nav class="ms-tabs" aria-label="Main">${tabs.map(([k, l, ic]) => `<button class="ms-tab${k === active ? ' on' : ''}${b[k] ? ' badge-pulse' : ''}" data-tab="${k}"${k === active ? ' aria-current="page"' : ''}>${ic}<span>${l}</span>${b[k] && k !== active ? (b[k] === 'up' ? `<i class="ms-badge up" aria-label="A hero can level up">${ICON.up}</i>` : `<i class="ms-badge">${b[k]}</i>`) : ''}</button>`).join('')}</nav>`;
   }
   function wireTabs(el, nav, active) {
     el.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab !== active) nav.go(b.dataset.tab); }));
@@ -517,6 +764,76 @@
   function markSeen(id) { const s = S(); s.seen = s.seen || {}; if (!s.seen[id]) { s.seen[id] = 1; M().save(); } }
   const stars = (n, max, ic) => { let h = ''; for (let i = 0; i < max; i++) h += `<span class="${i < n ? '' : 'off'}">${ic || ICON.skull}</span>`; return h; };
 
+  // ---------------------------------------------------------------- DAILY MISSIONS (home card)
+  function untilMidnight() {
+    const d = new Date(), m = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d;
+    const h = Math.floor(m / 3600000), mi = Math.floor(m / 60000) % 60;
+    return h ? `${h}h ${mi}m` : `${mi}m`;
+  }
+  function missionIcon(id) { const k = MISSION_ICON[id] || 'star'; return (ICON[k] || ICON.star).replace('class="ms-ico"', 'class="ms-ico"' + (k === 'star' ? ' style="color:#ffd34d"' : '')); }
+  function missionsHTML() {
+    const M_ = M(); if (!M_.missionList) return '';
+    const list = M_.missionList(), ms = M_.missions(), ready = M_.missionsClaimable();
+    const claimedN = list.filter(m => m.claimed).length, bonusReady = M_.missionBonusReady();
+    const rows = list.map(m => `<div class="ms-mrow${m.done ? ' done' : ''}${m.claimed ? ' claimed' : ''}" data-mi="${m.i}">
+        <span class="ms-mic">${missionIcon(m.id)}</span>
+        <div class="ms-mt"><b>${esc(m.text)}</b><div class="ms-mbar"><i style="width:${(m.frac * 100).toFixed(1)}%"></i><span>${fmt(m.prog)} / ${fmt(m.target)}</span></div></div>
+        ${m.claimed ? `<span class="ms-rew got">${ICON.check}Done</span>`
+          : m.done ? `<button class="ms-btn green ms-claim" data-claim="${m.i}">Claim<small>${ICON.coin}${m.reward}</small></button>`
+          : `<span class="ms-rew">${ICON.coin}${m.reward}</span>`}</div>`).join('');
+    const head = `<div class="ms-h">${ICON.star.replace('class="ms-ico"', 'class="ms-ico" style="color:#ffd34d"')}<span style="white-space:nowrap">Daily missions</span>${ready ? `<span class="ms-mready">${ready} ready</span>` : ''}</div>`;
+    if (ms.bonus) {
+      return `${head}<div class="ms-mall">${ICON.check}<div><b>All done for today!</b>New missions in ${untilMidnight()}.</div></div>
+        ${S().tickets > 0 ? `<div class="ms-mbonus got">${ICON.ticket}<div><b>${S().tickets} summon ticket${S().tickets === 1 ? '' : 's'}</b>A free Summon x1 is waiting.</div><button class="ms-btn purple ms-claim" data-go="summon">Summon</button></div>` : ''}`;
+    }
+    const bonus = `<div class="ms-mbonus${bonusReady ? ' ready' : ''}">${ICON.ticket}<div><b>All 3 done: free summon ticket</b><span class="ms-dots">${[0, 1, 2].map(k => `<i class="${k < claimedN ? 'on' : ''}"></i>`).join('')}</span></div>
+          ${bonusReady ? '<button class="ms-btn yellow ms-claim" data-bonus>Claim<small>+1 ticket</small></button>' : ''}</div>`;
+    return `${head}<div style="margin-top:4px">${rows}</div>${bonus}<div class="ms-mfoot">New missions in ${untilMidnight()}</div>`;
+  }
+  function wireMissions(el, nav) {
+    const card = el.querySelector('[data-missions]'); if (!card) return;
+    const redraw = () => { card.innerHTML = missionsHTML(); wire(); refreshTabBadges(el); };
+    function wire() {
+      card.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => nav.go(b.dataset.go)));
+      card.querySelectorAll('[data-claim]').forEach(b => b.addEventListener('click', () => {
+        const before = S().gold, got = M().claimMission(+b.dataset.claim);
+        if (!got) return;
+        b.style.pointerEvents = 'none'; b.setAttribute('aria-disabled', 'true');
+        b.innerHTML = `${ICON.check}<small>+${got}</small>`;
+        const t = coinBurst(b, el, got);
+        goldTo(el, before, t ? t - 250 : 0);
+        later(redraw, t ? t + 150 : 0);
+      }));
+      const bb = card.querySelector('[data-bonus]');
+      if (bb) bb.addEventListener('click', () => {
+        if (!M().claimMissionBonus()) return;
+        bb.style.pointerEvents = 'none'; bb.innerHTML = `${ICON.check}<small>+1 ticket</small>`;
+        if (!reduced()) {
+          // the ticket floats down to the Summon tab
+          const r = bb.getBoundingClientRect(), tab = el.querySelector('[data-tab=summon]'), tr = tab ? tab.getBoundingClientRect() : r;
+          const f = document.createElement('div'); f.className = 'ms-flyt'; f.textContent = '+1 ticket!'; f.style.left = (r.left + r.width / 2) + 'px'; f.style.top = r.top + 'px'; document.body.appendChild(f);
+          const t = document.createElement('div'); t.className = 'ms-flyc tk'; t.innerHTML = ICON.ticket; t.style.transform = `translate(${r.left + r.width / 2}px,${r.top + r.height / 2}px) scale(.6)`;
+          document.body.appendChild(t);
+          requestAnimationFrame(() => requestAnimationFrame(() => { t.style.transform = `translate(${tr.left + tr.width / 2}px,${tr.top + 18}px) scale(1) rotate(-12deg)`; t.style.opacity = '0'; }));
+          setTimeout(() => { f.remove(); t.remove(); if (tab) bump(tab); }, 1150);
+        }
+        later(redraw, reduced() ? 0 : 1000);
+      });
+    }
+    wire();
+  }
+  function refreshTabBadges(el) {
+    const old = el.querySelector('.ms-tabs'); if (!old) return;
+    const active = (old.querySelector('.ms-tab.on') || {}).dataset;
+    const tmp = document.createElement('div'); tmp.innerHTML = tabBar(active ? active.tab : 'home');
+    old.querySelectorAll('[data-tab]').forEach(b => {
+      const nb = tmp.querySelector(`[data-tab="${b.dataset.tab}"]`); if (!nb) return;
+      const o = b.querySelector('.ms-badge'), n = nb.querySelector('.ms-badge');
+      if (o) o.remove(); if (n) b.appendChild(n);
+      b.classList.toggle('badge-pulse', nb.classList.contains('badge-pulse'));
+    });
+  }
+
   // ---------------------------------------------------------------- HOME
   function nextGoal() {
     const s = S();
@@ -526,7 +843,7 @@
   function showHome(mainEl, nav) {
     const s = S(), c = M().hero(), sg = M().stage(), best = M().bestTime(sg.index);
     const k = kit(c.id), w = k && weaponById(k.startWeapon);
-    const goal = nextGoal();
+    const goal = nextGoal(), sp = heroSuper(c.id), lv = hLevel(c.id), up = canLevel(c.id);
     const el = mount(mainEl, 'ms-home', `${topBar('<div class="ms-logo">Mashup Mayhem<small>Survivors</small></div>')}
       <section class="ms-scene r-${c.rarity}">
         <canvas aria-hidden="true"></canvas>
@@ -538,15 +855,19 @@
         </div>
         <div class="ms-stand"><div class="ms-glow"></div><div class="ms-heroimg">${portrait(c.id, 200)}</div><div class="ms-ped"><i></i></div></div>
         <div class="ms-nameplate"><b class="ms-t">${esc(c.name)}</b>
-          <div class="ms-tags"><span class="ms-tag rar">${RNAME[c.rarity]}</span><span class="ms-tag">${esc(ROLE[c.role] || c.role || 'Hero')}</span></div></div>
+          <button class="ms-nprow" data-sheet="${c.id}" aria-label="Hero details: level ${lv}${up ? ', can level up' : ''}, super ${esc(sp.name)}"><span class="ms-lvtag${up ? ' up' : ''}">${up ? ICON.up : ''}Lv<b>${lv}</b></span>
+            <span class="ms-superchip" style="--sc:${esc(sp.color)}">${superIcon(sp, 24)}<span><em>SUPER</em> ${esc(sp.name)}</span></span></button></div>
       </section>
       <button class="ms-btn yellow ms-play" data-play>PLAY<small>Survive 10:00 in ${esc(sg.short)}</small></button>
-      ${w ? `<section class="ms-panel ms-kit" data-go="heroes" style="cursor:pointer"><span class="ms-wbox">${weaponIcon(w.id, 48)}</span><div><span>STARTING WEAPON</span><b>${esc(w.name)}</b>${esc(w.desc || '')}</div></section>` : ''}
+      ${M().missionList ? `<section class="ms-panel ms-mis" data-missions>${missionsHTML()}</section>` : ''}
+      ${w ? `<section class="ms-panel ms-kit" data-sheet="${c.id}" style="cursor:pointer"><span class="ms-wbox">${weaponIcon(w.id, 48)}</span><div><span>STARTING WEAPON</span><b>${esc(w.name)}</b><p>${esc(w.desc || '')}</p></div></section>` : ''}
       ${goal ? `<section class="ms-panel ms-goal r-${goal.reward}">${ICON.gift}<div>Free <em style="color:var(--rc)">${RNAME[goal.reward]}</em> hero: ${esc(goal.text)}</div></section>` : ''}
       ${tabBar('home')}`);
     wireTabs(el, nav, 'home');
     el.querySelector('[data-play]').addEventListener('click', () => nav.play());
-    el.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => nav.go(b.dataset.go)));
+    el.querySelectorAll('.ms-scenebtns [data-go]').forEach(b => b.addEventListener('click', () => nav.go(b.dataset.go)));
+    el.querySelectorAll('[data-sheet]').forEach(b => b.addEventListener('click', () => heroSheet(b.dataset.sheet, nav, () => nav.go('home'))));
+    wireMissions(el, nav);
     const cv = el.querySelector('.ms-scene canvas');
     const paint = () => paintStage(cv, sg.id, 0.84, 1.2);
     paint();
@@ -560,9 +881,11 @@
   function tileHTML(c) {
     const s = S(), own = s.unlocked.includes(c.id), sel = s.hero === c.id;
     const isNew = own && !(s.seen && s.seen[c.id]) && !M().starters().includes(c.id);
-    return `<button class="ms-tile r-${c.rarity}${own ? '' : ' locked'}${sel ? ' sel' : ''}" data-id="${c.id}" aria-label="${esc(own ? c.name : 'Locked ' + RNAME[c.rarity] + ' hero')}">
-      ${sel ? '<i class="ms-inuse">IN USE</i>' : ''}${isNew ? '<i class="ms-new">NEW</i>' : ''}
-      <div class="ms-tface">${framed(c.id, 80)}${own ? '' : '<div class="ms-q">?</div>'}</div>
+    const lv = own ? hLevel(c.id) : 0, up = own && canLevel(c.id);
+    const shN = own && M().heroShards ? M().heroShards(c.id) : 0, shT = own && M().levelShards ? M().levelShards(lv) : 0;
+    return `<button class="ms-tile r-${c.rarity}${own ? '' : ' locked'}${sel ? ' sel' : ''}${up ? ' canlv' : ''}" data-id="${c.id}" aria-label="${esc(own ? c.name + ', level ' + lv + (up ? ', can level up' : '') : 'Locked ' + RNAME[c.rarity] + ' hero')}">
+      ${sel ? '<i class="ms-inuse">IN USE</i>' : ''}${isNew ? '<i class="ms-new">NEW</i>' : ''}${up ? `<i class="ms-tup" aria-hidden="true">${ICON.up}</i>` : ''}
+      <div class="ms-tface">${framed(c.id, 80)}${own ? `<i class="ms-lv${lv > 1 ? ' hi' : ''}">Lv<b>${lv}</b></i>${shN && shT ? `<i class="ms-tsh"><b style="width:${Math.min(100, shN / shT * 100).toFixed(0)}%"></b></i>` : ''}` : '<div class="ms-q">?</div>'}</div>
       <div class="ms-tname">${own ? esc(c.name) : '???'}</div></button>`;
   }
   function showHeroes(mainEl, nav) {
@@ -594,36 +917,90 @@
       const sc = el.scrollTop; nav.go('heroes'); if (mainEl.firstChild) mainEl.firstChild.scrollTop = sc;
     })));
   }
+  function levelBoxHTML(id, c) {
+    const M_ = M(); if (!M_.levelUpCost) return '';
+    const lv = hLevel(id), cost = M_.levelUpCost(id), max = !cost;
+    const sh = M_.heroShards(id), need = max ? 0 : cost.shards, f = max ? 1 : Math.min(1, sh / Math.max(1, need));
+    const now = M_.levelBonus(lv), nxt = max ? now : M_.levelBonus(lv + 1);
+    let btn = '', why = '';
+    if (max) btn = `<div class="ms-lvmax">${ICON.star.replace('class="ms-ico"', 'class="ms-ico" style="color:#ffd34d"')} Max level reached</div>`;
+    else {
+      btn = `<button class="ms-btn ${cost.ok ? 'green' : 'grey'} ms-lvbtn" data-lvup ${cost.ok ? '' : 'disabled'}>${ICON.up} Level up<span class="ms-cost">${ICON.coin}${fmt(cost.gold)}</span></button>`;
+      if (sh < need) why = `Need ${need - sh} more shard${need - sh === 1 ? '' : 's'}. Summon duplicates of this hero to get them.`;
+      else if (S().gold < cost.gold) why = `Need ${fmt(cost.gold - S().gold)} more gold.`;
+    }
+    return `<div class="ms-box ms-lvbox" data-lvbox>
+      <div class="ms-lvhead"><div class="ms-lvn"><small>LV</small><b>${lv}</b></div>
+        <div class="ms-lvmid"><div class="ms-shrow"><span>${ICON.shard}Shards</span><em>${max ? 'MAX' : `${sh} / ${need}`}</em></div>
+          <div class="ms-shbar${f >= 1 ? ' full' : ''}"><b style="width:${(f * 100).toFixed(1)}%"></b></div>
+          <div class="ms-lvnext">${max ? `<b>${pct(now)}</b> damage &amp; HP` : `Next, Lv ${lv + 1}: <b>${pct(nxt)}</b> damage &amp; HP${lv > 1 ? ` <i>(now ${pct(now)})</i>` : ''}`}</div></div></div>
+      ${btn}${why ? `<div class="ms-lvwhy">${why}</div>` : ''}</div>`;
+  }
+  function superBoxHTML(id) {
+    const sp = heroSuper(id);
+    return `<div class="ms-box ms-superbox" style="--sc:${esc(sp.color)}"><h4>${ICON.bolt} Super move<small>${esc(sp.typeName || '')}</small></h4>
+      <div class="ms-suprow"><span class="ms-supic">${superIcon(sp, 52)}</span><div><b>${esc(sp.name)}</b><p>${esc(sp.desc)}</p></div></div></div>`;
+  }
   function heroSheet(id, nav, refresh) {
     const c = hero(id); if (!c) return;
-    const s = S(), own = s.unlocked.includes(id), sel = s.hero === id;
+    const s = S(), own = s.unlocked.includes(id);
     const k = kit(id), w = k && weaponById(k.startWeapon), r = kitRange();
     if (own) markSeen(id);
     const bon = k && k.bonus ? Object.keys(k.bonus).map(st => `<span>${esc(bonusText(st, k.bonus[st]))}</span>`).join('') : '';
     const spd = k && k.speed;
-    const html = `
-      <div class="ms-dtop"><div class="ms-dpic${own ? '' : ' locked'}">${framed(id, 150, 1.12)}</div>
+    let dirty = false;
+    const body = () => {
+      const sel = S().hero === id, lv = own ? hLevel(id) : 0;
+      return `
+      <div class="ms-dtop"><div class="ms-dpic${own ? '' : ' locked'}">${own ? `<i class="ms-lv">Lv<b>${lv}</b></i>` : ''}${framed(id, 150, 1.12)}</div>
         <div class="ms-dinfo"><h2 class="ms-dname ms-t">${own ? esc(c.name) : 'Mystery Hero'}</h2>
           <div class="ms-fr">${esc(c.franchise || '')}</div>
           <div class="ms-tags"><span class="ms-tag rar">${RNAME[c.rarity]}</span><span class="ms-tag">${esc(ROLE[c.role] || c.role || '')}</span></div></div></div>
       ${own && c.quip ? `<div class="ms-quip">&ldquo;${esc(c.quip)}&rdquo;</div>` : ''}
+      ${own ? levelBoxHTML(id, c) : ''}
+      ${superBoxHTML(id)}
       ${w ? `<div class="ms-box"><h4>Starting weapon</h4><div class="ms-wrow"><span class="ms-wbox">${weaponIcon(w.id, 52)}</span><div><b>${esc(w.name)}</b><p>${esc(w.desc || '')}</p></div></div></div>` : ''}
-      ${bon ? `<div class="ms-box"><h4>Hero bonus</h4><div class="ms-bon">${bon}</div></div>` : ''}
-      ${k && (k.hp || spd) ? `<div class="ms-box"><h4>Stats</h4><div class="ms-bars">
-        ${k.hp ? `<span>HP</span><i><b style="width:${(frac(k.hp, r.hp) * 100).toFixed(0)}%"></b></i><em>${Math.round(k.hp)}</em>` : ''}
-        ${spd ? `<span>Speed</span><i class="sp"><b style="width:${(frac(spd, r.sp) * 100).toFixed(0)}%"></b></i><em>${spd < 5 ? 'x' + (+spd).toFixed(2) : Math.round(spd)}</em>` : ''}</div></div>` : ''}
+      ${(k && (k.hp || spd)) || bon ? `<div class="ms-box"><h4>Stats${own && lv > 1 ? ` <span style="color:#9ff0a8;letter-spacing:.02em;text-transform:none">(Lv ${lv}: ${pct(M().levelBonus(lv))} dmg and HP)</span>` : ''}</h4>
+        ${k && (k.hp || spd) ? `<div class="ms-bars">
+        ${k.hp ? `<span>HP</span><i><b style="width:${(frac(k.hp, r.hp) * 100).toFixed(0)}%"></b></i><em>${Math.round(k.hp * (1 + (own ? M().levelBonus(lv) : 0)))}</em>` : ''}
+        ${spd ? `<span>Speed</span><i class="sp"><b style="width:${(frac(spd, r.sp) * 100).toFixed(0)}%"></b></i><em>${spd < 5 ? 'x' + (+spd).toFixed(2) : Math.round(spd)}</em>` : ''}</div>` : ''}
+        ${bon ? `<div class="ms-bon" style="margin-top:${k && (k.hp || spd) ? 10 : 0}px">${bon}</div>` : ''}</div>` : ''}
+      ${own ? '' : `<div class="ms-hint">Locked. Summon heroes with gold (${RNAME[c.rarity]}: ${M().ODDS[c.rarity]}% per pull), or clear stages for a free Epic or Legendary.</div>`}
       <div class="ms-dact">${own
         ? (sel ? `<button class="ms-btn grey" disabled>${ICON.check} Selected</button><button class="ms-btn yellow" data-play>PLAY</button>`
                : `<button class="ms-btn green" data-sel>${ICON.check} Select hero</button>`)
-        : `<button class="ms-btn purple" data-sum>${ICON.summon} Go to Summon</button>`}</div>
-      ${own ? '' : `<div class="ms-hint">Locked. Summon heroes with gold (${RNAME[c.rarity]}: ${M().ODDS[c.rarity]}% per pull), or clear stages for a free Epic or Legendary.</div>`}`;
-    const sh = sheet(html, c.rarity, own && refresh ? refresh : null);
-    const b1 = sh.el.querySelector('[data-sel]');
-    if (b1) b1.addEventListener('click', () => { M().selectHero(id); sh.close(); });
-    const b2 = sh.el.querySelector('[data-sum]');
-    if (b2) b2.addEventListener('click', () => { sh.close(true); nav.go('summon'); });
-    const b3 = sh.el.querySelector('[data-play]');
-    if (b3) b3.addEventListener('click', () => { sh.close(true); nav.play(); });
+        : `<button class="ms-btn purple" data-sum>${ICON.summon} Go to Summon</button>`}</div>`;
+    };
+    const sh = sheet(`<div data-body>${body()}</div>`, c.rarity, () => { if (dirty || own) { if (refresh) refresh(); } });
+    const holder = sh.el.querySelector('[data-body]');
+    function wire() {
+      const b1 = holder.querySelector('[data-sel]');
+      if (b1) b1.addEventListener('click', () => { M().selectHero(id); sh.close(); });
+      const b2 = holder.querySelector('[data-sum]');
+      if (b2) b2.addEventListener('click', () => { sh.close(true); nav.go('summon'); });
+      const b3 = holder.querySelector('[data-play]');
+      if (b3) b3.addEventListener('click', () => { sh.close(true); nav.play(); });
+      const b4 = holder.querySelector('[data-lvup]');
+      if (b4) b4.addEventListener('click', () => {
+        const before = S().gold;
+        if (!M().levelUpHero(id)) return;
+        dirty = true;
+        const sc = sh.el.scrollTop;
+        holder.innerHTML = body(); wire(); sh.el.scrollTop = sc;
+        const box = holder.querySelector('[data-lvbox]');
+        if (box && !reduced()) {
+          box.classList.add('pop');
+          const rib = document.createElement('div'); rib.className = 'ms-lvrib'; rib.textContent = 'LEVEL ' + hLevel(id) + '!'; box.appendChild(rib);
+          later(() => rib.remove(), 1400);
+          const bar = box.querySelector('.ms-shbar b');
+          if (bar) { const w = bar.style.width; bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth; bar.style.transition = ''; bar.style.width = w; }
+        }
+        // the screen under the sheet shows the new gold total
+        const scr = document.querySelector('#main .ms');
+        if (scr) goldTo(scr, before, 0);
+      });
+    }
+    wire();
   }
 
   // ---------------------------------------------------------------- SUMMON
@@ -640,29 +1017,39 @@
       const done = s.milestones[m.id];
       return `<div class="ms-mile r-${m.reward}${done ? ' done' : ''}"><span class="ms-mi">${done ? framed(done, 40) : ICON.gift}</span><span>${esc(m.text)}</span><em>${done ? 'Got it!' : RNAME[m.reward]}</em></div>`;
     }).join('');
-    const el = mount(mainEl, 'ms-summon', `${topBar()}
+    const tk = s.tickets || 0;
+    const el = mount(mainEl, 'ms-summon', `${topBar(tk ? `<div class="ms-pill small ms-tkpill" style="width:max-content;margin:0 auto" title="Summon tickets">${ICON.ticket}<span>${tk}</span></div>` : '')}
       <h1 class="ms-title">${ICON.summon}Summon</h1>
       <section class="ms-portalbox">
         <div class="ms-h" style="justify-content:center">The Mayhem Portal</div>
         ${portalHTML(peek)}
         <div class="ms-hint" style="color:#e2d4ff;margin-top:4px">Who's in there? Only one way to find out.</div>
         <div class="ms-sumbtns">
-          <button class="ms-btn green" data-n="1" ${s.gold < M_.SUMMON_COST ? 'disabled' : ''}>Summon x1<span class="ms-cost">${ICON.coin}${fmt(M_.SUMMON_COST)}</span><small>1 hero</small></button>
+          ${tk ? `<button class="ms-btn tk" data-n="1" data-ticket>Summon x1<span class="ms-cost">${ICON.ticket}FREE</span><small>${tk} ticket${tk === 1 ? '' : 's'}</small></button>`
+            : `<button class="ms-btn green" data-n="1" ${s.gold < M_.SUMMON_COST ? 'disabled' : ''}>Summon x1<span class="ms-cost">${ICON.coin}${fmt(M_.SUMMON_COST)}</span><small>1 hero</small></button>`}
           <button class="ms-btn purple" data-n="10" ${s.gold < M_.SUMMON10_COST ? 'disabled' : ''}>Summon x10<span class="ms-cost">${ICON.coin}${fmt(M_.SUMMON10_COST)}</span><small>Epic+ guaranteed</small></button>
         </div>
-        ${s.gold < M_.SUMMON_COST ? `<div class="ms-hint" style="color:#ffd86b">Need ${fmt(M_.SUMMON_COST - s.gold)} more gold. Go survive something!</div>` : ''}
+        ${s.gold < M_.SUMMON_COST && !tk ? `<div class="ms-hint" style="color:#ffd86b">Need ${fmt(M_.SUMMON_COST - s.gold)} more gold. Go survive something!</div>` : ''}
       </section>
-      <section class="ms-panel"><div class="ms-h">Odds <small>Duplicates turn into gold</small></div>
-        <div class="ms-odds" style="margin-top:8px">${M_.RARITIES.map(r => `<div class="ms-odd r-${r}"><b>${M_.ODDS[r]}%</b><span>${RNAME[r]}</span><small>dup +${M_.DUP_GOLD[r]}</small></div>`).join('')}</div></section>
+      <section class="ms-panel"><div class="ms-h">Odds <small>${M_.DUP_SHARDS ? 'Duplicates give hero shards' : 'Duplicates turn into gold'}</small></div>
+        <div class="ms-odds" style="margin-top:8px">${M_.RARITIES.map(r => `<div class="ms-odd r-${r}"><b>${M_.ODDS[r]}%</b><span>${RNAME[r]}</span><small>${M_.DUP_SHARDS ? `${ICON.shard}+${M_.DUP_SHARDS[r]}` : `dup +${M_.DUP_GOLD[r]}`}</small></div>`).join('')}</div>
+        ${M_.DUP_SHARDS ? `<div class="ms-hint" style="margin-top:8px;text-align:left;font-size:13px">${ICON.shard} Shards level a hero up: +6% damage and +6% HP per level, up to Lv ${M_.MAX_HERO_LEVEL}.</div>` : ''}</section>
       <section class="ms-panel"><div class="ms-h">${ICON.gift} Free heroes <small>Milestones</small></div><div style="margin-top:6px">${miles}</div></section>
       ${tabBar('summon')}`);
     wireTabs(el, nav, 'summon');
     el.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', () => {
-      const res = M_.summon(+b.dataset.n);
+      const res = M_.summon(+b.dataset.n, undefined, b.hasAttribute('data-ticket') ? { ticket: true } : null);
       if (!res) return;
       refreshGold(el);
       summonReveal(res, () => nav.go('summon'), nav);
     }));
+  }
+  function dupNote(x) {
+    if (!x.shards) return `<div class="ms-rnote dup">Duplicate: +${x.gold} ${ICON.coin}</div>`;
+    const need = x.shardsNeed || 0, f = need ? Math.min(1, x.shardsNow / need) : 1;
+    return `<div class="ms-rnote dup"><div class="ms-rn1">Duplicate! <span class="sh">+${x.shards}${ICON.shard}</span><span>+${x.gold}${ICON.coin}</span></div>
+      ${need ? `<div class="ms-shbar${f >= 1 ? ' full' : ''}"><b style="width:${(f * 100).toFixed(0)}%"></b><span>Lv ${x.level} &rarr; ${x.level + 1}: ${x.shardsNow} / ${need}</span></div>` : ''}
+      ${x.canLevel ? `<div class="ms-rn2">${ICON.up} Ready to level up!</div>` : ''}</div>`;
   }
   function summonReveal(res, done, nav) {
     injectCSS();
@@ -696,7 +1083,7 @@
           <div class="ms-rrar">${RNAME[x.rarity]}</div>
           <h2 class="ms-rname ms-t">${esc(c.name)}</h2>
           <div class="ms-rfr">${esc(c.franchise || '')}</div>
-          ${x.isNew ? `<div class="ms-rnote">Unlocked! Ready to play.</div>` : `<div class="ms-rnote dup">Duplicate: +${x.gold} ${ICON.coin}</div>`}
+          ${x.isNew ? `<div class="ms-rnote">Unlocked! Ready to play.</div>` : dupNote(x)}
         </div>
         <div class="ms-tapmsg">Tap to ${i + 1 < list.length ? 'continue' : 'close'}</div>`;
       later(() => { scr.classList.add('lit'); phase = 'lit'; }, 250);
@@ -711,8 +1098,9 @@
       const news = list.filter(x => x.isNew).length;
       scr.innerHTML = `<div class="ms-rays"></div><div class="ms-sumgrid">
         <h2 class="ms-title" style="justify-content:center">Summon results</h2>
-        <div class="ms-hint" style="color:#e2d4ff;margin:0">${news} new hero${news === 1 ? '' : 'es'}${res.goldBack ? `, +${fmt(res.goldBack)} gold from duplicates` : ''}</div>
-        <div class="ms-grid">${list.map((x, k) => `<div class="ms-tile r-${x.rarity}" style="animation-delay:${k * 60}ms">${x.isNew ? '<i class="ms-new">NEW</i>' : `<i class="ms-dupg">+${x.gold}</i>`}<div class="ms-tface">${framed(x.id, 64)}</div><div class="ms-tname">${esc(x.name)}</div></div>`).join('')}</div>
+        <div class="ms-hint" style="color:#e2d4ff;margin:0">${news} new hero${news === 1 ? '' : 'es'}${res.shards ? `, +${fmt(res.shards)} shards` : ''}${res.goldBack ? `, +${fmt(res.goldBack)} gold` : ''}</div>
+        <div class="ms-grid">${list.map((x, k) => `<div class="ms-tile r-${x.rarity}${x.canLevel ? ' canlv' : ''}" style="animation-delay:${k * 60}ms">${x.isNew ? '<i class="ms-new">NEW</i>' : x.shards ? `<i class="ms-dupg sh">+${x.shards}${ICON.shard}</i>` : `<i class="ms-dupg">+${x.gold}</i>`}${x.canLevel ? `<i class="ms-tup">${ICON.up}</i>` : ''}<div class="ms-tface">${framed(x.id, 64)}</div><div class="ms-tname">${esc(x.name)}</div></div>`).join('')}</div>
+        ${list.some(x => x.canLevel) ? `<div class="ms-hint" style="color:#9ff0a8;margin:0">${ICON.up} Heroes with an arrow can level up in Heroes.</div>` : ''}
         <button class="ms-btn yellow wide" data-ok style="min-height:60px;font-size:20px">Nice!</button></div>`;
       scr.querySelector('[data-ok]').addEventListener('click', e => { e.stopPropagation(); finish(); });
     }
@@ -795,16 +1183,37 @@
     const unl = [];
     if (out.unlockedStage) unl.push(`<div class="ms-unl" style="animation-delay:.5s">${ICON.map}<div><em style="color:#7ff08c">New stage unlocked</em><b>${esc(out.unlockedStage.name)}</b></div></div>`);
     (out.heroes || []).forEach((h, k) => unl.push(`<div class="ms-unl r-${h.rarity}" style="animation-delay:${0.6 + k * 0.12}s;border-color:var(--rc);background:linear-gradient(90deg,#ffffff18,#0000)">
-      <span class="ms-upic">${framed(h.id, 72)}</span><div><em>${h.isNew ? 'New ' + RNAME[h.rarity] + ' hero!' : 'Duplicate +' + h.gold + ' gold'}</em><b>${esc(h.name)}</b>${esc(h.text)}</div></div>`));
+      <span class="ms-upic">${framed(h.id, 72)}</span><div><em>${h.isNew ? 'New ' + RNAME[h.rarity] + ' hero!' : h.shards ? `Duplicate: +${h.shards} shards` : 'Duplicate +' + h.gold + ' gold'}</em><b>${esc(h.name)}</b>${esc(h.text)}</div></div>`));
+    const showCombo = out.comboBest > 0 || !!(HK.run && HK.run.useSuper);
+    const xchips = [];
+    if (out.supersUsed) xchips.push(`<span>${ICON.bolt}Supers <b>${fmt(out.supersUsed)}</b></span>`);
+    if (out.piggies) xchips.push(`<span>${ICON.pig}Piggies <b>${fmt(out.piggies)}</b></span>`);
+    if (out.minibossKills) xchips.push(`<span>${ICON.crown}Mini-bosses <b>${fmt(out.minibossKills)}</b></span>`);
+    if (out.evolutions) xchips.push(`<span>${ICON.star.replace('class="ms-ico"', 'class="ms-ico" style="color:#ffd34d"')}Evolved <b>${fmt(out.evolutions)}</b></span>`);
+    const claimN = out.missionsClaimable || 0;
+    const misRows = (out.missions || []).map(m => {
+      const from = reduced() ? m.frac : m.fracBefore;
+      return `<div class="ms-mrow${m.done ? ' done' : ''}"><span class="ms-mic">${missionIcon(m.id)}</span>
+        <div class="ms-mt"><b>${esc(m.text)}</b><div class="ms-mbar"><i style="width:${(from * 100).toFixed(1)}%" data-to="${(m.frac * 100).toFixed(1)}"></i><span>${fmt(m.after)} / ${fmt(m.target)}</span></div></div>
+        <span class="ms-tick${m.done ? ' ok' : ''}">${m.newlyDone ? `${ICON.check} Done!` : m.done ? 'Done' : `+${fmt(m.after - m.before)}`}</span></div>`;
+    }).join('');
+    const hn = c.name;
+    const nextLv = (out.heroLevel || 1) + 1;
+    const shardNote = out.shards || out.canLevel ? `<div class="ms-shnote" style="animation-delay:.7s">${ICON.shard}<div>${out.shards
+      ? `<b>Hero shards +${fmt(out.shards)}</b>${out.canLevel ? `${esc(hn)} can reach Lv ${nextLv}!` : 'From duplicate heroes this run.'}`
+      : `<b>Ready for Lv ${nextLv}!</b>${esc(hn)}: +6% damage and HP.`}</div>
+      ${out.canLevel ? `<button class="ms-btn green" data-lvhero="${esc(out.heroId)}">${ICON.up}Level up</button>` : ''}</div>` : '';
     const el = mount(mainEl, 'ms-result', `
       <h1 class="ms-banner ${out.won ? 'win' : 'lose'}">${title}</h1>
       <div class="ms-sub">${sub}</div>
       <div class="ms-rhero ${out.won ? 'win' : 'lose'} r-${c.rarity}"><div class="ms-glow" style="top:50%"></div><div class="ms-heroimg">${portrait(c.id, 150)}</div><div class="ms-ped"><i></i></div></div>
-      <div class="ms-statgrid">
+      <div class="ms-statgrid${showCombo ? ' four' : ''}">
         <div class="ms-st" style="animation-delay:.1s">${out.newBest ? '<i class="ms-nb">NEW BEST!</i>' : ''}${ICON.clock}<b>${fmtT(out.time)}</b><span>Survived</span></div>
         <div class="ms-st" style="animation-delay:.18s">${ICON.skull}<b>${fmt(out.kills)}</b><span>Kills</span></div>
         <div class="ms-st" style="animation-delay:.26s">${ICON.level}<b>${out.level}</b><span>Level</span></div>
+        ${showCombo ? `<div class="ms-st" style="animation-delay:.34s">${out.newBestCombo ? '<i class="ms-nb">RECORD!</i>' : ''}${ICON.fire}<b>${fmt(out.comboBest || 0)}</b><span>Best combo</span></div>` : ''}
       </div>
+      ${xchips.length ? `<div class="ms-xchips${xchips.length === 4 ? ' n4' : ''}">${xchips.join('')}</div>` : ''}
       <section class="ms-panel ms-gold">
         <div class="ms-grow"><span>Gold collected</span><b>+${fmt(g.run)}</b></div>
         <div class="ms-grow"><span>Survival bonus</span><b>+${fmt(g.time)}</b></div>
@@ -813,14 +1222,23 @@
         <div class="ms-grow tot">${ICON.coin}<span>Total</span><b data-count="${g.total}">+${fmt(g.total)}</b></div>
         <div class="ms-hint" style="text-align:right;margin-top:2px">You now have ${fmt(out.totalGold)} gold</div>
       </section>
+      ${misRows ? `<section class="ms-panel ms-rmis"><div class="ms-h">${ICON.star.replace('class="ms-ico"', 'class="ms-ico" style="color:#ffd34d"')} Missions<small>${claimN ? `${claimN} reward${claimN === 1 ? '' : 's'} on Home` : 'Progress this run'}</small></div><div style="margin-top:4px">${misRows}</div></section>` : ''}
       ${unl.join('')}
+      ${shardNote}
       ${ws.length ? `<section class="ms-panel"><div class="ms-h">Damage dealt</div><div class="ms-wtab" style="margin-top:8px">${ws.map(w => {
         const d = weaponById(w.id) || { name: w.name || w.id };
         return `<div class="ms-wt"><span class="ms-wbox">${weaponIcon(w.id, 36)}</span><b>${esc(d.name)}<i>${w.evo || d.evo || d.from ? 'Evolved' : 'Lv ' + w.level}</i></b><em>${fmt(w.dmg)}</em><span class="ms-wbar"><b style="width:${(w.dmg / top * 100).toFixed(1)}%"></b></span></div>`;
       }).join('')}</div></section>` : ''}
-      <div class="ms-rbtns"><button class="ms-btn green" data-retry>Retry</button><button class="ms-btn yellow" data-home>Home</button></div>`);
+      <div class="ms-rbtns"><button class="ms-btn green" data-retry>Retry</button><button class="ms-btn yellow" data-home>Home${claimN ? `<i class="ms-badge">${claimN}</i>` : ''}</button></div>`);
     el.querySelector('[data-retry]').addEventListener('click', () => nav.play());
     el.querySelector('[data-home]').addEventListener('click', () => nav.go('home'));
+    const lvb = el.querySelector('[data-lvhero]');
+    if (lvb) lvb.addEventListener('click', () => heroSheet(lvb.dataset.lvhero, nav, () => { if (!canLevel(lvb.dataset.lvhero)) lvb.remove(); }));
+    // mission bars fill from where they were before the run
+    if (!reduced()) {
+      const bars = el.querySelectorAll('.ms-rmis .ms-mbar>i[data-to]');
+      later(() => bars.forEach(b => { b.style.width = b.dataset.to + '%'; }), 700);
+    }
     // count the gold total up
     const tc = el.querySelector('[data-count]');
     if (tc && !reduced() && g.total > 0) {

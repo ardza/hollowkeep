@@ -1,4 +1,6 @@
-/* Mashup Mayhem: Survivors - weapon, passive and evolution data + hero kits. Data only, no DOM, no sound.
+/* Mashup Mayhem: Survivors - weapon, passive and evolution data, hero kits and hero supers. Data only, no DOM, no sound.
+   Supers: HK.weapons.SUPERS (9 types { id, name, desc, color, icon: 'super_<id>' }), getSuper(type),
+   heroSuper(charId) -> { type, name (hero-specific), desc, power (rarity: 1 / 1.15 / 1.3 / 1.5), color, icon }.
    Weapon level rows are cumulative (row i = the stats at level i+1). Units: dmg per hit, cd seconds, area = size multiplier,
    speed px/s (or rad/s for orbits), dur seconds, pierce = enemies a shot can hit, knock = knockback strength.
    Ids are stable: icons and saves key off them. */
@@ -308,6 +310,83 @@
     kitCache[charId] = kit;
     return kit;
   }
+  // ---------------- hero supers ----------------
+  // One signature super per hero. The type comes from the character's ability kind (or its role when it has none);
+  // the name is hand-written per hero. power scales the super's damage/heal with rarity. The engine (HK.run.useSuper)
+  // does the rest; see the header of js/survivor.js for what each type does and the R.fx records it leaves.
+  const SUPERS = [
+    { id: 'nova', name: 'Shockwave', color: '#ffd23f', desc: 'A screen-wide shockwave that flattens the horde and shoves survivors far back.' },
+    { id: 'dash', name: 'Triple Dash', color: '#ff7b2a', desc: 'Three lightning dashes where you steer. Invulnerable, and everything on the path gets bowled over.' },
+    { id: 'freeze', name: 'Big Chill', color: '#7fdcff', desc: 'Freezes every foe on screen solid for 3.5 s, then shatters them for more damage.' },
+    { id: 'barrage', name: 'Barrage', color: '#ff4fd8', desc: '40 homing bolts over 2 s, each one bursting on impact.' },
+    { id: 'heal', name: 'Second Wind', color: '#5dff8a', desc: 'Heal half your HP, get a short shield, and drain life from every foe nearby.' },
+    { id: 'rage', name: 'Frenzy', color: '#ff3b3b', desc: 'A roar that blasts foes back, then 6 s of double damage, double fire rate, extra speed and half damage taken.' },
+    { id: 'army', name: 'Clone Army', color: '#4ecdc4', desc: 'Six mini copies of you drop in with a slam and brawl for 8 s.' },
+    { id: 'vortex', name: 'Vortex', color: '#9b5de5', desc: 'Sucks every foe on screen into one point, holds them there, then detonates the pile.' },
+    { id: 'bubble', name: 'Bubble Fortress', color: '#6fe3ff', desc: 'A bursting bubble blasts foes away, then 5 s of invulnerability in a bubble that hurts and repels.' }
+  ].map(s => Object.assign({ icon: 'super_' + s.id }, s));
+  const SUPER_MAP = {};
+  SUPERS.forEach(s => { SUPER_MAP[s.id] = s; });
+  const SUPER_BY_KIND = {
+    stomp: 'nova', explode: 'nova', aura: 'nova', charge: 'dash', blink: 'dash',
+    freeze: 'freeze', slow: 'freeze', stun: 'freeze', fear: 'freeze', volley: 'barrage', snipe: 'barrage', energy: 'barrage',
+    heal: 'heal', lifesteal: 'heal', drain: 'heal', revive: 'heal', rage: 'rage', summon: 'army', clone: 'army',
+    pull: 'vortex', taunt: 'vortex', shield: 'bubble'
+  };
+  const SUPER_BY_ROLE = { tank: 'bubble', melee: 'nova', ranged: 'barrage', support: 'heal', swarm: 'army', siege: 'vortex', assassin: 'dash' };
+  const SUPER_POWER = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5 };
+  // hero id -> signature super name (parody puns, no lines lifted from the source works)
+  const SUPER_NAMES = {
+    a_gokoo: 'Over-Nine-Thousand Yell', a_okay_punch: 'Three Punches, Zero Effort', a_gandalf_greige: 'Bridge Closed for Maintenance',
+    a_smugg: 'Hoarder\'s Hailstorm', a_thanoes: 'Gauntlet Spa Day', a_seffy_roast: 'Overcompensating Sword Spin',
+    a_speedhog: 'Ring-Hoarder Zoomies', a_bonkey_kong: 'Necktie Ground Pound', a_subpar_zero: 'Ice Cube Tray of Doom',
+    a_cloudy_strife: 'Door-Sized Sword Sprint', a_king_browser: 'Spiked Shell Belly Flop', a_vegetable_prince: 'Prince of All Salads Rush',
+    a_dork_knight: 'Overpriced Gadget Freeze', a_irony_man: 'Mini-Missile Monologue', a_incredible_bulk: 'Stretchy Purple Pants Quake',
+    a_lord_moldymort: 'Nose-Free Life Siphon', a_plumbo: 'Wrench Tornado', a_tailz: 'Double-Tail Propeller Gust',
+    a_puffbelly: 'Bottomless Buffet Inhale', a_linky: 'Pottery Vendetta Spin', a_sam_u_arms: 'Arm Cannon Overtime',
+    a_master_chef: 'Five-Course Grenade Buffet', a_fireball_ryo: 'Headband Hurry-Up Kick', a_zapachu: 'Static Cling Overload',
+    a_narutoast: 'Way Too Many Me\'s', a_stretchy_lunchy: 'Rubber Arm Group Hug', a_harold_potty: 'Detention Charm',
+    a_neck_romancer: 'Skeleton Crew Call-In', a_blunder_woman: 'Lasso of Mild Honesty', a_spider_meh: 'Web of Inconvenience',
+    a_captain_americano: 'Double-Shot Foam Shield', a_lullabelle: 'Mandatory Nap Time', a_weegee: 'Panic Attack Shockwave',
+    a_chomp_man: 'Power Pellet Binge', a_tetromino_tim: 'Four-Line Safe Room', a_hissy_cube: 'Hiss-and-Boom Housewarming',
+    a_steve_digg: 'Cobblestone Hailstorm', a_chocoboi: 'Bird Taxi Rush Hour', a_slimey_blues: 'Level-One Slime Union',
+    a_ash_catchem: 'Every Pocket at Once', a_pixel_pests: 'Descending Formation Party', a_smash_bandicrunch: 'Crate-Smash Tornado Run',
+    a_shellbies: 'Minion Shell Reunion', a_tsun_tsun: 'Not-Like-I-Care Tantrum', a_background_ninjas: 'Unnamed Extras Ambush',
+    a_frumpo: 'Second-Breakfast Dash', a_gimmie_axeson: 'Beard-Bait Battle Cry', a_sir_lance: 'Overconfident Tiny Twirl',
+    a_treasure_chomp: 'Surprise, It\'s Teeth', a_leggylass: 'Show-Off Arrow Shower', a_robbin: 'Sidekick Spotlight Burst',
+    a_deadpun: 'Fourth-Wall Band-Aid',
+    b_dart_vapor: 'Asthmatic Gravity Well', b_yodel: 'Swamp Wave, Unleash I Shall', b_terminutter: 'Chrome Skeleton Reboot',
+    b_godzirra: 'Atomic Belly Flop', b_zeuss: 'Thunderbolt Tantrum', b_fairy_godmum: 'Midnight Pumpkin Patch-Up',
+    b_xeno_queen: 'Hive Daycare Rush', b_doc_flux: 'Paradox Pinball Barrage', b_spook_sweepers: 'Ecto-Slime Mop-Up',
+    b_count_snackula: 'Midnight Snack Attack', b_frankenbolt: 'Jumper Cable Pick-Me-Up', b_robocopier: 'Photocopied Precinct',
+    b_medusa: 'Bad Hair Day Stare', b_minnowtaur: 'Labyrinth Shortcut Charge', b_jawsome: 'Land Shark Belly Slide',
+    b_han_soloist: 'Shoots-First Spree', b_prey_dator: 'Invisible Trophy Run', b_captain_smirk: 'Dramatic... Pause... Shockwave',
+    b_chewbarka: 'Hairy Roar Rampage', b_mr_spork: 'Highly Logical Freeze', b_tin_can_man: 'Oil Can Safe Space',
+    b_pharaoh_fannypack: 'Bandage Burrito Wrap', b_werewoof: 'Full Moon Howl-o-ween', b_big_bad_woofington: 'Reverse Huff-and-Puff',
+    b_blobsworth: 'Spin-Off Blobs', b_arty_dee2: 'Beep-Boop Force Bubble', b_probe_a_lot: 'Tractor Beam Abduction',
+    b_eetee: 'Glowy Finger First Aid', b_indiana_bones: 'Whip-Crack Round-Up', b_john_mcblame: 'Barefoot Bait-and-Switch',
+    b_rambrow: 'One-Man Fireworks Show', b_jack_swallow: 'Tipsy Pirate Stumble', b_stormtroopsies: 'Squad That Always Misses',
+    b_mini_yuns: 'Banana Break Stampede', b_dohmer: 'All-You-Can-Eat Donut Break', b_scoopy_dont: 'Scaredy-Dog Panic Blast',
+    b_spongeblob: 'Fry-Cook Bubble Blower', b_vile_e_coyote: 'Mail-Order Mega Boom', b_bugsy_bunions: 'Wrong-Turn Tunnel Dash',
+    b_tigaroni: 'Sugar Rush Frenzy', b_lucky_mcmallow: 'Marshmallow Meteor Shower', b_capn_crumbs: 'Soggy Cereal Shockwave',
+    b_snip_crinkle_plop: 'Triple Rice Pop Blast', b_punch_bowlington: 'Fruit Punch Whirlpool', b_doughford: 'Giggly Dough Cushion',
+    b_pork_chops: 'Three-Pig Housing Project', b_gingerbread_ran: 'Can\'t-Catch-Me Cookie Sprint', b_humpty_dumpsterfire: 'Great Fall Splatter',
+    b_red_hoodie: 'Picnic Basket Barrage', b_zom_bob: 'Brain Break Lunch Hour', b_fluffle_tribs: 'Exponential Purr-liferation',
+    b_dah_leeks: 'Pepperpot Plunger Freeze'
+  };
+  const superCache = {};
+  // -> { type, name, desc, power, color, icon }
+  function heroSuper(charId) {
+    if (superCache[charId]) return superCache[charId];
+    const c = (HK.cards && HK.cards.byId && HK.cards.byId(charId)) || { id: String(charId || 'hero'), role: 'melee', rarity: 'common', ability: null };
+    const type = (c.ability && SUPER_BY_KIND[c.ability.kind]) || SUPER_BY_ROLE[c.role] || 'nova';
+    const T = SUPER_MAP[type];
+    const out = { type, name: SUPER_NAMES[c.id] || T.name, desc: T.desc, power: SUPER_POWER[c.rarity] || 1, color: T.color, icon: T.icon };
+    superCache[charId] = out;
+    return out;
+  }
+  const getSuper = id => SUPER_MAP[id] || null;
+
   // short description of a bonus object, e.g. "+10% damage, +1 armour"
   function bonusText(b) {
     const pc = v => Math.round(v * 100) + '%';
@@ -318,7 +397,7 @@
     return Object.keys(b || {}).map(k => (T[k] ? T[k](b[k]) : k)).join(', ');
   }
 
-  const api = { WEAPONS, PASSIVES, EVOLUTIONS, heroKit, get, stats, isWeapon, isPassive, levelText, bonusText, MAX_WEAPONS: 6, MAX_PASSIVES: 6 };
+  const api = { WEAPONS, PASSIVES, EVOLUTIONS, SUPERS, heroKit, heroSuper, getSuper, get, stats, isWeapon, isPassive, levelText, bonusText, MAX_WEAPONS: 6, MAX_PASSIVES: 6 };
   HK.weapons = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
