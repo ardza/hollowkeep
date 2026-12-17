@@ -49,7 +49,9 @@
     { id: 'imp', name: 'Imp', role: 'assassin', hp: 80, dmg: 24, rate: 0.8, range: 18, speed: 85,
       quip: 'Bites ankles professionally.', look: { body: 'beast', skin: '#e2523b', outfit: '#7a1f1f', outfit2: '#ffb347', head: 'horns', hairColor: '#2b1010', face: 'fangs', prop: 'claws', propColor: '#fff3d6', extra: 'tail', size: 0.8 } },
     { id: 'skelly', name: 'Skelly', role: 'melee', hp: 90, dmg: 30, rate: 1.0, range: 20, speed: 50,
-      quip: 'Has a bone to pick.', look: { body: 'slim', skin: '#f1ede1', outfit: '#d8d2bf', outfit2: '#2b2b2b', head: 'bald', hairColor: '#f1ede1', face: 'grin', prop: 'sword', propColor: '#b9c2cc', extra: 'none', size: 0.85 } }
+      quip: 'Has a bone to pick.', look: { body: 'slim', skin: '#f1ede1', outfit: '#d8d2bf', outfit2: '#2b2b2b', head: 'bald', hairColor: '#f1ede1', face: 'grin', prop: 'sword', propColor: '#b9c2cc', extra: 'none', size: 0.85 } },
+    { id: 'piggy', name: 'Piggy Bandit', role: 'swarm', hp: 300, dmg: 0, rate: 1.0, range: 10, speed: 95,
+      quip: 'Oink. Also, that loot is mine.', look: { body: 'round', skin: '#ffb3c7', outfit: '#2b2b3a', outfit2: '#ffd34d', head: 'ears', hairColor: '#ff8fb0', face: 'snout', prop: 'none', propColor: '#000000', extra: 'mask', size: 0.9 } }
   ].map(t => Object.assign({ type: 'token', token: true, rarity: 'common', cost: 0, count: 1, targets: 'any', splash: 0, ability: null, franchise: 'Token', parodyOf: 'engine token' }, t));
 
   // ---------- balance patches (from AI-vs-AI testing; applied on top of the character files) ----------
