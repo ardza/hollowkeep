@@ -13,38 +13,38 @@
     { id: 'dodgeball', name: 'Dodgeball of Fury', kind: 'projectile', evolvesWith: 'protein_shake', evolution: 'world_champ', color: '#ff5a4e',
       desc: 'Hurls dodgeballs at the nearest foe. Gym class trauma, weaponised.',
       levels: L([
-        { dmg: 13, cd: 0.95, count: 1, area: 1, speed: 360, pierce: 1, dur: 1.1, knock: 1.2 },
-        { dmg: 13, cd: 0.9, count: 2, area: 1, speed: 360, pierce: 1, dur: 1.1, knock: 1.2 },
-        { dmg: 18, cd: 0.85, count: 2, area: 1.1, speed: 380, pierce: 2, dur: 1.1, knock: 1.3 },
-        { dmg: 20, cd: 0.8, count: 3, area: 1.1, speed: 380, pierce: 2, dur: 1.2, knock: 1.3 },
-        { dmg: 26, cd: 0.7, count: 3, area: 1.2, speed: 400, pierce: 3, dur: 1.2, knock: 1.5 }
+        { dmg: 15, cd: 0.95, count: 1, area: 1, speed: 360, pierce: 1, dur: 1.1, knock: 1.2 },
+        { dmg: 15, cd: 0.9, count: 2, area: 1, speed: 360, pierce: 2, dur: 1.1, knock: 1.2 },
+        { dmg: 21, cd: 0.85, count: 2, area: 1.1, speed: 380, pierce: 3, dur: 1.1, knock: 1.3 },
+        { dmg: 23, cd: 0.8, count: 3, area: 1.1, speed: 380, pierce: 3, dur: 1.2, knock: 1.3 },
+        { dmg: 30, cd: 0.7, count: 3, area: 1.2, speed: 400, pierce: 4, dur: 1.2, knock: 1.5 }
       ]) },
     { id: 'paper_planes', name: 'Passive-Aggressive Paper Planes', kind: 'projectile', evolvesWith: 'heelys', evolution: 'strongly_worded', color: '#f4f1e6',
       desc: 'Homing paper planes, each one a note about the dishes.',
       levels: L([
-        { dmg: 12, cd: 1.3, count: 2, area: 1, speed: 240, pierce: 1, dur: 2.4, knock: 0.6, homing: 4 },
-        { dmg: 14, cd: 1.25, count: 2, area: 1, speed: 250, pierce: 1, dur: 2.4, knock: 0.6, homing: 4.5 },
-        { dmg: 15, cd: 1.2, count: 3, area: 1, speed: 260, pierce: 2, dur: 2.6, knock: 0.6, homing: 5 },
-        { dmg: 18, cd: 1.1, count: 4, area: 1.1, speed: 270, pierce: 2, dur: 2.6, knock: 0.7, homing: 5 },
-        { dmg: 22, cd: 1.0, count: 5, area: 1.1, speed: 280, pierce: 3, dur: 2.8, knock: 0.7, homing: 5.5 }
+        { dmg: 18, cd: 1.3, count: 2, area: 1, speed: 240, pierce: 2, dur: 2.4, knock: 0.6, homing: 4 },
+        { dmg: 22, cd: 1.25, count: 2, area: 1, speed: 250, pierce: 2, dur: 2.4, knock: 0.6, homing: 4.5 },
+        { dmg: 23, cd: 1.2, count: 3, area: 1, speed: 260, pierce: 3, dur: 2.6, knock: 0.6, homing: 5 },
+        { dmg: 26, cd: 1.1, count: 4, area: 1.1, speed: 270, pierce: 3, dur: 2.6, knock: 0.7, homing: 5 },
+        { dmg: 34, cd: 1.0, count: 5, area: 1.1, speed: 280, pierce: 4, dur: 2.8, knock: 0.7, homing: 5.5 }
       ]) },
     { id: 'confetti_cannon', name: 'Confetti Shotgun', kind: 'spread', evolvesWith: 'copy_paste', evolution: 'confetti_apocalypse', color: '#ffd23f',
       desc: 'A fan of party shrapnel in the direction you face. Surprise!',
       levels: L([
-        { dmg: 11, cd: 1.1, count: 4, area: 1, speed: 330, pierce: 1, dur: 0.55, knock: 1, spread: 0.7 },
-        { dmg: 12, cd: 1.05, count: 5, area: 1, speed: 330, pierce: 1, dur: 0.55, knock: 1, spread: 0.8 },
-        { dmg: 15, cd: 1.0, count: 6, area: 1.1, speed: 340, pierce: 2, dur: 0.6, knock: 1.1, spread: 0.85 },
-        { dmg: 17, cd: 0.95, count: 7, area: 1.1, speed: 350, pierce: 2, dur: 0.6, knock: 1.1, spread: 0.9 },
-        { dmg: 21, cd: 0.85, count: 8, area: 1.2, speed: 360, pierce: 3, dur: 0.65, knock: 1.2, spread: 1.0 }
+        { dmg: 13, cd: 1.1, count: 4, area: 1, speed: 330, pierce: 1, dur: 0.55, knock: 1, spread: 0.7 },
+        { dmg: 14, cd: 1.05, count: 5, area: 1, speed: 330, pierce: 2, dur: 0.55, knock: 1, spread: 0.8 },
+        { dmg: 17, cd: 1.0, count: 6, area: 1.1, speed: 340, pierce: 3, dur: 0.6, knock: 1.1, spread: 0.85 },
+        { dmg: 20, cd: 0.95, count: 7, area: 1.1, speed: 350, pierce: 3, dur: 0.6, knock: 1.1, spread: 0.9 },
+        { dmg: 24, cd: 0.85, count: 8, area: 1.2, speed: 360, pierce: 4, dur: 0.65, knock: 1.2, spread: 1.0 }
       ]) },
     { id: 'ramen_orbit', name: 'Spicy Ramen Orbit', kind: 'orbit', evolvesWith: 'long_weekend', evolution: 'bottomless_noodles', color: '#ff8c2a',
       desc: 'Scalding ramen bowls circle you. Do not ask who is holding them.',
       levels: L([
-        { dmg: 15, cd: 2.2, count: 1, area: 1, speed: 3.4, pierce: 99, dur: 3.0, knock: 1.6, radius: 76, hitCd: 0.4 },
-        { dmg: 16, cd: 2.2, count: 2, area: 1, speed: 3.5, pierce: 99, dur: 3.2, knock: 1.6, radius: 78, hitCd: 0.4 },
-        { dmg: 19, cd: 2.1, count: 3, area: 1.1, speed: 3.6, pierce: 99, dur: 3.4, knock: 1.7, radius: 80, hitCd: 0.35 },
-        { dmg: 23, cd: 2.0, count: 4, area: 1.15, speed: 3.8, pierce: 99, dur: 3.7, knock: 1.8, radius: 84, hitCd: 0.35 },
-        { dmg: 29, cd: 1.9, count: 5, area: 1.25, speed: 4.0, pierce: 99, dur: 4.0, knock: 2, radius: 88, hitCd: 0.3 }
+        { dmg: 17, cd: 2.2, count: 1, area: 1, speed: 3.4, pierce: 99, dur: 3.0, knock: 1.6, radius: 76, hitCd: 0.4 },
+        { dmg: 18, cd: 2.2, count: 2, area: 1, speed: 3.5, pierce: 99, dur: 3.2, knock: 1.6, radius: 78, hitCd: 0.4 },
+        { dmg: 22, cd: 2.1, count: 3, area: 1.1, speed: 3.6, pierce: 99, dur: 3.4, knock: 1.7, radius: 80, hitCd: 0.35 },
+        { dmg: 26, cd: 2.0, count: 4, area: 1.15, speed: 3.8, pierce: 99, dur: 3.7, knock: 1.8, radius: 84, hitCd: 0.35 },
+        { dmg: 33, cd: 1.9, count: 5, area: 1.25, speed: 4.0, pierce: 99, dur: 4.0, knock: 2, radius: 88, hitCd: 0.3 }
       ]) },
     { id: 'bad_vibes', name: 'Aura of Bad Vibes', kind: 'aura', evolvesWith: 'xl_hoodie', evolution: 'toxic_positivity', color: '#9b5de5',
       desc: 'A cloud of pure Monday energy hurts everything near you.',
@@ -58,38 +58,38 @@
     { id: 'sticky_fan_mail', name: 'Sticky Fan Mail', kind: 'zone', evolvesWith: 'big_energy', evolution: 'restraining_order', color: '#ff70a6',
       desc: 'Drops a gooey puddle of love letters on a foe. Slows and hurts.',
       levels: L([
-        { dmg: 5, cd: 2.8, count: 1, area: 1, speed: 0, pierce: 99, dur: 2.6, knock: 0, radius: 42, tick: 0.5, slow: 0.35 },
-        { dmg: 6, cd: 2.7, count: 1, area: 1.1, speed: 0, pierce: 99, dur: 2.8, knock: 0, radius: 42, tick: 0.5, slow: 0.35 },
-        { dmg: 6, cd: 2.6, count: 2, area: 1.1, speed: 0, pierce: 99, dur: 3.0, knock: 0, radius: 44, tick: 0.5, slow: 0.4 },
-        { dmg: 7, cd: 2.5, count: 2, area: 1.15, speed: 0, pierce: 99, dur: 3.2, knock: 0, radius: 46, tick: 0.5, slow: 0.4 },
-        { dmg: 9, cd: 2.4, count: 3, area: 1.25, speed: 0, pierce: 99, dur: 3.4, knock: 0, radius: 48, tick: 0.5, slow: 0.45 }
+        { dmg: 3, cd: 2.8, count: 1, area: 1, speed: 0, pierce: 99, dur: 2.6, knock: 0, radius: 42, tick: 0.5, slow: 0.35 },
+        { dmg: 4, cd: 2.7, count: 1, area: 1.1, speed: 0, pierce: 99, dur: 2.8, knock: 0, radius: 42, tick: 0.5, slow: 0.35 },
+        { dmg: 4, cd: 2.6, count: 2, area: 1.1, speed: 0, pierce: 99, dur: 3.0, knock: 0, radius: 44, tick: 0.5, slow: 0.4 },
+        { dmg: 5, cd: 2.5, count: 2, area: 1.15, speed: 0, pierce: 99, dur: 3.2, knock: 0, radius: 46, tick: 0.5, slow: 0.4 },
+        { dmg: 7, cd: 2.4, count: 3, area: 1.25, speed: 0, pierce: 99, dur: 3.4, knock: 0, radius: 48, tick: 0.5, slow: 0.45 }
       ]) },
     { id: 'group_chat', name: 'Group Chat Lightning', kind: 'chain', evolvesWith: 'espresso', evolution: 'reply_all_storm', color: '#6fe3ff',
       desc: 'A zap that jumps from foe to foe like an unwanted notification.',
       levels: L([
-        { dmg: 14, cd: 1.6, count: 1, area: 1, speed: 0, pierce: 3, dur: 0.25, knock: 0.3, range: 130 },
-        { dmg: 16, cd: 1.5, count: 1, area: 1, speed: 0, pierce: 4, dur: 0.25, knock: 0.3, range: 135 },
-        { dmg: 19, cd: 1.45, count: 1, area: 1.1, speed: 0, pierce: 4, dur: 0.25, knock: 0.3, range: 140 },
-        { dmg: 21, cd: 1.35, count: 2, area: 1.1, speed: 0, pierce: 5, dur: 0.25, knock: 0.3, range: 145 },
-        { dmg: 25, cd: 1.25, count: 2, area: 1.2, speed: 0, pierce: 6, dur: 0.25, knock: 0.4, range: 150 }
+        { dmg: 16, cd: 1.6, count: 1, area: 1, speed: 0, pierce: 4, dur: 0.25, knock: 0.3, range: 130 },
+        { dmg: 18, cd: 1.5, count: 1, area: 1, speed: 0, pierce: 5, dur: 0.25, knock: 0.3, range: 135 },
+        { dmg: 22, cd: 1.45, count: 1, area: 1.1, speed: 0, pierce: 6, dur: 0.25, knock: 0.3, range: 140 },
+        { dmg: 24, cd: 1.35, count: 2, area: 1.1, speed: 0, pierce: 7, dur: 0.25, knock: 0.3, range: 145 },
+        { dmg: 29, cd: 1.25, count: 2, area: 1.2, speed: 0, pierce: 9, dur: 0.25, knock: 0.4, range: 150 }
       ]) },
     { id: 'spare_plumbing', name: 'Spare Plumbing', kind: 'boomerang', evolvesWith: 'protein_shake', evolution: 'pipe_dream', color: '#c0c8d2',
       desc: 'Spinning wrenches fly out and come back. Mostly.',
       levels: L([
-        { dmg: 18, cd: 1.4, count: 1, area: 1, speed: 340, pierce: 99, dur: 1.4, knock: 1.4, hitCd: 0.3 },
-        { dmg: 21, cd: 1.35, count: 2, area: 1.1, speed: 350, pierce: 99, dur: 1.4, knock: 1.4, hitCd: 0.3 },
-        { dmg: 24, cd: 1.3, count: 2, area: 1.2, speed: 360, pierce: 99, dur: 1.45, knock: 1.5, hitCd: 0.3 },
-        { dmg: 28, cd: 1.25, count: 3, area: 1.3, speed: 370, pierce: 99, dur: 1.5, knock: 1.5, hitCd: 0.28 },
-        { dmg: 33, cd: 1.15, count: 3, area: 1.4, speed: 380, pierce: 99, dur: 1.6, knock: 1.6, hitCd: 0.25 }
+        { dmg: 21, cd: 1.4, count: 1, area: 1, speed: 340, pierce: 99, dur: 1.4, knock: 1.4, hitCd: 0.3 },
+        { dmg: 24, cd: 1.35, count: 2, area: 1.1, speed: 350, pierce: 99, dur: 1.4, knock: 1.4, hitCd: 0.3 },
+        { dmg: 28, cd: 1.3, count: 2, area: 1.2, speed: 360, pierce: 99, dur: 1.45, knock: 1.5, hitCd: 0.3 },
+        { dmg: 32, cd: 1.25, count: 3, area: 1.3, speed: 370, pierce: 99, dur: 1.5, knock: 1.5, hitCd: 0.28 },
+        { dmg: 38, cd: 1.15, count: 3, area: 1.4, speed: 380, pierce: 99, dur: 1.6, knock: 1.6, hitCd: 0.25 }
       ]) },
     { id: 'barrel_toss', name: 'Barrel Toss', kind: 'lob', evolvesWith: 'bubble_wrap', evolution: 'barrelpocalypse', color: '#a0522d',
       desc: 'Lobs explosive barrels at the crowd. Classic.',
       levels: L([
-        { dmg: 22, cd: 2.0, count: 1, area: 1, speed: 0, pierce: 99, dur: 0.75, knock: 2, radius: 52, range: 240 },
-        { dmg: 24, cd: 1.9, count: 2, area: 1, speed: 0, pierce: 99, dur: 0.75, knock: 2, radius: 52, range: 250 },
-        { dmg: 28, cd: 1.85, count: 2, area: 1.15, speed: 0, pierce: 99, dur: 0.75, knock: 2.2, radius: 54, range: 260 },
-        { dmg: 32, cd: 1.75, count: 3, area: 1.2, speed: 0, pierce: 99, dur: 0.75, knock: 2.3, radius: 56, range: 270 },
-        { dmg: 37, cd: 1.6, count: 3, area: 1.35, speed: 0, pierce: 99, dur: 0.75, knock: 2.5, radius: 58, range: 280 }
+        { dmg: 18, cd: 2.0, count: 1, area: 1, speed: 0, pierce: 99, dur: 0.75, knock: 2, radius: 52, range: 240 },
+        { dmg: 20, cd: 1.9, count: 2, area: 1, speed: 0, pierce: 99, dur: 0.75, knock: 2, radius: 52, range: 250 },
+        { dmg: 22, cd: 1.85, count: 2, area: 1.15, speed: 0, pierce: 99, dur: 0.75, knock: 2.2, radius: 54, range: 260 },
+        { dmg: 26, cd: 1.75, count: 3, area: 1.2, speed: 0, pierce: 99, dur: 0.75, knock: 2.3, radius: 56, range: 270 },
+        { dmg: 30, cd: 1.6, count: 3, area: 1.35, speed: 0, pierce: 99, dur: 0.75, knock: 2.5, radius: 58, range: 280 }
       ]) },
     { id: 'laser_pointer', name: 'Laser Pointer of Destiny', kind: 'beam', evolvesWith: 'lucky_sock', evolution: 'laser_doom', color: '#ff2d55',
       desc: 'A piercing laser where you face. Cats everywhere are concerned.',
@@ -103,20 +103,20 @@
     { id: 'rubber_chicken', name: 'Rubber Chicken Nova', kind: 'nova', evolvesWith: 'chicken_soup', evolution: 'chicken_supernova', color: '#ffe14d',
       desc: 'A ring of squeak bursts out of you and shoves foes back.',
       levels: L([
-        { dmg: 12, cd: 2.6, count: 1, area: 1, speed: 280, pierce: 99, dur: 0.45, knock: 3, radius: 120 },
-        { dmg: 15, cd: 2.5, count: 1, area: 1.1, speed: 290, pierce: 99, dur: 0.45, knock: 3, radius: 120 },
-        { dmg: 18, cd: 2.4, count: 1, area: 1.2, speed: 300, pierce: 99, dur: 0.45, knock: 3.2, radius: 120 },
-        { dmg: 21, cd: 2.3, count: 2, area: 1.25, speed: 310, pierce: 99, dur: 0.45, knock: 3.4, radius: 120 },
-        { dmg: 26, cd: 2.1, count: 2, area: 1.4, speed: 320, pierce: 99, dur: 0.45, knock: 3.6, radius: 120 }
+        { dmg: 10, cd: 2.6, count: 1, area: 1, speed: 280, pierce: 99, dur: 0.45, knock: 3, radius: 120 },
+        { dmg: 13, cd: 2.5, count: 1, area: 1.1, speed: 290, pierce: 99, dur: 0.45, knock: 3, radius: 120 },
+        { dmg: 15, cd: 2.4, count: 1, area: 1.2, speed: 300, pierce: 99, dur: 0.45, knock: 3.2, radius: 120 },
+        { dmg: 18, cd: 2.3, count: 2, area: 1.25, speed: 310, pierce: 99, dur: 0.45, knock: 3.4, radius: 120 },
+        { dmg: 22, cd: 2.1, count: 2, area: 1.4, speed: 320, pierce: 99, dur: 0.45, knock: 3.6, radius: 120 }
       ]) },
     { id: 'intern_army', name: 'Tiny Intern Army', kind: 'summon', evolvesWith: 'participation_trophy', evolution: 'unpaid_overtime', color: '#4ecdc4',
       desc: 'Tiny interns rush foes and bonk them. They are paid in exposure.',
       levels: L([
-        { dmg: 12, cd: 0.55, count: 1, area: 1, speed: 200, pierce: 99, dur: 0, knock: 0.6, range: 280 },
-        { dmg: 14, cd: 0.55, count: 2, area: 1, speed: 205, pierce: 99, dur: 0, knock: 0.6, range: 290 },
-        { dmg: 17, cd: 0.5, count: 2, area: 1.1, speed: 210, pierce: 99, dur: 0, knock: 0.7, range: 300 },
-        { dmg: 20, cd: 0.5, count: 3, area: 1.1, speed: 220, pierce: 99, dur: 0, knock: 0.7, range: 310 },
-        { dmg: 25, cd: 0.45, count: 5, area: 1.2, speed: 230, pierce: 99, dur: 0, knock: 0.8, range: 320 }
+        { dmg: 16, cd: 0.55, count: 1, area: 1, speed: 200, pierce: 99, dur: 0, knock: 0.6, range: 280 },
+        { dmg: 18, cd: 0.55, count: 2, area: 1, speed: 205, pierce: 99, dur: 0, knock: 0.6, range: 290 },
+        { dmg: 22, cd: 0.5, count: 2, area: 1.1, speed: 210, pierce: 99, dur: 0, knock: 0.7, range: 300, splash: 24 },
+        { dmg: 26, cd: 0.5, count: 3, area: 1.1, speed: 220, pierce: 99, dur: 0, knock: 0.7, range: 310, splash: 28 },
+        { dmg: 32, cd: 0.45, count: 5, area: 1.2, speed: 230, pierce: 99, dur: 0, knock: 0.8, range: 320, splash: 32 }
       ]) },
     { id: 'selfie_stick', name: 'Selfie Stick Slap', kind: 'whip', evolvesWith: 'big_energy', evolution: 'influencer_slap', color: '#e0e0e0',
       desc: 'Slaps everything to your left and right. Like and subscribe.',
@@ -173,10 +173,10 @@
       stats: { dmg: 34, cd: 0.55, count: 4, area: 1.5, speed: 430, pierce: 3, dur: 1.4, knock: 2, bounce: 4 } },
     { id: 'strongly_worded', name: 'Strongly Worded Squadron', from: 'paper_planes', needs: 'heelys', kind: 'projectile', color: '#ffffff',
       desc: 'A swarm of furious paper jets that never miss.',
-      stats: { dmg: 28, cd: 0.8, count: 9, area: 1.3, speed: 330, pierce: 3, dur: 3.2, knock: 0.9, homing: 8 } },
+      stats: { dmg: 36, cd: 0.8, count: 9, area: 1.3, speed: 330, pierce: 3, dur: 3.2, knock: 0.9, homing: 8 } },
     { id: 'confetti_apocalypse', name: 'Confetti Apocalypse', from: 'confetti_cannon', needs: 'copy_paste', kind: 'spread', color: '#ff4fd8',
       desc: 'Confetti in every direction. The cleaning bill is cosmic.',
-      stats: { dmg: 22, cd: 0.7, count: 18, area: 1.35, speed: 380, pierce: 3, dur: 0.75, knock: 1.4, spread: 6.283, omni: 1 } },
+      stats: { dmg: 28, cd: 0.7, count: 18, area: 1.35, speed: 380, pierce: 3, dur: 0.75, knock: 1.4, spread: 6.283, omni: 1 } },
     { id: 'bottomless_noodles', name: 'Bottomless Noodle Halo', from: 'ramen_orbit', needs: 'long_weekend', kind: 'orbit', color: '#ff3b1f',
       desc: 'Seven ramen bowls orbit forever. Refills are free.',
       stats: { dmg: 36, cd: 0.1, count: 7, area: 1.5, speed: 4.6, pierce: 99, dur: 0, knock: 2.4, radius: 92, hitCd: 0.35, permanent: 1 } },
@@ -185,7 +185,7 @@
       stats: { dmg: 26, cd: 0.3, count: 1, area: 2.0, speed: 0, pierce: 99, dur: 0, knock: 0.8, radius: 74, slow: 0.35, heal: 0.08 } },
     { id: 'restraining_order', name: 'Restraining Order Avalanche', from: 'sticky_fan_mail', needs: 'big_energy', kind: 'zone', color: '#ff3d7f',
       desc: 'Massive sticky puddles that crawl after foes and glue them in place.',
-      stats: { dmg: 13, cd: 2.0, count: 4, area: 1.7, speed: 40, pierce: 99, dur: 4.5, knock: 0, radius: 50, tick: 0.4, slow: 0.65, follow: 1 } },
+      stats: { dmg: 11, cd: 2.0, count: 4, area: 1.7, speed: 40, pierce: 99, dur: 4.5, knock: 0, radius: 50, tick: 0.4, slow: 0.65, follow: 1 } },
     { id: 'reply_all_storm', name: 'Reply-All Storm', from: 'group_chat', needs: 'espresso', kind: 'chain', color: '#a0f0ff',
       desc: 'Four chains of lightning that stun. Nobody can unsubscribe.',
       stats: { dmg: 36, cd: 0.8, count: 4, area: 1.3, speed: 0, pierce: 9, dur: 0.3, knock: 0.5, range: 170, stun: 0.35 } },
@@ -229,21 +229,27 @@
     if (d.evo) return d.stats;
     return d.levels[Math.max(0, Math.min(d.levels.length - 1, (level | 0) - 1))];
   }
-  // human-readable "what changes at this level"
+  const UNIT = { dodgeball: 'ball', paper_planes: 'plane', confetti_cannon: 'shot', ramen_orbit: 'bowl', bad_vibes: 'aura', sticky_fan_mail: 'puddle',
+    group_chat: 'chain', spare_plumbing: 'wrench', barrel_toss: 'barrel', laser_pointer: 'laser', rubber_chicken: 'ring', intern_army: 'intern',
+    selfie_stick: 'slap', pizza_rain: 'pizza', banana_mines: 'peel' };
+  // human-readable "what changes at this level" (at most 3 items)
   function levelText(id, level) {
     const d = MAP[id]; if (!d || d.evo) return d ? d.desc : '';
     if (d.stat) return d.desc;
     if (level <= 1) return d.desc;
     const a = stats(id, level - 1), b = stats(id, level), out = [];
-    if (b.count > a.count) out.push('+' + (b.count - a.count) + (d.kind === 'summon' ? ' intern' : d.kind === 'orbit' ? ' bowl' : d.kind === 'chain' ? ' chain' : ' more'));
+    const u = UNIT[d.id] || 'shot', nc = b.count - a.count;
+    if (nc > 0) out.push('+' + nc + ' ' + u + (nc > 1 ? 's' : ''));
     if (b.dmg > a.dmg) out.push('+' + Math.round((b.dmg / a.dmg - 1) * 100) + '% damage');
-    if (b.cd < a.cd) out.push('-' + Math.round((1 - b.cd / a.cd) * 100) + '% cooldown');
-    if (b.area > a.area) out.push('+' + Math.round((b.area / a.area - 1) * 100) + '% area');
-    if (b.pierce > a.pierce && b.pierce < 99) out.push('+' + (b.pierce - a.pierce) + ' pierce');
-    if (b.dur > a.dur && d.kind !== 'mine') out.push('longer');
-    if ((b.crit || 0) > (a.crit || 0)) out.push('+crit');
+    if (b.pierce > a.pierce && b.pierce < 99) { const np = b.pierce - a.pierce; out.push('+' + np + (d.kind === 'chain' ? ' jump' + (np > 1 ? 's' : '') : ' pierce')); }
+    if ((b.splash || 0) > (a.splash || 0)) out.push(a.splash ? 'bigger splash' : 'bonks now splash');
     if ((b.slow || 0) > (a.slow || 0)) out.push('slows more');
-    return out.length ? out.join(', ') : 'Stronger';
+    if ((b.crit || 0) > (a.crit || 0)) out.push('+crit');
+    if (b.area > a.area) out.push('+' + Math.round((b.area / a.area - 1) * 100) + '% area');
+    if (b.cd < a.cd) out.push('-' + Math.round((1 - b.cd / a.cd) * 100) + '% cooldown');
+    if ((b.stun || 0) > (a.stun || 0)) out.push('longer slip');
+    if (b.dur > a.dur && d.kind !== 'mine') out.push('lasts longer');
+    return out.length ? out.slice(0, 3).join(', ') : 'Stronger';
   }
 
   // ---------------- hero kits ----------------

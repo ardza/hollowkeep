@@ -65,7 +65,7 @@ function smartMove(R, mem) {
   else RUN.setMove(R, vx / l, vy / l);
   return close;
 }
-const PASSIVE_PRI = { might: 8, haste: 7, amount: 7, area: 6, maxhp: 6, armor: 5.5, regen: 4.5, duration: 4, speed: 4, magnet: 3.5, luck: 3, growth: 3 };
+const PASSIVE_PRI = { might: 9, haste: 8, amount: 8, armor: 8, maxhp: 8, area: 7, regen: 6.5, duration: 5, speed: 5, magnet: 4.5, luck: 4, growth: 4 };
 function smartPick(R) {
   const own = {}; R.weapons.forEach(w => { own[w.base] = w; });
   const pair = {}; R.weapons.forEach(w => { const d = W.get(w.base); if (!w.evo) pair[d.evolvesWith] = 1; });
@@ -73,7 +73,7 @@ function smartPick(R) {
   R.choices.forEach((c, i) => {
     let s = 0;
     if (c.type === 'evolve') s = 100;
-    else if (c.type === 'weapon') s = own[c.id] ? 10 + c.level * 1.5 : (R.weapons.length < 4 ? 13 : 5);
+    else if (c.type === 'weapon') s = own[c.id] ? 8 + c.level * 1.2 : (R.weapons.length < 4 ? 12 : 4);
     else if (c.type === 'passive') { const d = W.get(c.id); s = (PASSIVE_PRI[d.stat] || 3) + (pair[c.id] ? 5 : 0); }
     else if (c.type === 'heal') s = R.hero.hp < R.hero.max * 0.5 ? 9 : 1;
     else s = 0.5;

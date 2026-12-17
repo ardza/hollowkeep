@@ -454,10 +454,15 @@
   const PICKUP_ICON = { chest: 'chest', magnet: 'magnet', heal: 'heal', snack: 'heal', bomb: 'bomb', coin: 'coin', gold: 'coin' };
 
   function wdata() { return HK.weapons || null; }
+  const DEFS = new Map();
+  function findIn(list, id) { if (Array.isArray(list)) for (let i = 0; i < list.length; i++) { const d = list[i]; if (d && d.id === id) return d; } return null; }
   function findDef(id) {
+    let d = DEFS.get(id);
+    if (d !== undefined) return d;
     const W = wdata(); if (!W) return null;
-    for (const list of [W.WEAPONS, W.PASSIVES, W.EVOLUTIONS]) if (Array.isArray(list)) for (const d of list) if (d && d.id === id) return d;
-    return null;
+    d = findIn(W.WEAPONS, id) || findIn(W.PASSIVES, id) || findIn(W.EVOLUTIONS, id);
+    if (d) DEFS.set(id, d); // misses are not cached (data may load later)
+    return d;
   }
   // -> { base: icon name, evo: bool, color }
   const RES = new Map();
@@ -520,37 +525,43 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="-3 -3 70 70" overflow="visible">${bg}<g stroke-linejoin="round" stroke-linecap="round">${shapesSVG(iconShapes(id), 'hkw' + (++UID) + '_')}</g></svg>`;
   }
 
-  // ------------------------------------------------------------------ sprite cache (icons / shapes rendered at a device-pixel size)
-  const SPR = new Map();
-  // returns canvas whose 64-box maps to `px` device pixels, with a 6-unit margin on each side
-  function spriteOf(key, buildShapes, px, lwMul) {
-    px = Math.max(8, Math.min(512, Math.ceil(px / 4) * 4));
-    const ck = key + '@' + px + '@' + (lwMul || 1);
-    let c = SPR.get(ck);
+  // ------------------------------------------------------------------ sprite defs (zero-allocation drawing)
+  // An SDef holds a shape builder (run once) and its rendered canvases, one per 4-device-px bucket. Canvases have a
+  // 6-unit margin around the 64 box. Draw calls take a def object, so the hot path builds no key strings or closures.
+  const ALL_DEFS = [];
+  let SPR_N = 0;
+  function SDef(build, lw) { this.build = build; this.lw = lw || 1; this.sh = null; this.c = []; this.at = []; ALL_DEFS.push(this); }
+  function flushSprites() { for (let i = 0; i < ALL_DEFS.length; i++) { ALL_DEFS[i].c.length = 0; ALL_DEFS[i].at.length = 0; } SPR_N = 0; }
+  function defCanvas(d, px) {
+    const b = px <= 8 ? 2 : px >= 512 ? 128 : Math.ceil(px / 4);
+    let c = d.c[b];
     if (c) return c;
-    const k = px / 64, m = 6;
+    if (!d.sh) d.sh = d.build();
+    if (++SPR_N > 900) { flushSprites(); SPR_N = 1; }
+    const k = b * 4 / 64, m = 6;
     c = mkCanvas((64 + 2 * m) * k, (64 + 2 * m) * k);
     const x = c.getContext('2d'); x.scale(k, k); x.translate(m, m);
-    paintShapes(x, typeof buildShapes === 'function' ? buildShapes() : buildShapes, lwMul);
-    if (SPR.size > 600) SPR.clear();
-    SPR.set(ck, c);
+    paintShapes(x, d.sh, d.lw);
+    d.c[b] = c;
     return c;
   }
-  // draw sticker shapes centred at (x,y), `size` = on-screen size of the 64 box
-  function drawSprite(ctx, key, build, x, y, size, rot, lwMul) {
-    const dev = devScale(ctx);
-    const c = spriteOf(key, build, size * dev, lwMul);
-    const full = size * 76 / 64;
+  // draw def centred at (x,y); `size` = on-screen size of the 64 box
+  function drawDef(ctx, d, x, y, size, rot) {
+    const c = defCanvas(d, size * devScale(ctx)), full = size * 1.1875;
     if (rot) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.drawImage(c, -full / 2, -full / 2, full, full); ctx.restore(); }
     else ctx.drawImage(c, x - full / 2, y - full / 2, full, full);
   }
-  function drawIcon(ctx, id, x, y, size, rot) {
-    const r = resolve(id);
-    drawSprite(ctx, 'i:' + r.base + (r.evo ? '|e' + r.color : ''), () => iconShapes(id), x, y, size || 32, rot || 0, size < 40 ? 1.5 : 1);
+  const ICON_DEF_S = new Map(), ICON_DEF_L = new Map();
+  function iconDef(id, small) {
+    const M = small ? ICON_DEF_S : ICON_DEF_L;
+    let d = M.get(id);
+    if (!d) { d = new SDef(() => iconShapes(id), small ? 1.5 : 1); M.set(id, d); }
+    return d;
   }
+  function drawIcon(ctx, id, x, y, size, rot) { size = size || 32; drawDef(ctx, iconDef(id, size < 40), x, y, size, rot || 0); }
 
   // ================================================================== GROUND
-  const CS = 512, T = 128, G = 1024;
+  const CS = 256, T = 128, G = 1024;
   const STAGE_IDS = ['cul_de_sac', 'food_court', 'haunted_mall', 'space_dump', 'volcano_spa', 'retro_arcade'];
   function pal(id) { const A = HK.art && HK.art.ARENAS && HK.art.ARENAS[id]; return A ? A.palette : null; }
   const DEF_PAL = {
@@ -607,20 +618,6 @@
   // scatter(c, R, tx, ty): small flat detail per tile. props: weighted [w, fn(c, R)] drawn at the local origin.
   // laneProp(c, R): drawn on a lane (local origin on the lane centre line, lane runs along local y).
   // hub(c): intersection piece at local origin.
-  function vBands(x0, y0, w, fn) { for (let k = Math.floor((x0 - w) / G); k * G <= x0 + CS + w; k++) fn(k * G); }
-  function hBands(y0, w, fn) { for (let k = Math.floor((y0 - w) / G); k * G <= y0 + CS + w; k++) fn(k * G); }
-  function lanes(c, x0, y0, S) {
-    const w = S.LW + 4, ext = 8;
-    // vertical then horizontal lane bodies
-    vBands(x0, y0, w, X => { c.save(); c.translate(X, 0); S.lane(c, y0 - ext, y0 + CS + ext, false, X); c.restore(); });
-    hBands(y0, w, Y => { c.save(); c.translate(0, Y); c.rotate(-Math.PI / 2); S.lane(c, x0 - ext, x0 + CS + ext, true, Y); c.restore(); });
-    // hubs at intersections
-    const hr = S.HUB + 8;
-    for (let kx = Math.floor((x0 - hr) / G); kx * G <= x0 + CS + hr; kx++)
-      for (let ky = Math.floor((y0 - hr) / G); ky * G <= y0 + CS + hr; ky++)
-        at(c, kx * G, ky * G, 0, () => S.hub(c, rng(h2(kx, ky, S.salt + 99))));
-  }
-
   const STAGES = {};
   // ---------------------------------------------------------------- cul-de-sac
   STAGES.cul_de_sac = (p) => ({
@@ -1058,6 +1055,70 @@
     ]
   });
 
+  // ---------------------------------------------------------------- prop stamps
+  // Every prop, lane prop and hub is rendered once per stage (a few seeded variants each) into a trimmed bitmap at the
+  // chunk scale, then stamped into chunks with a plain drawImage at an integer pixel. Bounds are measured once per variant
+  // (independent of scale) on a small readback canvas.
+  const NV = 4, NHUB = 2;
+  let MEAS = null, MEASC = null;
+  function measure(fn) {
+    const S = 0.5, H = 200; // covers +-200 world units around the origin
+    if (!MEAS) { MEAS = mkCanvas(H, H); MEASC = MEAS.getContext('2d', { willReadFrequently: true }); }
+    const c = MEASC;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, H, H);
+    c.setTransform(S, 0, 0, S, H / 2, H / 2); c.lineJoin = 'round'; c.lineCap = 'round'; c.globalAlpha = 1;
+    fn(c);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    const d = c.getImageData(0, 0, H, H).data;
+    let x0 = H, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) {
+      const row = y * H * 4;
+      for (let x = 0; x < H; x++) if (d[row + x * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y0 === H) y0 = y; y1 = y; }
+    }
+    if (x1 < 0) return null;
+    return [(x0 - H / 2) / S - 3, (y0 - H / 2) / S - 3, (x1 + 1 - H / 2) / S + 3, (y1 + 1 - H / 2) / S + 3];
+  }
+  function Stamp(fn) { this.fn = fn; this.b = null; this.empty = false; this.cv = null; this.k = 0; this.ax = 0; this.ay = 0; }
+  function stampBounds(st) { if (!st.b && !st.empty) { st.b = measure(st.fn); if (!st.b) st.empty = true; } return st.b; }
+  function stampCanvas(st, k) {
+    if (st.cv && st.k === k) return st.cv;
+    const b = stampBounds(st); if (!b) return null;
+    const ax = Math.ceil(-b[0] * k), ay = Math.ceil(-b[1] * k);
+    const w = ax + Math.ceil(b[2] * k) + 1, h = ay + Math.ceil(b[3] * k) + 1;
+    const cv = mkCanvas(w, h), c = cv.getContext('2d');
+    c.setTransform(k, 0, 0, k, ax, ay); c.lineJoin = 'round'; c.lineCap = 'round';
+    st.fn(c);
+    st.cv = cv; st.k = k; st.ax = ax; st.ay = ay;
+    STAMP_PX += w * h;
+    return cv;
+  }
+  let STAMPS = null, STAMP_PX = 0;
+  function stampSet(id) {
+    if (STAMPS && STAMPS.id === id) return STAMPS;
+    const S = cfgOf(id), salt = S.salt;
+    STAMP_PX = 0;
+    const props = S.props.map((e, pi) => { const a = []; for (let v = 0; v < NV; v++) a.push(new Stamp(c => e[1](c, rng(h2(pi, v, salt + 777))))); return a; });
+    const lane = [[], []];
+    for (let o = 0; o < 2; o++) for (let v = 0; v < NV; v++) lane[o].push(new Stamp(c => { if (o) c.rotate(Math.PI / 2); S.laneProp(c, rng(h2(o, v, salt + 555))); }));
+    const hub = [];
+    for (let v = 0; v < NHUB; v++) hub.push(new Stamp(c => S.hub(c, rng(h2(v, 0, salt + 99)))));
+    STAMPS = { id, props, lane, hub, all: [].concat(...props, lane[0], lane[1], hub), warm: 0 };
+    return STAMPS;
+  }
+  // build one not-yet-built stamp at scale k (idle-time warmup); returns false when all are built
+  function warmOne(ST, k) {
+    while (ST.warm < ST.all.length) { const st = ST.all[ST.warm++]; if (!st.empty && st.k !== k) { stampCanvas(st, k); return true; } }
+    return false;
+  }
+  // stamp st with its origin at world (wx, wy) into job J's canvas (transform must be identity)
+  function stampAt(J, st, wx, wy) {
+    const b = stampBounds(st); if (!b) return;
+    const x0 = J.x0, y0 = J.y0, k = J.k, P = J.P;
+    if ((wx + b[2] - x0) * k < 0 || (wy + b[3] - y0) * k < 0 || (wx + b[0] - x0) * k > P || (wy + b[1] - y0) * k > P) return;
+    const cv = stampCanvas(st, k);
+    J.c.drawImage(cv, Math.round((wx - x0) * k) - st.ax, Math.round((wy - y0) * k) - st.ay);
+  }
+
   // ---------------------------------------------------------------- chunk painting + cache
   const STAGE_CFG = {};
   function cfgOf(id) {
@@ -1066,138 +1127,227 @@
     if (!s) s = STAGE_CFG[id] = STAGES[id](stagePal(id));
     return s;
   }
-  // a chunk is painted as a list of steps (base, scatter, lanes, prop rows) so prefetching can be spread over frames
-  function chunkSteps(id, cx, cy) {
-    const S = cfgOf(id), x0 = cx * CS, y0 = cy * CS;
-    const tx0 = Math.floor(x0 / T) - 1, ty0 = Math.floor(y0 / T) - 1, n = CS / T + 2;
-    const scatterRows = (c, j0, j1) => { for (let j = j0; j < j1; j++) for (let i = 0; i < n; i++) { const tx = tx0 + i, ty = ty0 + j; S.scatter(c, rng(h2(tx, ty, S.salt + 1)), tx, ty); } };
-    const propRows = (c, j0, j1) => {
-      for (let j = j0; j < j1; j++) for (let i = 0; i < n; i++) {
-        const tx = tx0 + i, ty = ty0 + j, R = rng(h2(tx, ty, S.salt));
-        const cxw = tx * T + T / 2, cyw = ty * T + T / 2;
-        const dvx = rdist(cxw), dvy = rdist(cyw);
-        if (dvx < S.HUB + 30 && dvy < S.HUB + 30) continue;
-        if (dvx < S.LW || dvy < S.LW) {
-          if (R() < 0.3) {
-            const vert = dvx < S.LW, ax = Math.round(cxw / G) * G, ay = Math.round(cyw / G) * G;
-            const along = (vert ? ty : tx) * T + 30 + R() * (T - 60);
-            if (rdist(along) < S.HUB + 50) continue;
-            at(c, vert ? ax : along, vert ? along : ay, vert ? 0 : Math.PI / 2, () => S.laneProp(c, R));
-          }
-          continue;
-        }
-        if (R() >= S.density) continue;
-        const px = tx * T + 34 + R() * (T - 68), py = ty * T + 34 + R() * (T - 68);
-        if (rdist(px) < S.LW + 26 || rdist(py) < S.LW + 26) continue;
-        if (rdist(px) < S.HUB + 40 && rdist(py) < S.HUB + 40) continue;
-        const fn = wpick(R, S.props);
-        c.save(); c.translate(px, py); fn(c, R); c.restore();
-      }
-    };
-    const steps = [c => S.base(c, x0, y0)];
-    for (let j = 0; j < n; j++) steps.push(c => scatterRows(c, j, j + 1));
-    steps.push(c => lanes(c, x0, y0, S));
-    for (let j = 0; j < n; j++) steps.push(c => propRows(c, j, j + 1));
-    return { x0, y0, steps };
-  }
-  function runStep(c, k, job, i) {
-    c.setTransform(k, 0, 0, k, -job.x0 * k, -job.y0 * k);
-    c.lineJoin = 'round'; c.lineCap = 'round'; c.globalAlpha = 1;
-    job.steps[i](c);
-  }
-  let CACHE_MAX = 12;
-  const CHUNKS = new Map();
-  let PAINTED = 0, JOB = null;
-  function chunkKey(si, ki, cx, cy) { return ((si * 16 + ki) * 65536 + (cx & 0xffff)) * 65536 + (cy & 0xffff); }
-  function takeCanvas(px) {
-    let cv = null;
-    while (CHUNKS.size >= CACHE_MAX) {
-      const oldK = CHUNKS.keys().next().value, old = CHUNKS.get(oldK);
-      CHUNKS.delete(oldK);
-      if (!cv && old && old.width === px) cv = old;
+  // zero-allocation seeded rng (same sequence as rng(seed)) for placement decisions
+  let RA = 0;
+  function rseed(s) { RA = s >>> 0; }
+  function rnd() { RA = (RA + 0x6D2B79F5) >>> 0; let t = RA; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  function wpickI(list) { let tot = 0; for (let i = 0; i < list.length; i++) tot += list[i][0]; let v = rnd() * tot; for (let i = 0; i < list.length; i++) { v -= list[i][0]; if (v <= 0) return i; } return list.length - 1; }
+
+  // A chunk is painted in NSTEP small steps so prefetching can be spread over frames:
+  // 0 base, 1-4 scatter rows, 5 vertical lanes, 6 horizontal lanes, 7 hubs, 8.. one prop tile each (stamps).
+  const NT = CS / T + 2, NSTEP = 8 + NT * NT;
+  function worldTf(J) { const c = J.c, k = J.k; c.setTransform(k, 0, 0, k, -J.x0 * k, -J.y0 * k); c.lineJoin = 'round'; c.lineCap = 'round'; c.globalAlpha = 1; }
+  function runStep(J, i) {
+    const c = J.c, S = J.S, x0 = J.x0, y0 = J.y0, tx0 = Math.floor(x0 / T) - 1, ty0 = Math.floor(y0 / T) - 1;
+    if (i === 0) {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = J.bg; c.fillRect(0, 0, J.P, J.P);
+      worldTf(J); S.base(c, x0, y0);
+    } else if (i <= NT) {
+      worldTf(J); const ty = ty0 + i - 1;
+      for (let a = 0; a < NT; a++) { const tx = tx0 + a; S.scatter(c, rng(h2(tx, ty, S.salt + 1)), tx, ty); }
+    } else if (i === NT + 1) {
+      worldTf(J); const w = S.LW + 4, ext = 8;
+      for (let kx = Math.floor((x0 - w) / G); kx * G <= x0 + CS + w; kx++) { c.save(); c.translate(kx * G, 0); S.lane(c, y0 - ext, y0 + CS + ext, false, kx * G); c.restore(); }
+    } else if (i === NT + 2) {
+      worldTf(J); const w = S.LW + 4, ext = 8;
+      for (let ky = Math.floor((y0 - w) / G); ky * G <= y0 + CS + w; ky++) { c.save(); c.translate(0, ky * G); c.rotate(-Math.PI / 2); S.lane(c, x0 - ext, x0 + CS + ext, true, ky * G); c.restore(); }
+    } else if (i === NT + 3) {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      const hr = S.HUB + 40;
+      for (let kx = Math.floor((x0 - hr) / G); kx * G <= x0 + CS + hr; kx++)
+        for (let ky = Math.floor((y0 - hr) / G); ky * G <= y0 + CS + hr; ky++) stampAt(J, J.ST.hub[h2(kx, ky, S.salt + 99) % NHUB], kx * G, ky * G);
+    } else {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      const q = i - NT - 4;
+      propTile(J, S, tx0 + q % NT, ty0 + Math.floor(q / NT));
     }
-    if (!cv) cv = mkCanvas(px, px);
-    const c = cv.getContext('2d');
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, px, px);
-    return cv;
   }
-  function startJob(id, key, k, cx, cy) {
-    const cv = takeCanvas(Math.ceil(CS * k)), j = chunkSteps(id, cx, cy);
-    JOB = { key, cv, c: cv.getContext('2d'), k, x0: j.x0, y0: j.y0, steps: j.steps, i: 0 };
-    return JOB;
+  function propTile(J, S, tx, ty) {
+    rseed(h2(tx, ty, S.salt));
+    const cxw = tx * T + T / 2, cyw = ty * T + T / 2, dvx = rdist(cxw), dvy = rdist(cyw);
+    if (dvx < S.HUB + 30 && dvy < S.HUB + 30) return;
+    if (dvx < S.LW || dvy < S.LW) {
+      if (rnd() >= 0.3) return;
+      const vert = dvx < S.LW, ax = Math.round(cxw / G) * G, ay = Math.round(cyw / G) * G;
+      const along = (vert ? ty : tx) * T + 30 + rnd() * (T - 60);
+      if (rdist(along) < S.HUB + 50) return;
+      stampAt(J, J.ST.lane[vert ? 0 : 1][Math.floor(rnd() * NV)], vert ? ax : along, vert ? along : ay);
+      return;
+    }
+    if (rnd() >= S.density) return;
+    const px = tx * T + 34 + rnd() * (T - 68), py = ty * T + 34 + rnd() * (T - 68);
+    if (rdist(px) < S.LW + 26 || rdist(py) < S.LW + 26) return;
+    if (rdist(px) < S.HUB + 40 && rdist(py) < S.HUB + 40) return;
+    const pi = wpickI(S.props);
+    stampAt(J, J.ST.props[pi][Math.floor(rnd() * NV)], px, py);
   }
+
+  // cache: Smi key per chunk; one stage + scale at a time (switching either clears it)
+  const CH = new Map(), FREE = [];
+  let SYNC = 0, CUR_ID = '', CUR_K = 0, CUR_P = 0, CACHE_MAX = 16, FRAME = 0, PAINTED = 0, JOB = null;
+  let LCX = NaN, LCY = NaN, VX = 0, VY = 0;
+  function ckey(cx, cy) { return ((cx & 0x7fff) << 15) | (cy & 0x7fff); }
+  function chunkPx(k) { return Math.ceil(CS * k) + 1; }
+  function setCur(id, k) {
+    if (id === CUR_ID && k === CUR_K) return;
+    CH.clear(); FREE.length = 0; JOB = null;
+    if (id !== CUR_ID) STAMPS = null; else if (STAMPS) STAMPS.warm = 0;
+    CUR_ID = id; CUR_K = k; CUR_P = chunkPx(k);
+  }
+  // a canvas for a new chunk: a free one (evicted in an earlier frame), else evict the least recently used chunk that
+  // was not drawn this frame, else allocate
+  function takeCanvas() {
+    const P = CUR_P;
+    while (CH.size >= CACHE_MAX) {
+      let best = null;
+      for (const e of CH.values()) if (e.drawn < FRAME && (!best || e.used < best.used)) best = e;
+      if (!best) break;
+      CH.delete(best.key);
+      best.cv.lastDrawn = best.drawn;
+      if (FREE.length < 3) FREE.push(best.cv);
+    }
+    for (let i = 0; i < FREE.length; i++) {
+      const cv = FREE[i];
+      if (cv.width === P && cv.lastDrawn < FRAME - 1) { FREE.splice(i, 1); return cv; }
+    }
+    return mkCanvas(P, P);
+  }
+  function dropJob() { if (JOB) { JOB.cv.lastDrawn = -1; if (FREE.length < 3) FREE.push(JOB.cv); JOB = null; } }
+  function newJob(id, cx, cy) {
+    const cv = takeCanvas(), S = cfgOf(id);
+    return { key: ckey(cx, cy), cx, cy, cv, c: cv.getContext('2d'), k: CUR_K, P: CUR_P, x0: cx * CS, y0: cy * CS, S, ST: stampSet(id), bg: stagePal(id).ground, i: 0 };
+  }
+  function finishJob(J) {
+    J.c.setTransform(1, 0, 0, 1, 0, 0); J.c.globalAlpha = 1;
+    const e = { key: J.key, cv: J.cv, used: FRAME, drawn: -1 };
+    CH.set(J.key, e); PAINTED++;
+    return e;
+  }
+  const now = typeof performance !== 'undefined' ? () => performance.now() : () => Date.now();
+  // advance the prefetch job; returns true when it finished
   function stepJob(budgetMs) {
-    const J = JOB; if (!J) return;
-    const t0 = budgetMs != null && typeof performance !== 'undefined' ? performance.now() : 0;
-    do { runStep(J.c, J.k, J, J.i++); } while (J.i < J.steps.length && (budgetMs == null || performance.now() - t0 < budgetMs * 0.5));
-    if (J.i >= J.steps.length) { J.c.setTransform(1, 0, 0, 1, 0, 0); JOB = null; CHUNKS.set(J.key, J.cv); PAINTED++; }
+    const J = JOB; if (!J) return false;
+    const t0 = now();
+    do { runStep(J, J.i++); } while (J.i < NSTEP && now() - t0 < budgetMs);
+    if (J.i >= NSTEP) { JOB = null; finishJob(J); return true; }
+    return false;
   }
-  function getChunk(id, si, k, cx, cy) {
-    const key = chunkKey(si, Math.round(k * 4), cx, cy);
-    let e = CHUNKS.get(key);
-    if (e) { CHUNKS.delete(key); CHUNKS.set(key, e); return e; }
-    if (JOB && JOB.key !== key) JOB = null; // a needed chunk beats an unrelated prefetch
-    if (!JOB) startJob(id, key, k, cx, cy);
-    stepJob(null);
-    return CHUNKS.get(key);
+  function paintNow(id, cx, cy) {
+    let J;
+    if (JOB && JOB.key === ckey(cx, cy)) { J = JOB; JOB = null; } else J = newJob(id, cx, cy);
+    while (J.i < NSTEP) runStep(J, J.i++);
+    return finishJob(J);
   }
-  function chunkScale(ctx, o) {
-    const k = o && o.scale ? o.scale : devScale(ctx);
-    const cap = o && o.maxScale ? o.maxScale : 2;
-    return Math.max(0.5, Math.min(cap, Math.round(k * 4) / 4));
+  function chunkScale(dev, o) {
+    const cap = o && o.maxScale ? o.maxScale : 2.5;
+    const k = o && o.scale ? o.scale : dev;
+    return Math.max(0.5, Math.min(cap, Math.round(k * 20) / 20));
   }
-  // draw the ground: world point (camX, camY) lands at view (0,0) of ctx's current transform.
-  // o: { scale (chunk px per world px; default = ctx device scale), maxScale (default 2), prefetch (default true), budget (ms per frame for prefetch, default 1.5) }
-  function drawGround(ctx, stageId, camX, camY, viewW, viewH, o) {
-    o = o || NO;
-    const id = STAGES[stageId] ? stageId : 'cul_de_sac', si = STAGE_IDS.indexOf(id);
-    const k = chunkScale(ctx, o), dev = devScale(ctx), ki = Math.round(k * 4);
-    const cx0 = Math.floor(camX / CS), cy0 = Math.floor(camY / CS), cx1 = Math.floor((camX + viewW - 0.001) / CS), cy1 = Math.floor((camY + viewH - 0.001) / CS);
-    const m = 160, px0 = Math.floor((camX - m) / CS), py0 = Math.floor((camY - m) / CS), px1 = Math.floor((camX + viewW + m) / CS), py1 = Math.floor((camY + viewH + m) / CS);
-    const ring = (px1 - px0 + 1) * (py1 - py0 + 1);
-    if (ring + 1 > CACHE_MAX) CACHE_MAX = ring + 1;
-    const before = PAINTED;
-    const rx = Math.round(camX * dev) / dev, ry = Math.round(camY * dev) / dev;
-    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
-      const cv = getChunk(id, si, k, cx, cy);
-      ctx.drawImage(cv, cx * CS - rx, cy * CS - ry, CS, CS);
+  // prefetch ring (world rect) of the latest frame, kept for idle-time work
+  let RX0 = 0, RY0 = 0, RX1 = -1, RY1 = -1, RFX = 0, RFY = 0, IDLE = false;
+  function pickMissing() {
+    let best = -1, bx = 0, by = 0;
+    const c0 = Math.floor(RX0 / CS), c1 = Math.floor(RX1 / CS), r0 = Math.floor(RY0 / CS), r1 = Math.floor(RY1 / CS);
+    for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
+      if (CH.has(ckey(cx, cy))) continue;
+      const dx = (cx + 0.5) * CS - RFX, dy = (cy + 0.5) * CS - RFY, d = dx * dx + dy * dy;
+      if (best < 0 || d < best) { best = d; bx = cx; by = cy; }
     }
-    if (o.prefetch === false || PAINTED !== before) return;
-    // keep the ring around the view fresh in the LRU; paint the next missing ring chunk a slice at a time
-    if (JOB) {
-      const jk = JOB.key; let wanted = false;
-      for (let cy = py0; cy <= py1 && !wanted; cy++) for (let cx = px0; cx <= px1; cx++) if (chunkKey(si, ki, cx, cy) === jk) { wanted = true; break; }
-      if (!wanted) { JOB = null; } else { stepJob(o.budget != null ? o.budget : 1.5); return; }
-    }
-    let miss = 0, mx = 0, my = 0;
-    for (let cy = py0; cy <= py1; cy++) for (let cx = px0; cx <= px1; cx++) {
-      if (cx >= cx0 && cx <= cx1 && cy >= cy0 && cy <= cy1) continue;
-      const key = chunkKey(si, ki, cx, cy), e = CHUNKS.get(key);
-      if (e) { CHUNKS.delete(key); CHUNKS.set(key, e); } else if (!miss) { miss = 1; mx = cx; my = cy; }
-    }
-    if (miss) startJob(id, chunkKey(si, ki, mx, my), k, mx, my); // canvas setup this frame, painting from the next
+    if (best < 0) return false;
+    JOB = newJob(CUR_ID, bx, by);
+    return true;
   }
+  function inRing(cx, cy) { return cx >= Math.floor(RX0 / CS) && cx <= Math.floor(RX1 / CS) && cy >= Math.floor(RY0 / CS) && cy <= Math.floor(RY1 / CS); }
+  function idleRun(dl) {
+    IDLE = false;
+    if (!CUR_ID) return;
+    while (dl.timeRemaining() > 2) {
+      if (JOB && !inRing(JOB.cx, JOB.cy)) dropJob();
+      if (!JOB && !pickMissing()) { if (!STAMPS || !warmOne(STAMPS, CUR_K)) return; continue; }
+      runStep(JOB, JOB.i++);
+      if (JOB.i >= NSTEP) { const J = JOB; JOB = null; finishJob(J); }
+    }
+    kickIdle();
+  }
+  function kickIdle() { if (!IDLE && typeof requestIdleCallback === 'function') { IDLE = true; requestIdleCallback(idleRun); } }
+
+  // Draw the ground: world point (camX, camY) lands at view (0,0) of ctx's current transform (usually a pure scale,
+  // e.g. dpr * zoom). Chunks are painted at that device scale (capped at 2.5) and drawn at whole device pixels.
+  // o: { scale (chunk px per world px; default = ctx device scale), maxScale (default 2.5), prefetch (default true),
+  //      budget (ms per frame for background painting, default 2) }
   const NO = {};
-  // paint the view's chunks (plus a 160px ring) ahead of time, e.g. behind a countdown; scale = device pixel ratio
-  function prewarm(stageId, camX, camY, viewW, viewH, scale) {
-    const id = STAGES[stageId] ? stageId : 'cul_de_sac', si = STAGE_IDS.indexOf(id);
-    const k = Math.max(0.5, Math.min(2, Math.round((scale || 1) * 4) / 4)), m = 160;
-    for (let cy = Math.floor((camY - m) / CS); cy <= Math.floor((camY + viewH + m) / CS); cy++)
-      for (let cx = Math.floor((camX - m) / CS); cx <= Math.floor((camX + viewW + m) / CS); cx++) getChunk(id, si, k, cx, cy);
+  function drawGround(ctx, stageId, camX, camY, viewW, viewH, o) {
+    o = o || NO; FRAME++;
+    const id = STAGES[stageId] ? stageId : 'cul_de_sac';
+    let dev = 1, ex = 0, ey = 0;
+    if (ctx.getTransform) { const m = ctx.getTransform(); dev = Math.hypot(m.a, m.b) || 1; ex = m.e; ey = m.f; DEV_CTX = ctx; DEV_N = 0; DEV_V = dev; }
+    const k = chunkScale(dev, o);
+    setCur(id, k);
+    const P = CUR_P, dw = P / k;
+    // camera velocity (world px per frame, smoothed); teleports reset it
+    if (LCX === LCX) {
+      const dx = camX - LCX, dy = camY - LCY;
+      if (Math.abs(dx) + Math.abs(dy) < 300) { VX = VX * 0.7 + dx * 0.3; VY = VY * 0.7 + dy * 0.3; } else { VX = 0; VY = 0; }
+    }
+    LCX = camX; LCY = camY;
+    const cx0 = Math.floor(camX / CS), cy0 = Math.floor(camY / CS), cx1 = Math.floor((camX + viewW - 0.001) / CS), cy1 = Math.floor((camY + viewH - 0.001) / CS);
+    let sync = 0;
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      let e = CH.get(ckey(cx, cy));
+      if (!e) { e = paintNow(id, cx, cy); sync++; SYNC++; }
+      e.used = FRAME; e.drawn = FRAME;
+      const px = Math.round((cx * CS - camX) * dev + ex) - ex, py = Math.round((cy * CS - camY) * dev + ey) - ey;
+      ctx.drawImage(e.cv, px / dev, py / dev, dw, dw);
+    }
+    if (o.prefetch === false) return;
+    // prefetch ring: view + margin, stretched up to one chunk ahead in the direction of travel
+    const sp = Math.hypot(VX, VY), m = 72, la = sp > 0.2 ? CS * Math.min(1, 0.4 + sp / 12) : 0;
+    const ux = sp > 0.2 ? VX / sp : 0, uy = sp > 0.2 ? VY / sp : 0;
+    RX0 = camX - m + Math.min(0, ux * la); RX1 = camX + viewW + m + Math.max(0, ux * la);
+    RY0 = camY - m + Math.min(0, uy * la); RY1 = camY + viewH + m + Math.max(0, uy * la);
+    RFX = camX + viewW / 2 + ux * la; RFY = camY + viewH / 2 + uy * la; // nearest-to-focus first: biased ahead
+    const c0 = Math.floor(RX0 / CS), c1 = Math.floor(RX1 / CS), r0 = Math.floor(RY0 / CS), r1 = Math.floor(RY1 / CS);
+    const ring = (c1 - c0 + 1) * (r1 - r0 + 1);
+    if (ring + 4 > CACHE_MAX) CACHE_MAX = ring + 4;
+    for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) { const e = CH.get(ckey(cx, cy)); if (e) e.used = FRAME; }
+    if (sync) return; // this frame already paid for a chunk
+    if (JOB && !inRing(JOB.cx, JOB.cy)) dropJob();
+    const budget = o.budget != null ? o.budget : 2;
+    let t0 = now();
+    for (let n = 0; n < 4; n++) {
+      if (!JOB && !pickMissing()) { if (STAMPS) warmOne(STAMPS, k); break; }
+      if (!stepJob(budget - (now() - t0))) break;
+      if (now() - t0 > budget * 0.6) break;
+    }
+    if (JOB || (STAMPS && STAMPS.warm < STAMPS.all.length)) kickIdle();
   }
-  function clearCache() { CHUNKS.clear(); JOB = null; }
+  // paint the view's chunks (plus the prefetch margin) and build all prop stamps ahead of time, e.g. behind a countdown.
+  // scale = device pixels per world px (dpr * zoom), capped at 2.5.
+  function prewarm(stageId, camX, camY, viewW, viewH, scale) {
+    const id = STAGES[stageId] ? stageId : 'cul_de_sac', k = chunkScale(scale || 1, null);
+    setCur(id, k);
+    const ST = stampSet(id); while (warmOne(ST, k));
+    const m = 72;
+    for (let cy = Math.floor((camY - m) / CS); cy <= Math.floor((camY + viewH + m) / CS); cy++)
+      for (let cx = Math.floor((camX - m) / CS); cx <= Math.floor((camX + viewW + m) / CS); cx++) {
+        const e = CH.get(ckey(cx, cy)) || paintNow(id, cx, cy); e.used = FRAME;
+      }
+  }
+  function clearCache() { CH.clear(); FREE.length = 0; JOB = null; STAMPS = null; CUR_ID = ''; CUR_K = 0; }
+  function groundStats() { return { sync: SYNC, chunks: CH.size, max: CACHE_MAX, painted: PAINTED, scale: CUR_K, chunkPx: CUR_P, stampPx: STAMP_PX, job: JOB ? JOB.i : -1, free: FREE.length }; }
+
 
   // ================================================================== SHOTS, GEMS, PICKUPS
   const KIND_COL = { projectile: '#6fe3ff', spread: '#ffd23f', orbit: '#ff8c2a', aura: '#9b5de5', zone: '#ff70a6', chain: '#6fe3ff', boomerang: '#c0c8d2',
     lob: '#a0522d', beam: '#ff2d55', nova: '#ffe14d', summon: '#4ecdc4', whip: '#e0e0e0', rain: '#ffb347', mine: '#ffe135' };
   const COLS = new Map();
   function shotColor(weapon, kind) {
-    const key = weapon + '|' + kind;
-    let c = COLS.get(key);
-    if (c) return c;
+    weapon = weapon || '';
+    let m = COLS.get(weapon);
+    if (m && m[kind]) return m[kind];
     const d = weapon ? findDef(weapon) : null;
-    c = (d && d.color && rgb(d.color)) ? d.color : (KIND_COL[kind] || '#6fe3ff');
-    if (d || !weapon) COLS.set(key, c);
+    const c = (d && d.color && rgb(d.color)) ? d.color : (KIND_COL[kind] || '#6fe3ff');
+    if (d || !weapon) { if (!m) { m = {}; COLS.set(weapon, m); } m[kind] = c; }
     return c;
   }
   function isEvo(w) { const d = w ? findDef(w) : null; return !!(d && d.from); }
@@ -1222,7 +1372,21 @@
     feather: b => { b.add(D`M10 54Q12 24 50 8Q42 40 10 54Z`, '#ffffff', { sd: '#e0e4ee', so: 2 }); b.line(D`M10 54Q28 32 46 14`, '#cfd6e6', 1.6); },
     orb: b => { b.add(circ(32, 32, 20), '#ffffff', { lw: 3 }); b.flat(circ(32, 32, 14), '#6fe3ff'); shine(b, 26, 26, 5, 3.4, 0.8); }
   };
-  function drawSh(ctx, name, x, y, size, rot, lwMul) { drawSprite(ctx, 's:' + name, () => { const b = new Bld(); SHOT_SH[name](b); return b.s; }, x, y, size, rot, lwMul == null ? 1.6 : lwMul); }
+  // one SDef per in-world shape (outline weight tuned per shape)
+  const SH_LW = { plane: 1.5, planeEvo: 1.5, ramen: 1.5, envelope: 1.5, wrench: 1.5, barrel: 1.5, pizza: 1.5, feather: 1.4, chickenHead: 1.4, intern: 1.4, phone: 1.4, peel: 1.4, peelEvo: 1.4, orb: 1.4 };
+  const SD = {};
+  for (const n in SHOT_SH) SD[n] = new SDef(() => { const b = new Bld(); SHOT_SH[n](b); return b.s; }, SH_LW[n] || 1.6);
+  function drawSh(ctx, name, x, y, size, rot) { drawDef(ctx, SD[name], x, y, size, rot); }
+  function bldDef(lw, fn) { return new SDef(() => { const b = new Bld(); fn(b); return b.s; }, lw); }
+  const SPARK_D = bldDef(1, b => b.add(star(32, 32, 28, 9, 4, 0), '#ffe14d', { lw: 3 }));
+  const DOT_D = bldDef(1, b => { b.add(star(32, 32, 30, 8, 4, 0), '#ffffff', { lw: 2.4 }); b.add(circ(32, 32, 9), '#ff2d55', { lw: 2.4 }); });
+  const HEART_D = bldDef(1.6, b => b.add(heart(32, 32, 24), '#ff3b5c', { sd: '#c0203a', so: 3 }));
+  const TWINKLE_D = bldDef(1, b => b.flat(D`M32 2L37 27L62 32L37 37L32 62L27 37L2 32L27 27Z`, '#ffffff'));
+  const ES_D = new Map();
+  function eshotDef(ec) { let d = ES_D.get(ec); if (!d) { d = bldDef(1, b => { b.add(circ(32, 32, 22), ec, { sd: dk(ec, 0.3), so: 3, lw: 4 }); b.flat(circ(32, 32, 10), '#ffffff', { op: 0.85 }); }); ES_D.set(ec, d); } return d; }
+  const DASH_AURA = [10, 12], DASH_RAIN = [5, 5], DASH_MINE = [4, 6], DASH_FX = [10, 8], NODASH = [];
+  const LT3 = new Map();
+  function lt3(col) { let v = LT3.get(col); if (!v) { v = lt(col, 0.3); LT3.set(col, v); } return v; }
   // soft radial glow sprite (cached per colour)
   const GLOWS = new Map();
   function glowSprite(col) {
@@ -1235,12 +1399,13 @@
   }
   function drawGlow(ctx, col, x, y, r, a) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * (a == null ? 1 : a); ctx.drawImage(glowSprite(col), x - r, y - r, 2 * r, 2 * r); ctx.globalAlpha = ga; }
   // field sprite for auras / zones (cached per weapon); 256px, drawn scaled to radius
-  const FIELDS = new Map();
-  function fieldSprite(key, col, style) {
-    let c = FIELDS.get(key);
+  const FIELDS = { aura: new Map(), zone: new Map(), fire: new Map() };
+  function fieldSprite(style, key, col) {
+    const M = FIELDS[style];
+    let c = M.get(key);
     if (c) return c;
     c = mkCanvas(256, 256); const x = c.getContext('2d'); x.translate(128, 128);
-    const R = rng(hashStr(key));
+    const R = rng(hashStr(style + ':' + key));
     if (style === 'aura') {
       const g = x.createRadialGradient(0, 0, 20, 0, 0, 124);
       g.addColorStop(0, rgba(col, 0.05)); g.addColorStop(0.7, rgba(col, 0.16)); g.addColorStop(0.93, rgba(col, 0.34)); g.addColorStop(1, rgba(col, 0));
@@ -1260,7 +1425,7 @@
       x.fillStyle = rgba(lt(col, 0.35), 0.55); x.beginPath(); x.ellipse(-22, -24, 60, 34, -0.3, 0, TAU); x.fill();
       for (let i = 0; i < 9; i++) { const a = R() * TAU, d = 20 + R() * 70; x.fillStyle = rgba('#ffffff', 0.6); x.beginPath(); x.arc(Math.cos(a) * d, Math.sin(a) * d, 4 + R() * 6, 0, TAU); x.fill(); x.lineWidth = 2; x.strokeStyle = rgba(dk(col, 0.4), 0.8); x.stroke(); }
     }
-    FIELDS.set(key, c); return c;
+    M.set(key, c); return c;
   }
   function progress(s) {
     if (s.p != null) return Math.max(0, Math.min(1, s.p));
@@ -1275,16 +1440,17 @@
     return 0;
   }
   function spin(s, t) { return ((s.t != null ? s.t : t) || 0); }
+  const NOVA_OFF = [1, 0.82, 0.64], NOVA_COL = ['#fff36b', '#ff9ac0', '#7fd3ff'];
   const CONF = ['#ff5c8a', '#3bd3ff', '#ffd23f', '#5dff8a', '#ff8a3d', '#b78cff'];
-  function confShape(i, isStar) { return () => { const b = new Bld(); if (isStar) b.add(star(32, 32, 26, 11, 5), CONF[i], { sd: dk(CONF[i], 0.25), so: 3 }); else b.add(rr(6, 20, 52, 24, 6), CONF[i], { sd: dk(CONF[i], 0.25), so: 3 }); return b.s; }; }
+  const CONF_D = CONF.map(cc => bldDef(1.8, b => b.add(rr(6, 20, 52, 24, 6), cc, { sd: dk(cc, 0.25), so: 3 })));
+  const CONF_STAR_D = CONF.map(cc => bldDef(1.8, b => b.add(star(32, 32, 26, 11, 5), cc, { sd: dk(cc, 0.25), so: 3 })));
   function lightning(ctx, pts, col, w, seed, a) {
-    const R = rng(seed);
     ctx.beginPath();
     for (let i = 0; i < pts.length - 2; i += 2) {
       const x0 = pts[i], y0 = pts[i + 1], x1 = pts[i + 2], y1 = pts[i + 3];
       const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, n = Math.max(2, Math.round(L / 18));
       if (i === 0) ctx.moveTo(x0, y0);
-      for (let k = 1; k < n; k++) { const f = k / n, j = (R() - 0.5) * Math.min(22, L * 0.3); ctx.lineTo(x0 + dx * f + nx * j, y0 + dy * f + ny * j); }
+      for (let k = 1; k < n; k++) { const f = k / n, j = (h2(i, k, seed) / 4294967296 - 0.5) * Math.min(22, L * 0.3); ctx.lineTo(x0 + dx * f + nx * j, y0 + dy * f + ny * j); }
       ctx.lineTo(x1, y1);
     }
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -1325,43 +1491,43 @@
         if (base === 'paper_planes') {
           for (let i = 1; i <= 3; i++) { ctx.globalAlpha = ga * (0.32 - i * 0.08); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x - Math.cos(ang) * i * 7, y - Math.sin(ang) * i * 7, 2.6 - i * 0.5, 0, TAU); ctx.fill(); }
           ctx.globalAlpha = ga;
-          drawSh(ctx, evo ? 'planeEvo' : 'plane', x, y, Math.max(18, r * 3.2) * (evo ? 1.15 : 1), ang, 1.5);
+          drawSh(ctx, evo ? 'planeEvo' : 'plane', x, y, Math.max(18, r * 3.2) * (evo ? 1.15 : 1), ang);
         } else if (base === 'confetti_cannon') {
           const h = (Math.abs(Math.round((s.vx || 0) * 13 + (s.vy || 0) * 7)) + (s.i || 0)) % CONF.length;
           ctx.globalAlpha = ga * 0.5; ctx.strokeStyle = CONF[(h + 2) % CONF.length]; ctx.lineWidth = 2; ctx.lineCap = 'round';
           ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x - Math.cos(ang) * 8 + Math.sin(st * 20) * 3, y - Math.sin(ang) * 8, x - Math.cos(ang) * 16, y - Math.sin(ang) * 16); ctx.stroke();
           ctx.globalAlpha = ga;
           const isStar = evo && (h & 1);
-          drawSprite(ctx, 'cf:' + h + (isStar ? 's' : ''), confShape(h, isStar), x, y, Math.max(12, r * 2.2) * (isStar ? 1.3 : 1), st * 12 + h, 1.8);
+          drawDef(ctx, isStar ? CONF_STAR_D[h] : CONF_D[h], x, y, Math.max(12, r * 2.2) * (isStar ? 1.3 : 1), st * 12 + h);
         } else if (base === 'dodgeball' || kind === 'projectile') {
           const big = Math.max(14, r * 2.4) * (evo ? 1.1 : 1);
           if (evo) drawGlow(ctx, '#ff8a2b', x - Math.cos(ang) * big * 0.3, y - Math.sin(ang) * big * 0.3, big * 1.1, 0.9);
           for (let i = 1; i <= 3; i++) { ctx.globalAlpha = ga * (0.3 - i * 0.07); ctx.fillStyle = evo ? '#ffb02e' : '#ffffff'; ctx.beginPath(); ctx.arc(x - Math.cos(ang) * i * big * 0.28, y - Math.sin(ang) * i * big * 0.28, big * (0.4 - i * 0.06), 0, TAU); ctx.fill(); }
           ctx.globalAlpha = ga;
           if (base === 'dodgeball' || !base) drawSh(ctx, evo ? 'ballEvo' : 'ball', x, y, big, st * 10);
-          else drawSprite(ctx, 'i:' + base, () => iconShapes(base), x, y, big * 1.2, st * 6, 1.6);
+          else drawDef(ctx, iconDef(base, true), x, y, big * 1.2, st * 6);
         } else {
           const h = Math.abs(Math.round((s.vx || 0) * 13 + (s.vy || 0) * 7)) % CONF.length;
-          drawSprite(ctx, 'cf:' + h, confShape(h, false), x, y, Math.max(12, r * 2.2), st * 12 + h, 1.8);
+          drawDef(ctx, CONF_D[h], x, y, Math.max(12, r * 2.2), st * 12 + h);
         }
         break;
       }
       case 'orbit': {
         const sz = Math.max(18, r * 2.6);
         drawGlow(ctx, evo ? '#ffd34d' : col, x, y, sz * 0.95, evo ? 0.9 : 0.55);
-        drawSh(ctx, 'ramen', x, y, sz, Math.sin(st * 6) * 0.25, 1.5);
+        drawSh(ctx, 'ramen', x, y, sz, Math.sin(st * 6) * 0.25);
         if (evo) { ctx.globalAlpha = ga * 0.9; ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.ellipse(x, y - sz * 0.52, sz * 0.32, sz * 0.1, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = ga; }
         break;
       }
       case 'aura': {
         const R0 = r, pulse = 1 + Math.sin(t * 5) * 0.025;
-        ctx.drawImage(fieldSprite('a:' + w, col, 'aura'), x - R0 * pulse, y - R0 * pulse, 2 * R0 * pulse, 2 * R0 * pulse);
-        ctx.save(); ctx.globalAlpha = ga * 0.75; ctx.strokeStyle = lt(col, 0.3); ctx.lineWidth = 2.4; ctx.setLineDash([10, 12]); ctx.lineDashOffset = -t * 40;
+        ctx.drawImage(fieldSprite('aura', w, col), x - R0 * pulse, y - R0 * pulse, 2 * R0 * pulse, 2 * R0 * pulse);
+        ctx.save(); ctx.globalAlpha = ga * 0.75; ctx.strokeStyle = lt3(col); ctx.lineWidth = 2.4; ctx.setLineDash(DASH_AURA); ctx.lineDashOffset = -t * 40;
         ctx.beginPath(); ctx.arc(x, y, R0 * 0.94, 0, TAU); ctx.stroke(); ctx.restore();
         const n = R0 > 90 ? 6 : 4;
         for (let i = 0; i < n; i++) {
           const a = t * 0.9 + i * TAU / n, d = R0 * (0.62 + 0.12 * Math.sin(t * 2 + i));
-          drawSh(ctx, evo ? 'smiley' : 'cloud', x + Math.cos(a) * d, y + Math.sin(a) * d, evo ? 18 : 21, Math.sin(t * 3 + i) * 0.2, 1.6);
+          drawSh(ctx, evo ? 'smiley' : 'cloud', x + Math.cos(a) * d, y + Math.sin(a) * d, evo ? 18 : 21, Math.sin(t * 3 + i) * 0.2);
         }
         break;
       }
@@ -1370,9 +1536,9 @@
         const fade = pr > 0.85 ? (1 - pr) / 0.15 : Math.min(1, (s.t || 0) / 0.15 + 0.2);
         const wob = 1 + Math.sin(t * 4 + x * 0.05) * 0.03;
         ctx.globalAlpha = ga * Math.max(0, fade);
-        ctx.drawImage(fieldSprite('z:' + w, col, 'zone'), x - r * wob, y - r * 0.95 / wob, 2 * r * wob, 1.9 * r / wob);
+        ctx.drawImage(fieldSprite('zone', w, col), x - r * wob, y - r * 0.95 / wob, 2 * r * wob, 1.9 * r / wob);
         const n = r > 70 ? 4 : 3;
-        for (let i = 0; i < n; i++) { const a = i * 2.1 + 0.6, d = r * 0.45; drawSh(ctx, 'envelope', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 + Math.sin(t * 3 + i) * 1.5, Math.max(12, r * 0.38), Math.sin(i * 1.7) * 0.5, 1.5); }
+        for (let i = 0; i < n; i++) { const a = i * 2.1 + 0.6, d = r * 0.45; drawSh(ctx, 'envelope', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 + Math.sin(t * 3 + i) * 1.5, Math.max(12, r * 0.38), Math.sin(i * 1.7) * 0.5); }
         ctx.globalAlpha = ga;
         break;
       }
@@ -1381,15 +1547,15 @@
         lightning(ctx, pts, evo ? '#a0f0ff' : col, evo ? 4.2 : 3.2, (Math.floor(t * 24) * 7919 + (s.id | 0)) >>> 0, a);
         for (let i = 2; i < pts.length; i += 2) { ctx.globalAlpha = ga * a; drawGlow(ctx, '#ffffff', pts[i], pts[i + 1], 12, 0.9); }
         ctx.globalAlpha = ga * a;
-        drawSprite(ctx, 's:spark', () => { const b = new Bld(); b.add(star(32, 32, 28, 9, 4, 0), '#ffe14d', { lw: 3 }); return b.s; }, pts[pts.length - 2], pts[pts.length - 1], 16, t * 8, 1);
+        drawDef(ctx, SPARK_D, pts[pts.length - 2], pts[pts.length - 1], 16, t * 8);
         ctx.globalAlpha = ga;
         break;
       }
       case 'boomerang': {
         const sz = Math.max(24, r * 2.2) * (evo ? 1.1 : 1);
-        if (evo) for (let i = 1; i <= 2; i++) { ctx.globalAlpha = ga * 0.25; drawSh(ctx, 'wrench', x, y, sz, st * 14 - i * 0.45, 1.5); }
+        if (evo) for (let i = 1; i <= 2; i++) { ctx.globalAlpha = ga * 0.25; drawSh(ctx, 'wrench', x, y, sz, st * 14 - i * 0.45); }
         ctx.globalAlpha = ga;
-        drawSh(ctx, 'wrench', x, y, sz, st * 14, 1.5);
+        drawSh(ctx, 'wrench', x, y, sz, st * 14);
         break;
       }
       case 'lob': {
@@ -1399,7 +1565,7 @@
         const sz = Math.max(20, Math.min(34, r * 0.6 + 14)) * (evo ? 1.15 : 1);
         ctx.globalAlpha = ga * 0.28; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y, sz * 0.45 / (1 + z / 120), sz * 0.18 / (1 + z / 120), 0, 0, TAU); ctx.fill();
         ctx.globalAlpha = ga;
-        drawSh(ctx, 'barrel', x, y - z - sz * 0.2, sz, st * 7, 1.5);
+        drawSh(ctx, 'barrel', x, y - z - sz * 0.2, sz, st * 7);
         if (evo) drawGlow(ctx, '#ff6a00', x, y - z - sz * 0.2, sz * 0.9, 0.6);
         break;
       }
@@ -1416,7 +1582,7 @@
         ctx.restore();
         ctx.globalAlpha = ga * a;
         drawGlow(ctx, bc, ex, ey, W * 2.4, 1);
-        drawSprite(ctx, 's:dot', () => { const b = new Bld(); b.add(star(32, 32, 30, 8, 4, 0), '#ffffff', { lw: 2.4 }); b.add(circ(32, 32, 9), '#ff2d55', { lw: 2.4 }); return b.s; }, ex, ey, W * 1.8 + 8, t * 6, 1);
+        drawDef(ctx, DOT_D, ex, ey, W * 1.8 + 8, t * 6);
         drawGlow(ctx, '#ffffff', x, y, W * 1.3, 0.8);
         ctx.globalAlpha = ga;
         break;
@@ -1426,9 +1592,8 @@
         const rad = s.maxR ? s.r : (pr ? maxR * (0.15 + 0.85 * Math.sqrt(pr)) : r);
         if (rad < 3) break;
         const a = s.maxR ? Math.max(0, 1 - rad / maxR) * 0.85 + 0.15 : (pr ? 1 - pr : 1);
-        const rings = evo ? [[0, '#fff36b'], [0.82, '#ff9ac0'], [0.64, '#7fd3ff']] : [[0, col]];
-        for (const [off, rc] of rings) {
-          const rr0 = rad * (off ? off : 1);
+        for (let ri = 0, rn = evo ? 3 : 1; ri < rn; ri++) {
+          const rc = evo ? NOVA_COL[ri] : col, rr0 = rad * NOVA_OFF[ri];
           ctx.globalAlpha = ga * a * 0.25; ctx.fillStyle = rc; ctx.beginPath(); ctx.arc(x, y, rr0, 0, TAU); ctx.fill();
           ctx.globalAlpha = ga * a; ctx.lineWidth = 10 * a + 4; ctx.strokeStyle = OL; ctx.stroke();
           ctx.lineWidth = 10 * a + 1.6; ctx.strokeStyle = rc; ctx.stroke();
@@ -1436,8 +1601,8 @@
         }
         const n = 8;
         const q = s.maxR ? rad / maxR : pr;
-        for (let i = 0; i < n; i++) { const an = i / n * TAU + q * 1.5; ctx.globalAlpha = ga * a; drawSh(ctx, 'feather', x + Math.cos(an) * rad, y + Math.sin(an) * rad, 14, an + q * 6, 1.4); }
-        if (q < 0.35) { ctx.globalAlpha = ga * (1 - q / 0.35); drawSh(ctx, 'chickenHead', x, y - 26, 26, Math.sin(t * 30) * 0.2, 1.4); }
+        for (let i = 0; i < n; i++) { const an = i / n * TAU + q * 1.5; ctx.globalAlpha = ga * a; drawSh(ctx, 'feather', x + Math.cos(an) * rad, y + Math.sin(an) * rad, 14, an + q * 6); }
+        if (q < 0.35) { ctx.globalAlpha = ga * (1 - q / 0.35); drawSh(ctx, 'chickenHead', x, y - 26, 26, Math.sin(t * 30) * 0.2); }
         ctx.globalAlpha = ga;
         break;
       }
@@ -1446,8 +1611,8 @@
         const flip = (s.vx || Math.cos(ang)) < 0;
         ctx.globalAlpha = ga * 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + sz * 0.42, sz * 0.32, sz * 0.1, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = ga;
         if (evo) drawGlow(ctx, '#00f5d4', x, y, sz * 0.8, 0.7);
-        if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); drawSh(ctx, 'intern', 0, y - hop, sz, Math.sin(st * 9) * 0.08, 1.4); ctx.restore(); }
-        else drawSh(ctx, 'intern', x, y - hop, sz, Math.sin(st * 9) * 0.08, 1.4);
+        if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); drawSh(ctx, 'intern', 0, y - hop, sz, Math.sin(st * 9) * 0.08); ctx.restore(); }
+        else drawSh(ctx, 'intern', x, y - hop, sz, Math.sin(st * 9) * 0.08);
         break;
       }
       case 'whip': {
@@ -1469,8 +1634,8 @@
         const tx = x + Math.cos(dirAng) * L * 0.98 - Math.sin(dirAng) * -W * 0.2, ty = y + Math.sin(dirAng) * L * 0.98 + Math.cos(dirAng) * -W * 0.2;
         ctx.strokeStyle = OL; ctx.lineWidth = 4.4; ctx.beginPath(); ctx.moveTo(x + Math.cos(dirAng) * 10, y + Math.sin(dirAng) * 10); ctx.lineTo(tx, ty); ctx.stroke();
         ctx.strokeStyle = '#8d99a8'; ctx.lineWidth = 2; ctx.stroke();
-        drawSh(ctx, 'phone', tx, ty, 24, dirAng + Math.PI / 2, 1.4);
-        if (evo) drawSprite(ctx, 's:heart', () => { const b = new Bld(); b.add(heart(32, 32, 24), '#ff3b5c', { sd: '#c0203a', so: 3 }); return b.s; }, tx + Math.cos(t * 9) * 10, ty - 14, 12, 0, 1.6);
+        drawSh(ctx, 'phone', tx, ty, 24, dirAng + Math.PI / 2);
+        if (evo) drawDef(ctx, HEART_D, tx + Math.cos(t * 9) * 10, ty - 14, 12, 0);
         ctx.globalAlpha = ga;
         break;
       }
@@ -1481,9 +1646,9 @@
         if (z > 1) {
           const k = 1 - z / 260;
           ctx.globalAlpha = ga * (0.15 + 0.25 * k); ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y, r * (0.4 + 0.6 * k), r * (0.4 + 0.6 * k) * 0.5, 0, 0, TAU); ctx.fill();
-          ctx.globalAlpha = ga * 0.6; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+          ctx.globalAlpha = ga * 0.6; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.setLineDash(DASH_RAIN); ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.stroke(); ctx.setLineDash(NODASH);
           ctx.globalAlpha = ga;
-          drawSh(ctx, 'pizza', x, y - z, sz, Math.PI + st * 5, 1.5);
+          drawSh(ctx, 'pizza', x, y - z, sz, Math.PI + st * 5);
         } else {
           const q = pr > fallEnd ? (pr - fallEnd) / (1 - fallEnd) : 0;
           drawBoom(ctx, x, y, r, q, evo ? '#ff7b00' : '#ffcf5a', true);
@@ -1494,20 +1659,20 @@
         const sz = Math.max(22, Math.min(32, r * 0.55)) * (evo ? 1.1 : 1);
         if (s.boom || s.exploded || s.phase === 'boom') { drawBoom(ctx, x, y, s.radius || r, s.bp != null ? s.bp : pr, evo ? '#fff200' : '#ffe135'); break; }
         const armed = typeof s.armed === 'boolean' ? s.armed : typeof s.armed === 'number' ? s.armed <= 0 : (s.t || 0) > 0.4;
-        if (armed) { ctx.globalAlpha = ga * (0.18 + 0.1 * Math.sin(t * 6 + x)); ctx.strokeStyle = evo ? '#fff200' : '#ffe135'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.arc(x, y, Math.min(40, Math.max(r + 6, sz * 0.75)), 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = ga; }
-        drawSh(ctx, evo ? 'peelEvo' : 'peel', x, y, sz, Math.sin((s.x || 0) * 0.37) * 0.5, 1.4);
+        if (armed) { ctx.globalAlpha = ga * (0.18 + 0.1 * Math.sin(t * 6 + x)); ctx.strokeStyle = evo ? '#fff200' : '#ffe135'; ctx.lineWidth = 2; ctx.setLineDash(DASH_MINE); ctx.beginPath(); ctx.arc(x, y, Math.min(40, Math.max(r + 6, sz * 0.75)), 0, TAU); ctx.stroke(); ctx.setLineDash(NODASH); ctx.globalAlpha = ga; }
+        drawSh(ctx, evo ? 'peelEvo' : 'peel', x, y, sz, Math.sin((s.x || 0) * 0.37) * 0.5);
         if (armed && Math.sin(t * 8 + x) > 0.3) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(x + sz * 0.05, y - sz * 0.42, 2.4, 0, TAU); ctx.fill(); }
         break;
       }
       case 'eshot': {
         const ec = typeof s.color === 'string' ? s.color : '#ff3d6a', sz = Math.max(10, r * 2.2);
         drawGlow(ctx, ec, x, y, sz * 1.1, 0.9);
-        drawSprite(ctx, 'es:' + ec, () => { const b = new Bld(); b.add(circ(32, 32, 22), ec, { sd: dk(ec, 0.3), so: 3, lw: 4 }); b.flat(circ(32, 32, 10), '#ffffff', { op: 0.85 }); return b.s; }, x, y, sz, 0, 1);
+        drawDef(ctx, eshotDef(ec), x, y, sz, 0);
         break;
       }
       default:
         drawGlow(ctx, col, x, y, r * 2.2, 0.8);
-        drawSh(ctx, 'orb', x, y, Math.max(12, r * 2.2), 0, 1.4);
+        drawSh(ctx, 'orb', x, y, Math.max(12, r * 2.2), 0);
     }
     ctx.globalAlpha = ga;
   }
@@ -1515,14 +1680,15 @@
   function drawFire(ctx, x, y, r, pr, t, age) {
     const ga = ctx.globalAlpha, fade = pr > 0.8 ? (1 - pr) / 0.2 : Math.min(1, age / 0.15 + 0.2);
     ctx.globalAlpha = ga * fade;
-    ctx.drawImage(fieldSprite('fire', '#ff6a00', 'fire'), x - r, y - r * 0.9, 2 * r, 1.8 * r);
+    ctx.drawImage(fieldSprite('fire', 'fire', '#ff6a00'), x - r, y - r * 0.9, 2 * r, 1.8 * r);
     const n = r > 50 ? 5 : 4;
     for (let i = 0; i < n; i++) {
       const a = i * 2.4 + 0.4, d = r * (0.15 + 0.13 * i), fx = x + Math.cos(a) * d, fy = y + Math.sin(a) * d * 0.75, k = 0.85 + 0.2 * Math.sin(t * 13 + i * 2.3);
-      drawSprite(ctx, 's:flame', flameShape, fx, fy - 9 * k, 22 * k, Math.sin(t * 9 + i) * 0.12, 1.4);
+      drawDef(ctx, FLAME_D, fx, fy - 9 * k, 22 * k, Math.sin(t * 9 + i) * 0.12);
     }
     ctx.globalAlpha = ga;
   }
+  const FLAME_D = new SDef(flameShape, 1.4);
   function flameShape() { const b = new Bld(); b.add(D`M32 4Q40 18 48 26Q58 38 52 50Q46 60 32 60Q18 60 12 50Q6 38 16 26Q20 34 26 34Q22 20 32 4Z`, '#ff6a2b', { sd: '#d8401a', so: 3 }); b.flat(D`M32 26Q38 36 42 42Q44 52 32 54Q20 52 22 44Q24 38 28 40Q28 32 32 26Z`, '#ffd34d'); b.flat(ell(32, 50, 5, 4), '#fff3a0'); return b.s; }
   // engine fx (boss dash telegraph): { kind:'dash', x, y, ang, len, w, t, life }
   function drawFx(ctx, f, t) {
@@ -1531,10 +1697,11 @@
       const q = Math.min(1, (f.t || 0) / (f.life || 1)), w = Math.max(16, f.w || 40), len = f.len || 200;
       const ga = ctx.globalAlpha;
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang || 0);
-      const body = new Path2D(rr(0, -w / 2, len, w, w / 2));
-      ctx.globalAlpha = ga * 0.2; ctx.fillStyle = '#ff3d4a'; ctx.fill(body);
-      ctx.save(); ctx.clip(body); ctx.globalAlpha = ga * 0.35; ctx.fillRect(0, -w / 2, len * q, w); ctx.restore();
-      ctx.globalAlpha = ga * 0.9; ctx.lineWidth = 4.4; ctx.strokeStyle = OL; ctx.stroke(body); ctx.lineWidth = 2.4; ctx.strokeStyle = '#ff3d4a'; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -(t || 0) * 60; ctx.stroke(body); ctx.setLineDash([]);
+      const h = w / 2;
+      ctx.beginPath(); ctx.moveTo(h, -h); ctx.lineTo(len - h, -h); ctx.arc(len - h, 0, h, -Math.PI / 2, Math.PI / 2); ctx.lineTo(h, h); ctx.arc(h, 0, h, Math.PI / 2, Math.PI * 1.5); ctx.closePath();
+      ctx.globalAlpha = ga * 0.2; ctx.fillStyle = '#ff3d4a'; ctx.fill();
+      ctx.save(); ctx.clip(); ctx.globalAlpha = ga * 0.35; ctx.fillRect(0, -h, len * q, w); ctx.restore();
+      ctx.globalAlpha = ga * 0.9; ctx.lineWidth = 4.4; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 2.4; ctx.strokeStyle = '#ff3d4a'; ctx.setLineDash(DASH_FX); ctx.lineDashOffset = -(t || 0) * 60; ctx.stroke(); ctx.setLineDash(NODASH);
       for (let i = 1; i < 4; i++) { const cx = len * i / 4; ctx.beginPath(); ctx.moveTo(cx - 7, -9); ctx.lineTo(cx + 5, 0); ctx.lineTo(cx - 7, 9); ctx.lineTo(cx - 2, 0); ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = OL; ctx.stroke(); }
       ctx.restore(); ctx.globalAlpha = ga;
     } else if (f.kind === 'boom') drawBoom(ctx, f.x, f.y, f.r || 40, Math.min(1, (f.t || 0) / (f.life || 0.4)), '#ffb02e');
@@ -1552,6 +1719,34 @@
     ctx.globalAlpha = ga;
   }
 
+  // ---- bob atlases: NF frames of a def bobbing over a static baked-in shadow, one canvas per 2-device-px size bucket.
+  // Drawn with a single 9-arg drawImage: no paths, no allocation per call.
+  const NF = 12;
+  function Atlas() { this.cv = null; this.FW = 0; this.FH = 0; this.OX = 0; this.OY = 0; this.sc = 1; }
+  // size: 64-box size (world px); amp: bob amplitude; gy: sprite y offset; sh*: shadow ellipse (0 = none)
+  function bobAtlas(d, size, dev, amp, gy, shRx, shRy, shY) {
+    const bk = Math.max(3, Math.min(160, Math.round(size * dev / 2)));
+    let A = d.at[bk];
+    if (A) return A;
+    const sc = bk * 2 / size, full = size * 1.1875;
+    const top = Math.min(-full / 2 + gy - amp, shY - shRy) - 1, bot = Math.max(full / 2 + gy + amp, shY + shRy) + 1;
+    const FW = Math.ceil(full * sc / 2) * 2 + 2, FH = Math.ceil((bot - top) * sc), OX = FW / 2, OY = Math.round(-top * sc);
+    const spr = defCanvas(d, size * sc), cv = mkCanvas(FW * NF, FH), x = cv.getContext('2d');
+    for (let f = 0; f < NF; f++) {
+      const cx = f * FW + OX, bob = Math.sin(f / NF * TAU) * amp;
+      if (shRx) { x.globalAlpha = 0.25; x.fillStyle = '#000'; x.beginPath(); x.ellipse(cx, OY + shY * sc, shRx * sc, shRy * sc, 0, 0, TAU); x.fill(); x.globalAlpha = 1; }
+      x.drawImage(spr, cx - full * sc / 2, OY + (gy + bob) * sc - full * sc / 2, full * sc, full * sc);
+    }
+    A = new Atlas(); A.cv = cv; A.FW = FW; A.FH = FH; A.OX = OX; A.OY = OY; A.sc = sc;
+    d.at[bk] = A;
+    return A;
+  }
+  // phase in radians -> frame
+  function drawBob(ctx, A, x, y, phase) {
+    let f = Math.floor(phase / TAU * NF) % NF; if (f < 0) f += NF;
+    ctx.drawImage(A.cv, f * A.FW, 0, A.FW, A.FH, x - A.OX / A.sc, y - A.OY / A.sc, A.FW / A.sc, A.FH / A.sc);
+  }
+
   // ---- gems: size 1|2|3 (tier) or a pixel height
   const GEM_COL = [null, ['#3bb8ff', '#1f78d0', '#bfeaff'], ['#3ddc6a', '#1f9a44', '#c8ffd8'], ['#ff3b5c', '#b81f3a', '#ffc8d4']];
   function gemShape(tier) {
@@ -1565,47 +1760,52 @@
       return b.s;
     };
   }
+  const GEM_D = [null, new SDef(gemShape(1), 1.4), new SDef(gemShape(2), 1.4), new SDef(gemShape(3), 1.4)];
+  const GEM_PX = [0, 13, 16, 20];
   function drawGem(ctx, x, y, size, t) {
     t = t || 0;
-    let tier = size, px;
-    if (size > 3) { tier = size < 13 ? 1 : size < 17 ? 2 : 3; px = size; } else { tier = Math.max(1, Math.min(3, Math.round(size || 1))); px = [0, 13, 16, 20][tier]; }
-    const ph = x * 0.071 + y * 0.053, bob = Math.sin(t * 4 + ph) * 1.6;
-    const ga = ctx.globalAlpha;
-    ctx.globalAlpha = ga * 0.25; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + px * 0.45, px * 0.3, px * 0.1, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = ga;
-    drawSprite(ctx, 'gem' + tier, gemShape(tier), x, y + bob - px * 0.05, px, 0, 1.4);
+    let tier, px;
+    if (size > 3) { tier = size < 13 ? 1 : size < 17 ? 2 : 3; px = size; } else { tier = size >= 2.5 ? 3 : size >= 1.5 ? 2 : 1; px = GEM_PX[tier]; }
+    const ph = x * 0.071 + y * 0.053, dev = devScale(ctx);
+    drawBob(ctx, bobAtlas(GEM_D[tier], px, dev, 1.6, -px * 0.05, px * 0.3, px * 0.1, px * 0.45), x, y, t * 4 + ph);
     const sp = (t * 0.7 + ph) % 3;
-    if (sp < 0.3) { const k = Math.sin(sp / 0.3 * Math.PI); ctx.globalAlpha = ga * k; ctx.fillStyle = '#ffffff'; const sx = x + px * 0.18, sy = y + bob - px * 0.3, q = px * 0.28 * k; ctx.beginPath(); ctx.moveTo(sx, sy - q); ctx.lineTo(sx + q * 0.25, sy); ctx.lineTo(sx, sy + q); ctx.lineTo(sx - q * 0.25, sy); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(sx - q, sy); ctx.lineTo(sx, sy - q * 0.25); ctx.lineTo(sx + q, sy); ctx.lineTo(sx, sy + q * 0.25); ctx.closePath(); ctx.fill(); ctx.globalAlpha = ga; }
+    if (sp >= 0 && sp < 0.3) {
+      const k = Math.sin(sp / 0.3 * Math.PI), ga = ctx.globalAlpha;
+      ctx.globalAlpha = ga * k;
+      drawDef(ctx, TWINKLE_D, x + px * 0.18, y + Math.sin(t * 4 + ph) * 1.6 - px * 0.3, px * 0.56 * k + 1, 0);
+      ctx.globalAlpha = ga;
+    }
   }
   // ---- pickups: chest, magnet, heal, bomb, coin
   const PK_SIZE = { chest: 38, magnet: 28, heal: 30, bomb: 28, coin: 18 };
+  const PK_GLOW = { heal: '#5dff8a', bomb: '#ff6a2b', magnet: '#ff5a5a' };
+  const PK_D = new Map(), PK_BIG = new Map();
+  function pickupDef(name, big) { const M = big ? PK_BIG : PK_D; let d = M.get(name); if (!d) { d = new SDef(() => iconShapes(name), big ? 1.2 : name === 'coin' ? 1.6 : 1.5); M.set(name, d); } return d; }
+  const RAYS_D = new SDef(() => { const b = new Bld(); let d = ''; for (let i = 0; i < 8; i++) { const a = (i + 1) / 8 * TAU, c = Math.cos(a), s = Math.sin(a); d += `M32 32L${32 + 5 * c + 31 * s} ${32 + 5 * s - 31 * c}L${32 - 5 * c + 31 * s} ${32 - 5 * s - 31 * c}Z`; } b.flat(d, '#ffe98a'); return b.s; }, 1);
+  const COIN_SH = new SDef(() => { const b = new Bld(); b.flat(ell(32, 32, 30, 10), '#000000'); return b.s; }, 1);
   function drawPickup(ctx, kind, x, y, t) {
     t = t || 0;
     const name = PICKUP_ICON[kind] || 'star', sz = PK_SIZE[kind] || 26, ph = x * 0.05 + y * 0.03;
-    const bob = kind === 'chest' ? 0 : Math.sin(t * 3.4 + ph) * 2.4;
     const ga = ctx.globalAlpha;
     if (kind === 'chest') {
-      ctx.save(); ctx.translate(x, y - 4); ctx.rotate(t * 0.6);
-      ctx.globalAlpha = ga * 0.4; ctx.fillStyle = '#ffe98a';
-      for (let i = 0; i < 8; i++) { ctx.rotate(TAU / 8); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-5, -sz * 1.05); ctx.lineTo(5, -sz * 1.05); ctx.closePath(); ctx.fill(); }
-      ctx.restore(); ctx.globalAlpha = ga;
+      ctx.globalAlpha = ga * 0.4; drawDef(ctx, RAYS_D, x, y - 4, sz * 2.1 * 64 / 62, t * 0.6); ctx.globalAlpha = ga;
       drawGlow(ctx, '#ffd34d', x, y - 4, sz * 0.9, 0.8);
-    } else if (kind !== 'coin') {
-      drawGlow(ctx, kind === 'heal' ? '#5dff8a' : kind === 'bomb' ? '#ff6a2b' : kind === 'magnet' ? '#ff5a5a' : '#ffffff', x, y, sz * (0.85 + 0.08 * Math.sin(t * 5 + ph)), 0.7);
+      drawDef(ctx, pickupDef(name, sz >= 40), x, y, sz, Math.sin(t * 7) * 0.04);
+      return;
     }
-    if (kind !== 'chest') { ctx.globalAlpha = ga * 0.25; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + sz * 0.45, sz * 0.32 * (1 - bob * 0.03), sz * 0.1, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = ga; }
     if (kind === 'coin') {
-      const sx = Math.max(0.18, Math.abs(Math.cos(t * 4 + ph)));
-      ctx.save(); ctx.translate(x, y + bob); ctx.scale(sx, 1);
-      drawSprite(ctx, 'p:coin', () => iconShapes('coin'), 0, 0, sz, 0, 1.6);
-      ctx.restore();
-    } else {
-      const wob = kind === 'chest' ? Math.sin(t * 7) * 0.04 : 0;
-      drawSprite(ctx, 'p:' + name, () => iconShapes(name), x, y + bob, sz, wob, sz < 40 ? 1.5 : 1.2);
+      const sx = Math.max(0.18, Math.abs(Math.cos(t * 4 + ph))), bob = Math.sin(t * 3.4 + ph) * 2.4;
+      ctx.globalAlpha = ga * 0.25; drawDef(ctx, COIN_SH, x, y + sz * 0.45, sz * 0.64 * (1 - bob * 0.03), 0); ctx.globalAlpha = ga;
+      const c = defCanvas(pickupDef('coin', false), sz * devScale(ctx)), full = sz * 1.1875;
+      ctx.drawImage(c, x - full * sx / 2, y + bob - full / 2, full * sx, full);
+      return;
     }
+    drawGlow(ctx, PK_GLOW[kind] || '#ffffff', x, y, sz * (0.85 + 0.08 * Math.sin(t * 5 + ph)), 0.7);
+    drawBob(ctx, bobAtlas(pickupDef(name, sz >= 40), sz, devScale(ctx), 2.4, 0, sz * 0.32, sz * 0.1, sz * 0.45), x, y, t * 3.4 + ph);
   }
 
   const api = {
-    drawGround, prewarm, clearCache, groundColor,
+    drawGround, prewarm, clearCache, groundColor, groundStats,
     iconSVG, drawIcon, iconShapes, resolveIcon: resolve,
     drawShot, drawGem, drawPickup, drawFx, drawBoom, shotColor,
     CHUNK: CS, TILE: T

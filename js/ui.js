@@ -8,6 +8,8 @@
   function clear() {
     if (stop) { const s = stop; stop = null; try { s(); } catch (e) { /* ignore */ } }
     main.innerHTML = '';
+    // overlays (hero sheets, summon reveal) live on <body>; never let one sit on top of the next screen
+    document.querySelectorAll('.ms-sheetwrap,.ms-sumscr').forEach(n => n.remove());
   }
   function fail(msg) {
     main.innerHTML = '<div class="boot"><h1>Mashup Mayhem</h1>' + msg + '</div>';

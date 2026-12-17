@@ -1,6 +1,43 @@
-/* Mashup Mayhem: Survivors - headless, deterministic run engine (no DOM, no sound).
-   HK.run.create(opts) -> R ; HK.run.step(R, dt) ; HK.run.setMove(R, dx, dy) ; HK.run.choose(R, i).  See docs/SURVIVOR_SPEC.md.
-   Hot loops avoid allocations: enemies and shots are pooled, collisions use a uniform grid (cell 64) centred on the hero. */
+/* Mashup Mayhem: Survivors - headless, deterministic run engine (no DOM, no sound). See docs/SURVIVOR_SPEC.md.
+   Hot loops avoid allocations: enemies, shots and gems are pooled constructor objects, collisions use a uniform grid
+   (cell 64) centred on the hero.
+
+   API (HK.run):
+     create({ seed, heroId, stage, meta, metaValues, recordEvents }) -> R   stage = arena id (or stageIndex); metaValues
+       (real bonuses) wins over meta (shop levels 0..5, converted with the shop's per-level values).
+     step(R, dt)          dt clamped to 1/30; no-op while R.pending or R.over.
+     setMove(R, dx, dy)   joystick vector, length clamped to 1.
+     setView(R, w, h)     visible world size (CSS px). Spawns appear just outside it; bombs clear it. Default 420x760.
+     choose(R, i)         level-up: applies R.choices[i]. Chest: grants ALL R.choices (any index confirms).
+     giveUp(R)            ends the run (result.quit = true).
+   R.hero: x, y, hp, max, speed, face(-1|1), dirX/dirY (facing unit vector), moving, level, xp, xpNext, inv.t (i-frames),
+     hurtT, kills, gold, revives.
+   R.weapons[]: { id (evolution id once evolved), base (original weapon id), level, evo, kind, dmgDealt }.
+   R.passives[]: { id, level }.   R.boss: the current boss/mini-boss E (null when none), E.name for the HP bar.
+   E: id (char/token id), x, y, hp, max, r, size (draw height), speed, dmg, elite, boss, mini, final, tint, hurtT, slowT,
+     stunT, knock (knockback timer), shoots, ev (event swarm), straight (>0 = stampede runner).
+   S (R.shots) by kind; all have kind, x, y, vx, vy, r, t, life, weapon (id), evo, color, delay (skip drawing while > 0):
+     projectile  ball / paper plane (weapon tells which), ang = heading
+     spread      confetti shard, ang
+     orbit       ramen bowl circling the hero, ang
+     aura        field centred on the hero, r = radius
+     zone        puddle at x,y with radius r; fire = true for burning barrel puddles
+     chain       lightning: pts (Float32Array) holds n points x0,y0,x1,y1..., fades over life
+     boomerang   wrench, ang spins
+     lob         barrel: x,y on the ground track, z = height above it, sx,sy -> tx,ty
+     beam        laser from the hero: ang, len, wid
+     nova        ring centred on the hero, r grows to maxR
+     summon      intern helper at x,y (id = token id to draw), ang 0|PI facing
+     whip        slap rectangle from the hero: ang (0, PI, -PI/2, PI/2), len, wid
+     rain        pizza falling onto x,y; z = height, r = splash radius
+     mine        banana peel at x,y; maxR = blast radius; armed > 0 while arming
+     eshot       hostile bullet (hostile = true; boss = true for boss rings; id = shooter id)
+   R.fx[]: { kind:'dash', x, y, ang, len, w, t, life } boss dash telegraphs.
+   R.gems[]: { x, y, v, size 1|2|3, fly, merged }.  R.pickups[]: { kind:'chest'|'magnet'|'heal'|'bomb'|'coin', x, y, v }.
+   Events (R.recordEvents; drain with R.events.splice(0)), each { type, ... }: hit{x,y,dmg,crit,weapon}, kill{x,y,id,elite,boss},
+     levelup{level}, pickup{kind,x,y,v}, chest, bosswarn{name,final}, bossspawn{name,id,final}, herohit{dmg,x,y}, revive{x,y},
+     evolve{id,from}, swarm{text,kind,id}, boom{x,y,r,weapon}, over{won}.
+   R.result (when over): { won, quit, time, kills, level, gold, heroId, stage, weapons:[{id,base,name,level,evo,dmg}], passives }. */
 (function (root) {
   'use strict';
   const HK = (root.HK = root.HK || {});
@@ -21,7 +58,7 @@
   // ---------------------------------------------------------------- stages, enemies, waves
   const STAGE_IDS = ['cul_de_sac', 'food_court', 'haunted_mall', 'space_dump', 'volcano_spa', 'retro_arcade'];
   // hp/dmg/rate multipliers per stage (stage 1 = index 0)
-  const STAGES = STAGE_IDS.map((id, i) => ({ id, index: i, hp: 1 + 0.1 * i + 0.004 * i * i, dmg: 1 + 0.06 * i, rate: 1 + 0.03 * i, speed: 1 + 0.015 * i }));
+  const STAGES = STAGE_IDS.map((id, i) => ({ id, index: i, hp: 1 + 0.11 * i + 0.012 * i * i, dmg: 1 + 0.08 * i, rate: 1 + 0.03 * i, speed: 1 + 0.015 * i }));
 
   // fodder tokens (survivor scale). xp = gem value.
   const FODDER = {
@@ -59,14 +96,14 @@
     { t: 575, kind: 'swarm', id: 'b_fluffle_tribs', n: 70, text: 'Fluffle Tribs: the sequel nobody asked for.' }
   ];
   const BOSSES = [
-    { t: MINI_T[0], kind: 'mini', hp: 2000, dmg: 18, speed: 54, size: 100, xp: 60 },
-    { t: MINI_T[1], kind: "mini", hp: 4800, dmg: 24, speed: 58, size: 112, xp: 120 },
-    { t: BOSS_T, kind: "final", hp: 27000, dmg: 30, speed: 60, size: 140, xp: 200 }
+    { t: MINI_T[0], kind: "mini", hp: 2000, dmg: 12, speed: 54, size: 100, xp: 60 },
+    { t: MINI_T[1], kind: "mini", hp: 4000, dmg: 17, speed: 58, size: 112, xp: 120 },
+    { t: BOSS_T, kind: "final", hp: 27000, dmg: 22, speed: 60, size: 140, xp: 200 }
   ];
   const hpScale = m => HP_K * (1 + 0.35 * m + 0.08 * m * m + (m > 6 ? 0.85 * (m - 6) * (m - 6) : 0));
   const dmgScale = m => DMG_K * (1 + 0.3 * m);
-  const stageRamp = m => Math.min(1, 0.3 + 0.25 * m);
-  const HP_K = 1.5, DMG_K = 0.45, INV_T = 0.5, SPEED_GROW = 0.05, SHOOT_CD = 7, SHOOT_RANGE = 330, ESHOT_SPEED = 150;
+  const stageRamp = m => Math.min(1, 0.2 + 0.12 * m);
+  const HP_K = 1.2, DMG_K = 0.45, INV_T = 0.5, SPEED_GROW = 0.05, SHOOT_CD = 7, SHOOT_RANGE = 330, ESHOT_SPEED = 150;
 
   const poolCache = {};
   function stagePool(idx) {
@@ -92,9 +129,9 @@
   // ---------------------------------------------------------------- xp curve
   function xpFor(level) {
     if (level < 10) return 5 + 15 * (level - 1);
-    if (level < 20) return 140 + 22 * (level - 10);
-    if (level < 40) return 360 + 36 * (level - 20);
-    return 1080 + 45 * (level - 40);
+    if (level < 20) return 150 + 26 * (level - 10);
+    if (level < 40) return 420 + 40 * (level - 20);
+    return 1220 + 50 * (level - 40);
   }
 
   // ---------------------------------------------------------------- create
@@ -180,8 +217,27 @@
   }
 
   // ---------------------------------------------------------------- pools
+  // Constructors declare every field up front; numeric fields are seeded with doubles (0.5) so V8 keeps them unboxed
+  // in-object and the hot loops do not allocate HeapNumbers. newEnemy/newShot/dropGem reset every field on reuse.
+  function Enemy() {
+    this.wcd = new Float64Array(8); this.uid = 0; this.dead = false; this.id = ''; this.name = null; this.tint = null;
+    this.x = 0.5; this.y = 0.5; this.hp = 0.5; this.max = 0.5; this.r = 0.5; this.size = 0.5; this.speed = 0.5; this.dmg = 0.5; this.xp = 0.5;
+    this.hurtT = 0.5; this.slowT = 0.5; this.slowF = 0.5; this.stunT = 0.5; this.knock = 0.5; this.kx = 0.5; this.ky = 0.5; this.atkT = 0.5;
+    this.elite = false; this.boss = false; this.mini = false; this.final = false; this.straight = 0.5; this.sdx = 0.5; this.sdy = 0.5; this.ev = false;
+    this.ai = 0; this.aiT = 0.5; this.shootT = 0.5; this.shoots = 0; this.sumT = 0.5; this.dashX = 0.5; this.dashY = 0.5; this.cell = -1; this.spdMul = 0.5;
+  }
+  function Shot() {
+    this.hits = []; this.pts = new Float32Array(40); this.kind = ''; this.w = null; this.weapon = null; this.slot = -1; this.gen = 0;
+    this.x = 0.5; this.y = 0.5; this.vx = 0.5; this.vy = 0.5; this.r = 0.5; this.t = 0.5; this.life = 0.5; this.dmg = 0.5; this.pierce = 0.5; this.knock = 0.5;
+    this.ang = 0.5; this.len = 0.5; this.wid = 0.5; this.z = 0.5; this.sx = 0.5; this.sy = 0.5; this.tx = 0.5; this.ty = 0.5; this.n = 0; this.i = 0;
+    this.target = null; this.tu = 0; this.rt = 0.5; this.tickT = 0.5; this.delay = 0.5; this.armed = 0.5; this.hostile = false; this.color = null;
+    this.evo = false; this.boss = false; this.id = null; this.fire = false; this.done = false; this.phase = 0; this.rPrev = 0.5; this.maxR = 0.5; this.vang = 0.5;
+  }
+  function Pickup() { this.kind = ''; this.x = 0.5; this.y = 0.5; this.v = 0.5; this.t = 0.5; }
+  function Gem() { this.x = 0.5; this.y = 0.5; this.v = 0.5; this.size = 1; this.fly = 0.5; this.merged = 0; this.t = 0.5; }
   function newEnemy(R) {
-    const E = R._epool.pop() || { wcd: new Float64Array(8) };
+    const E = R._epool.pop() || new Enemy();
+    E.id = ''; E.x = 0; E.y = 0; E.hp = 0; E.max = 0; E.r = 0; E.size = 0; E.speed = 0; E.dmg = 0; E.xp = 0;
     E.uid = R._uid++; E.dead = false; E.hurtT = 0; E.slowT = 0; E.slowF = 0; E.stunT = 0; E.knock = 0; E.kx = 0; E.ky = 0; E.atkT = 0;
     E.elite = false; E.boss = false; E.mini = false; E.final = false; E.straight = 0; E.sdx = 0; E.sdy = 0; E.tint = null; E.ev = false;
     E.ai = 0; E.aiT = 0; E.shootT = 0; E.shoots = 0; E.sumT = 0; E.dashX = 0; E.dashY = 0; E.name = null; E.cell = -1; E.spdMul = 1;
@@ -189,7 +245,7 @@
     return E;
   }
   function newShot(R, kind, w) {
-    const S = R._spool.pop() || { hits: [], pts: new Float32Array(40) };
+    const S = R._spool.pop() || new Shot();
     S.kind = kind; S.w = w || null; S.weapon = w ? w.id : null; S.slot = w ? w.slot : -1; S.gen = w ? w.gen : 0;
     S.x = R.hero.x; S.y = R.hero.y; S.vx = 0; S.vy = 0; S.r = 8; S.t = 0; S.life = 1; S.dmg = 0; S.pierce = 1; S.knock = 0;
     S.ang = 0; S.len = 0; S.wid = 0; S.z = 0; S.sx = 0; S.sy = 0; S.tx = 0; S.ty = 0; S.n = 0; S.i = 0; S.target = null; S.tu = 0;
@@ -348,7 +404,7 @@
       return;
     }
     const r = rnd(R);
-    const healP = 0.003 + 0.009 * (1 - H.hp / H.max);
+    const healP = 0.002 + 0.012 * (1 - H.hp / H.max);
     if (r < healP * luck) addPickup(R, 'heal', E.x, E.y);
     else if (r < healP * luck + 0.0022 * luck) addPickup(R, 'magnet', E.x, E.y);
     else if (r < healP * luck + 0.0036 * luck) addPickup(R, 'bomb', E.x, E.y);
@@ -356,14 +412,15 @@
   }
   function dropGem(R, x, y, v) {
     if (!(v > 0)) v = 1;
-    const G = R._gpool.pop() || { x: 0, y: 0, v: 0, size: 1, fly: 0, merged: 0 };
+    const G = R._gpool.pop() || new Gem();
     G.x = x; G.y = y; G.v = v; G.size = v >= 16 ? 3 : v >= 3 ? 2 : 1; G.fly = 0; G.merged = 0; G.t = 0;
     R.gems.push(G);
     return G;
   }
   function addPickup(R, kind, x, y, v) {
     if (kind !== 'chest' && R.pickups.length >= 60) return;
-    R.pickups.push({ kind, x, y, v: v || 0, t: 0 });
+    const P = new Pickup(); P.kind = kind; P.x = x; P.y = y; P.v = v || 0; P.t = 0;
+    R.pickups.push(P);
   }
 
   function hurtHero(R, dmg, src) {
@@ -443,7 +500,7 @@
       else {
         const c = P.rare[(rnd(R) * P.rare.length) | 0];
         const E = makeEnemy(R, c.id, _pt.x, _pt.y, R.t / 60);
-        E.elite = true; E.hp = E.max = (190 + c.hp * 0.06) * hpScale(R.t / 60) * R.S.hp; E.speed *= 0.85; E.dmg *= 2;
+        E.elite = true; E.hp = E.max = (190 + c.hp * 0.06) * hpScale(R.t / 60) * (1 + (R.S.hp - 1) * stageRamp(R.t / 60)); E.speed *= 0.85; E.dmg *= 2;
         E.size = 62; E.r = E.size / 3; E.xp = 20; E.tint = '#ffd23f';
         return E;
       }
@@ -494,7 +551,7 @@
     const E = newEnemy(R);
     E.id = c ? c.id : 'bot'; E.name = c ? c.name : 'Mega Bot';
     E.x = _pt.x; E.y = _pt.y; E.boss = true; E.mini = B.kind === 'mini'; E.final = B.kind === 'final';
-    E.hp = E.max = B.hp * R.S.hp; E.dmg = B.dmg * R.S.dmg; E.speed = B.speed * R.S.speed; E.size = B.size; E.r = E.size / 3; E.xp = B.xp;
+    const rp = stageRamp(R.t / 60); E.hp = E.max = B.hp * (1 + (R.S.hp - 1) * rp); E.dmg = B.dmg * (1 + (R.S.dmg - 1) * rp); E.speed = B.speed * R.S.speed; E.size = B.size; E.r = E.size / 3; E.xp = B.xp;
     E.ai = 0; E.aiT = 3; E.shootT = 3; E.sumT = 10; E.tint = E.final ? '#ff3b3b' : '#ff9f1c';
     R.enemies.push(E);
     R.boss = E;
@@ -599,7 +656,7 @@
       const cx = H.x - E.x, cy = H.y - E.y, cr = E.r + HERO_R - 2;
       if (cx * cx + cy * cy < cr * cr) {
         if (E.atkT <= 0) {
-          const ed = E.boss && E.spdMul > 1 ? E.dmg * E.spdMul : E.dmg;
+          const ed = E.boss ? E.dmg * (E.spdMul > 1 ? E.spdMul : 1) * (E.ai === 2 ? 2 : 1) : E.dmg; // dashes hit twice as hard
           if (ed > cMax) { cMax = ed; cBoss = E.boss; }
           cSum += ed;
           if (H.inv.t <= 0) E.atkT = 0.5;

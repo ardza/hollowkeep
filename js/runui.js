@@ -309,10 +309,11 @@
   // Every enemy (id, size bucket) gets 14 pre-rendered frames (2 facings x 6 walk frames + 1 hurt frame), trimmed and
   // shelf-packed into a few big atlas canvases, so the horde is ~1 drawImage per enemy from one or two GPU textures.
   const FR = new Map();           // id -> Map(sizeQ -> Array(14))
+  const OVA = new Map();          // overlay sprites in the atlas: color -> Map(size key -> rect)
   const WALK_P = Math.PI / 5;     // drawChar walk-cycle period (s)
   const PAGE_W = 2048, PAGE_H = 1024, MAX_PAGES = 6;
-  let pages = [], scratch = null, atlasDpr = 0;
-  function resetAtlas() { FR.clear(); pages = []; }
+  let pages = [], scratch = null, atlasDpr = 0, atlasBuilds = 0, crownR = null;
+  function resetAtlas() { FR.clear(); OVA.clear(); crownR = null; pages = []; }
   function atlasAlloc(w, h) {
     let p = pages[pages.length - 1];
     if (p && p.x + w > PAGE_W) { p.x = 0; p.y += p.rowH + 2; p.rowH = 0; }
@@ -355,22 +356,57 @@
     let arr = byId.get(sq);
     if (!arr) {
       const n = pages.length;
-      arr = buildSet(id, sq, dpr);
+      arr = buildSet(id, sq, dpr); atlasBuilds++;
       if (pages.length < n) { byId = new Map(); FR.set(id, byId); arr = buildSet(id, sq, dpr); }   // atlas was reset mid-build
       byId.set(sq, arr);
     }
     return arr[(face > 0 ? 7 : 0) + fi];
   }
+  // Flat overlay ellipses (elite glow, slowed tint) at native device resolution in the same atlas pages as the horde, so
+  // drawing one is a 1:1 drawImage from the texture already in use. Alpha is baked in. Keys are numbers (no strings).
+  function atlasEll(col, rx, ry, alpha, dpr) {
+    if (dpr !== atlasDpr) { resetAtlas(); atlasDpr = dpr; }
+    let byCol = OVA.get(col);
+    if (!byCol) { byCol = new Map(); OVA.set(col, byCol); }
+    const qx = Math.round(rx * 2), qy = Math.round(ry * 2), key = qx * 4096 + qy * 16 + Math.round(alpha * 10);
+    let r = byCol.get(key);
+    if (!r) {
+      const W = qx / 2, H = qy / 2, cw = Math.ceil(W * 2 * dpr) + 2, ch = Math.ceil(H * 2 * dpr) + 2;
+      const n = pages.length, a = atlasAlloc(cw, ch);
+      if (pages.length < n) return atlasEll(col, rx, ry, alpha, dpr);   // atlas was reset: start over
+      const x = a.p.ctx;
+      x.save(); x.globalAlpha = alpha; x.fillStyle = col;
+      x.beginPath(); x.ellipse(a.r.sx + cw / 2, a.r.sy + ch / 2, W * dpr, H * dpr, 0, 0, TAU); x.fill(); x.restore();
+      r = { c: a.r.pg, sx: a.r.sx, sy: a.r.sy, sw: cw, sh: ch, w: cw / dpr, h: ch / dpr };
+      byCol.set(key, r);
+    }
+    return r;
+  }
+  // the elite crown, same idea (world box x -10..10, y -8..6 around its anchor)
+  function atlasCrown(dpr) {
+    if (dpr !== atlasDpr) { resetAtlas(); atlasDpr = dpr; }
+    if (crownR) return crownR;
+    const cw = Math.ceil(20 * dpr), ch = Math.ceil(14 * dpr), n = pages.length, a = atlasAlloc(cw, ch);
+    if (pages.length < n) return atlasCrown(dpr);
+    const x = a.p.ctx;
+    x.save(); x.setTransform(dpr, 0, 0, dpr, a.r.sx + 10 * dpr, a.r.sy + 8 * dpr);
+    x.fillStyle = '#ffd34d'; x.strokeStyle = OL; x.lineWidth = 1.8; x.lineJoin = 'round';
+    x.beginPath(); x.moveTo(-7, 4); x.lineTo(-8, -4); x.lineTo(-3, 0); x.lineTo(0, -6); x.lineTo(3, 0); x.lineTo(8, -4); x.lineTo(7, 4); x.closePath(); x.fill(); x.stroke();
+    x.restore();
+    return (crownR = { c: a.r.pg, sx: a.r.sx, sy: a.r.sy, sw: cw, sh: ch, w: cw / dpr, h: ch / dpr });
+  }
 
   // ------------------------------------------------------------------ digit atlas for damage numbers
   const DIG = {};
+  let digLast = null;
   function digitAtlas(dpr) {
-    if (DIG[dpr]) return DIG[dpr];
+    if (digLast && digLast.k === dpr) return digLast;
+    if (DIG[dpr]) return (digLast = DIG[dpr]);
     const fs = 17, cw = 18, ch = 26, c = mkCanvas(Math.ceil(cw * 11 * dpr), Math.ceil(ch * 3 * dpr)), x = c.getContext('2d');
     x.scale(dpr, dpr); x.font = `900 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
     const rows = [['#ffffff', OL], ['#ffd34d', '#5a1a00'], ['#ff6a6a', OL]];
     rows.forEach((r, j) => { for (let i = 0; i < 11; i++) { const s = i < 10 ? String(i) : '+'; x.lineWidth = 4; x.strokeStyle = r[1]; x.strokeText(s, i * cw + cw / 2, j * ch + ch / 2 + 1); x.fillStyle = r[0]; x.fillText(s, i * cw + cw / 2, j * ch + ch / 2 + 1); } });
-    return (DIG[dpr] = { c, cw, ch, k: dpr, adv: 9.5 });
+    return (digLast = DIG[dpr] = { c, cw, ch, k: dpr, adv: 9.5 });
   }
 
   // ------------------------------------------------------------------ main
@@ -418,15 +454,30 @@
     resize();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
     if (ro) ro.observe(el); else root.addEventListener('resize', resize);
+    // build the ground chunks around the start position (and worldart's prop stamps) now, so frame 1 has no paint spike
+    if (HK.worldart && HK.worldart.prewarm) {
+      try { const h0 = R.hero; HK.worldart.prewarm(stage, h0.x - ww / 2, h0.y - wh / 2, ww, wh, dpr * Z); } catch (e) { /* optional */ }
+    }
 
     if (HK.art && HK.art.setPixelScale) { try { HK.art.setPixelScale(ctx, dpr * Z); } catch (e) { /* optional */ } }
-    // Pre-build the horde's frame atlas in small idle slices so new enemy types don't hitch mid-fight.
+    // Horde = our own trimmed frame atlas (built from drawChar, then HK.art.clearCache() frees charart's copy).
+    // Measured against HK.art.drawCharFast + charart's sprite cache at minute 8.5 (400 enemies, CPU x4, horde-only
+    // frame incl. raster): atlas 29.6 ms/frame with ~30 MB of sprites, drawCharFast 35.3 ms/frame with ~38 MB.
+    // Hero, bosses, summons and the boss marker use drawCharFast when it exists (positional, no options objects).
+    const HASFAST = !!(HK.art && HK.art.drawCharFast && HK.art.ANIM);
+    const ST_MOVE = HASFAST ? HK.art.ANIM.MOVE : 1, ST_IDLE = HASFAST ? HK.art.ANIM.IDLE : 0, ST_STUN = HASFAST ? HK.art.ANIM.STUN : 4;
+    // Pre-build the horde's frames in small idle slices so new enemy types don't hitch mid-fight.
     const warmQ = [['pip', 30], ['imp', 30], ['drone', 30], ['skelly', 34], ['goo', 38], ['bot', 38]];
     try {
       const P = HK.run.stagePool && HK.run.stagePool(R.stageIndex || 0);
       if (P) { (P.common || []).forEach(c => warmQ.push([c.id, 44])); (P.rare || []).forEach(c => warmQ.push([c.id, 62])); }
     } catch (e) { /* optional */ }
-    let warmTimer = 0;
+    let warmTimer = 0, artBuilds = -1;
+    // drop charart's sprite cache once the atlas has copied what it needs (hero/boss sheets rebuild on demand)
+    function trimArt(minBytes) {
+      if (!HK.art.clearCache) return;
+      try { if (!minBytes || (HK.art.cacheStats && HK.art.cacheStats().bytes > minBytes)) { HK.art.clearCache(); artBuilds = atlasBuilds; } } catch (e) { /* optional */ }
+    }
     const warmStep = () => {
       warmTimer = 0;
       if (!alive || !warmQ.length) return;
@@ -436,6 +487,7 @@
         try { enemyFrame(id, size < 20 ? 20 : Math.round(size / 4) * 4, 1, 0, dpr * Z); } catch (e) { /* skip */ }
       }
       if (warmQ.length) warmTimer = setTimeout(warmStep, 30);
+      else trimArt(0);
     };
     warmTimer = setTimeout(warmStep, 60);
 
@@ -789,7 +841,7 @@
 
     // ---------------- render
     const vis = [];
-    const byY = (a, b) => a.y - b.y;
+    const byY = (a, b) => (a.y < b.y ? -1 : a.y > b.y ? 1 : 0);
     const GROUND_KINDS = { zone: 1, aura: 1, mine: 1, nova: 1, puddle: 1 };
 
     function drawGround(camX, camY) {
@@ -883,7 +935,10 @@
           ctx.restore(); break;
         }
         case 'summon': {
-          try { HK.art.drawChar(ctx, 'pip', x, y, 30, { side: 'p', t: t + (s.i || 0) * 0.3, moving: true, face: s.ang > 1 ? -1 : 1 }); } catch (err) { /* art error */ }
+          try {
+            if (HASFAST) HK.art.drawCharFast(ctx, 'pip', x, y, 30, 'p', t + (s.i || 0) * 0.3, 0, s.ang > 1 ? -1 : 1, ST_MOVE, dpr * Z);
+            else HK.art.drawChar(ctx, 'pip', x, y, 30, { side: 'p', t: t + (s.i || 0) * 0.3, moving: true, face: s.ang > 1 ? -1 : 1 });
+          } catch (err) { /* art error */ }
           break;
         }
         case 'orbit': {
@@ -938,48 +993,66 @@
       } else drawShotFallback(s, t);
     }
 
+    let waOk = true;   // a throwing worldart gem/pickup painter falls back to the built-in sprites for the rest of the run
     function drawGem(g, t) {
       const wa = HK.worldart;
-      if (wa && wa.drawGem) { wa.drawGem(ctx, g.x, g.y, g.size || 1, t); return; }
+      if (wa && wa.drawGem && waOk) { try { wa.drawGem(ctx, g.x, g.y, g.size || 1, t); return; } catch (e) { waOk = false; } }
       const sp = gemSprite(g.size || 1, dpr), b = Math.sin(t * 4 + g.x * 0.05) * 1.5;
       ctx.drawImage(sp.c, g.x - sp.S / 2, g.y - sp.S / 2 - 3 + b, sp.S, sp.S);
     }
     function drawPickup(p, t) {
       const wa = HK.worldart;
-      if (wa && wa.drawPickup) { wa.drawPickup(ctx, p.kind, p.x, p.y, t); return; }
+      if (wa && wa.drawPickup && waOk) { try { wa.drawPickup(ctx, p.kind, p.x, p.y, t); return; } catch (e) { waOk = false; } }
       const sp = pickupSprite(p.kind, dpr), b = Math.sin(t * 3 + p.x) * 2.5;
       ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + sp.S * 0.35, sp.S * 0.32, sp.S * 0.11, 0, 0, TAU); ctx.fill();
       if (p.kind === 'chest') { ctx.globalAlpha = 0.35 + 0.15 * Math.sin(t * 3); ctx.fillStyle = '#ffe48a'; ctx.beginPath(); ctx.arc(p.x, p.y - 4, 30, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
       ctx.drawImage(sp.c, p.x - sp.S / 2, p.y - sp.S / 2 - 4 + b, sp.S, sp.S);
     }
 
-    function drawEnemy(e, t) {
-      const size = e.size || (e.r || 12) * 3;
+    // overlays (elite glow, crown, boss aura) are sprites in the same atlas pages as the horde, alpha baked in: one 1:1
+    // drawImage from the texture already bound, no paths, no strings, no state changes
+    function ellA(col, x, y, rx, ry, alpha, k) {
+      const r = atlasEll(col, rx, ry, alpha, k);
+      ctx.drawImage(r.c, r.sx, r.sy, r.sw, r.sh, x - r.w / 2, y - r.h / 2, r.w, r.h);
+    }
+    // Ground marks under the whole horde, drawn before it: every slowed enemy's sticky puddle goes into ONE path and one
+    // fill (the per-draw cost, not the pixels, dominated: 400 separate overlays cost ~11 ms/frame at CPU x4), and
+    // overlapping puddles merge into one goo pool. Elite glows (few) are atlas sprites.
+    function drawGroundMarks(k) {
+      let ns = 0;
+      ctx.beginPath();
+      for (let i = 0; i < vis.length; i++) {
+        const e = vis[i], size = e.size || (e.r || 12) * 3;
+        if (e.boss || size > 88) continue;
+        const cy = e.y + size * 0.1;
+        if (e.elite) ellA(e.tint || '#ffd34d', e.x, cy, size * 0.4, size * 0.13, 0.5, k);
+        if (e.slowT > 0) { const rx = size * 0.48; ctx.moveTo(e.x + rx, cy); ctx.ellipse(e.x, cy, rx, size * 0.17, 0, 0, TAU); ns++; }
+      }
+      if (ns) { ctx.globalAlpha = 0.75; ctx.fillStyle = '#58c4ff'; ctx.fill(); ctx.globalAlpha = 1; }
+    }
+    function drawEnemy(e, t, k) {
+      const size = e.size || (e.r || 12) * 3, ex = e.x, ey = e.y;
       if (e.boss || size > 88) {
-        // boss: direct draw (few on screen) + menacing aura
-        ctx.globalAlpha = 0.35 + 0.1 * Math.sin(t * 3); ctx.fillStyle = e.tint || '#ff3d6a';
-        ctx.beginPath(); ctx.ellipse(e.x, e.y + size * 0.1, size * 0.42, size * 0.14, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
-        try { HK.art.drawChar(ctx, e.id, e.x, e.y, size, { side: 'e', t: t + (e.max % 7), moving: !(e.stunT > 0), face: R.hero.x > e.x ? 1 : -1, hurt: e.hurtT > 0 ? Math.min(1, e.hurtT * 6) : 0, stunned: e.stunT > 0 }); } catch (err) { /* art error */ }
+        // boss: pulsing aura + full animation (stun stars, hurt fade); few on screen, drawn directly
+        ctx.globalAlpha = 0.35 + 0.1 * Math.sin(t * 3);
+        ellA(e.tint || '#ff3d6a', ex, ey + size * 0.1, size * 0.42, size * 0.14, 1, k);
+        ctx.globalAlpha = 1;
+        const stun = e.stunT > 0, face = R.hero.x > ex ? 1 : -1, hurt = e.hurtT > 0 ? (e.hurtT * 6 > 1 ? 1 : e.hurtT * 6) : 0;
+        try {
+          if (HASFAST) HK.art.drawCharFast(ctx, e.id, ex, ey, size, 'e', t + (e.max % 7), hurt, face, stun ? ST_STUN : ST_MOVE, k);
+          else HK.art.drawChar(ctx, e.id, ex, ey, size, { side: 'e', t: t + (e.max % 7), moving: !stun, face, hurt, stunned: stun });
+        } catch (err) { /* art error */ }
         return;
       }
-      if (e.elite) {
-        ctx.globalAlpha = 0.5; ctx.fillStyle = e.tint || '#ffd34d';
-        ctx.beginPath(); ctx.ellipse(e.x, e.y + size * 0.1, size * 0.4, size * 0.13, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
-      }
       const sq = size < 20 ? 20 : (Math.round(size / 4) * 4);
-      const face = e.face != null ? (e.face > 0 ? 1 : -1) : (R.hero.x > e.x ? 1 : -1);
+      const face = e.face != null ? (e.face > 0 ? 1 : -1) : (R.hero.x > ex ? 1 : -1);
       let fi;
       if (e.hurtT > 0) fi = 6;
       else { const ph = ((e.max || 1) * 0.618 + (e.speed || 1) * 0.37) % 1; fi = Math.floor(((t / WALK_P) + ph) * 6) % 6; }
-      const f = enemyFrame(e.id, sq, face, fi, dpr * Z);
-      ctx.drawImage(f.c, f.sx, f.sy, f.sw, f.sh, e.x + f.ox, e.y + 0.1 * sq + f.oy, f.w, f.h);
-      if (e.slowT > 0) { ctx.globalAlpha = 0.35; ctx.fillStyle = '#7fd3ff'; ctx.beginPath(); ctx.ellipse(e.x, e.y - sq * 0.3, sq * 0.33, sq * 0.42, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
-      if (e.elite) {
-        // little crown so elites read at a glance
-        const cx = e.x, cy = e.y - sq * 0.95;
-        ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = OL; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.moveTo(cx - 7, cy + 4); ctx.lineTo(cx - 8, cy - 4); ctx.lineTo(cx - 3, cy); ctx.lineTo(cx, cy - 6); ctx.lineTo(cx + 3, cy); ctx.lineTo(cx + 8, cy - 4); ctx.lineTo(cx + 7, cy + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
+      const f = enemyFrame(e.id, sq, face, fi, k);
+      ctx.drawImage(f.c, f.sx, f.sy, f.sw, f.sh, ex + f.ox, ey + 0.1 * sq + f.oy, f.w, f.h);
+      // little crown so elites read at a glance
+      if (e.elite) { const c = atlasCrown(k); ctx.drawImage(c.c, c.sx, c.sy, c.sw, c.sh, ex - 10, ey - sq * 0.95 - 8, c.w, c.h); }
     }
 
     function drawHero(t, moving) {
@@ -992,7 +1065,11 @@
       ctx.restore();
       const inv = h.inv && h.inv.t > 0 ? Math.min(1, h.inv.t * 2) : 0;
       const dead = R.over && !R.won;
-      try { HK.art.drawChar(ctx, heroId, x, y, size, { side: 'p', t, moving: moving && !dead, face: h.face || 1, hurt: dead ? 0.6 : inv * 0.8, stunned: dead }); } catch (err) { /* art error */ }
+      try {
+        const hu = dead ? 0.6 : inv * 0.8, fc = h.face || 1;
+        if (HASFAST) HK.art.drawCharFast(ctx, heroId, x, y, size, 'p', t, hu, fc, dead ? ST_STUN : moving ? ST_MOVE : ST_IDLE, dpr * Z);
+        else HK.art.drawChar(ctx, heroId, x, y, size, { side: 'p', t, moving: moving && !dead, face: fc, hurt: hu, stunned: dead });
+      } catch (err) { /* art error */ }
       // hp bar
       const f = Math.max(0, Math.min(1, h.hp / (h.max || 1))), bw = 44, bx = x - bw / 2, by = y + 14;
       ctx.fillStyle = OL; ctx.beginPath(); ctx.roundRect(bx - 2, by - 2, bw + 4, 9, 4.5); ctx.fill();
@@ -1068,12 +1145,16 @@
     }
     const EP = { x: 0, y: 0, a: 0 };
     function offscreen(sx, sy) { return !(sx > -10 && sx < vw + 10 && sy > 40 && sy < vh + 10); }
+    // markers are set up with setTransform (screen space, scale dpr) instead of nested save/restore
     function marker(p, ring, r) {
-      ctx.save(); ctx.translate(p.x, p.y);
+      const c = Math.cos(p.a) * dpr, sn = Math.sin(p.a) * dpr, tx = p.x * dpr, ty = p.y * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, tx, ty);
       ctx.fillStyle = '#1c1526d8'; ctx.strokeStyle = ring; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.save(); ctx.rotate(p.a); ctx.fillStyle = ring; ctx.strokeStyle = OL; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(r + 12, 0); ctx.lineTo(r, -9); ctx.lineTo(r, 9); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.setTransform(c, sn, -sn, c, tx, ty);
+      ctx.fillStyle = ring; ctx.strokeStyle = OL; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(r + 12, 0); ctx.lineTo(r, -9); ctx.lineTo(r, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.setTransform(dpr, 0, 0, dpr, tx, ty);
     }
     function drawEdgeMarkers(camX, camY) {
       const top = Math.min(150, vh * 0.2);
@@ -1084,16 +1165,20 @@
         const p = edgePoint(sx, sy, top);
         marker(p, '#ffd34d', 17);
         const sp = pickupSprite('chest', dpr); ctx.drawImage(sp.c, -13, -14, 26, 26);
-        ctx.restore();
       }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const b = R.boss;
       if (!b || b.hp <= 0) return;
       const sx = (b.x - camX) * Z, sy = (b.y - camY) * Z;
       if (!offscreen(sx, sy)) return;
       const p = edgePoint(sx, sy, top);
+      ctx.save();
       marker(p, '#ff5a6a', 22);
       ctx.beginPath(); ctx.arc(0, 0, 19, 0, TAU); ctx.clip();
-      try { HK.art.drawChar(ctx, b.id, 0, 12, 44, { side: 'e', t: vt, moving: true, face: sx > vw / 2 ? 1 : -1 }); } catch (err) { /* art error */ }
+      try {
+        if (HASFAST) HK.art.drawCharFast(ctx, b.id, 0, 12, 44, 'e', vt, 0, sx > vw / 2 ? 1 : -1, ST_MOVE, dpr);
+        else HK.art.drawChar(ctx, b.id, 0, 12, 44, { side: 'e', t: vt, moving: true, face: sx > vw / 2 ? 1 : -1 });
+      } catch (err) { /* art error */ }
       ctx.restore();
     }
     let vig = null;
@@ -1139,7 +1224,8 @@
       for (let i = 0; i < en.length; i++) { const e = en[i]; const m = (e.size || 40); if (e.x + m < x0 || e.x - m > x1 || e.y + m * 0.3 < y0 || e.y - m > y1) continue; vis.push(e); }
       vis.sort(byY);
       // the hero is always drawn above the crowd so the player never loses track of themselves
-      for (let i = 0; i < vis.length; i++) drawEnemy(vis[i], t);
+      drawGroundMarks(k);
+      for (let i = 0; i < vis.length; i++) drawEnemy(vis[i], t, k);
       drawHero(t, moving);
       // air shots
       for (let i = 0; i < shots.length; i++) {
@@ -1192,6 +1278,8 @@
       hurtGlow = Math.max(0, hurtGlow - dt * 1.6);
       levelGlow = Math.max(0, levelGlow - dt * 1.5);
       updateHUD(false);
+      // new enemy types built into the atlas mid-run also filled charart's cache: trim it now and then
+      if (artBuilds >= 0 && artBuilds !== atlasBuilds && (frameN & 127) === 0) trimArt(16 << 20);
       render(pendT > 0 ? dt : rdt, running && (mx !== 0 || my !== 0));
       if (syncFlush) ctx.getImageData(0, 0, 1, 1);
       frameMs += performance.now() - t0; frameN++;
@@ -1215,6 +1303,7 @@
     stop.perf = () => { const r = { avgMs: frameN ? frameMs / frameN : 0, frames: frameN }; frameMs = 0; frameN = 0; return r; };
     stop.pause = openPause;
     stop.syncFlush = (on) => { syncFlush = !!on; };
+    stop.mem = () => ({ atlasPages: pages.length, atlasMB: pages.length * PAGE_W * PAGE_H * 4 / 1048576, art: HK.art.cacheStats ? HK.art.cacheStats() : null });
     HK.runui.current = stop;
     return stop;
   }
