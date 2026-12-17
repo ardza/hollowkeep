@@ -1,179 +1,243 @@
-/* Mashup Mayhem: progression, save, stages, chests. No DOM. */
+/* Mashup Mayhem: Survivors. Progression + save: heroes, summons, permanent upgrades, stages, best times. No DOM. */
 (function (root) {
   'use strict';
   const HK = (root.HK = root.HK || {});
-  const KEY = 'mashup.v1';
-  const CH = () => HK.cards;
+  const KEY = 'mashup.surv.v1';
 
-  // ---------- small deterministic helpers ----------
-  function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  // ---------------------------------------------------------------- helpers
+  function hash(str) { let h = 2166136261; str = String(str); for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-  const chars = () => (CH() && CH().CHARACTERS) || [];
-  const spells = () => (CH() && CH().SPELLS) || [];
-  const all = () => chars().concat(spells());
-  const byId = id => all().find(c => c.id === id);
+  const heroes = () => (HK.cards && HK.cards.CHARACTERS) || [];
+  const byId = id => heroes().find(c => c.id === id) || null;
+  const RARITIES = ['common', 'rare', 'epic', 'legendary'];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  // ---------- starter deck: 8 cheap, varied commons + 1 spell ----------
-  function starter() {
-    const cs = chars().filter(c => c.rarity === 'common').slice().sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
-    const want = ['tank', 'melee', 'ranged', 'swarm', 'support', 'melee', 'ranged', 'assassin', 'siege'];
-    const out = [];
-    want.forEach(role => { const c = cs.find(x => x.role === role && x.cost <= 4 && !out.includes(x.id)); if (c && out.length < 7) out.push(c.id); });
-    cs.forEach(c => { if (out.length < 7 && !out.includes(c.id) && c.cost <= 4) out.push(c.id); });
-    const sp = spells().filter(s => s.rarity === 'common').sort((a, b) => a.cost - b.cost)[0] || spells()[0];
-    if (sp) out.push(sp.id);
-    cs.forEach(c => { if (out.length < 8 && !out.includes(c.id)) out.push(c.id); });
-    return out.slice(0, 8);
+  // ---------------------------------------------------------------- starters: one per role flavour
+  const STARTER_PREF = ['a_weegee', 'a_tetromino_tim', 'b_red_hoodie', 'a_ash_catchem', 'a_hissy_cube', 'b_bugsy_bunions'];
+  function starters() {
+    const out = STARTER_PREF.filter(id => { const c = byId(id); return c && c.rarity === 'common'; });
+    const roles = ['melee', 'tank', 'ranged', 'support', 'siege', 'assassin', 'swarm'];
+    const commons = heroes().filter(c => c.rarity === 'common').sort((a, b) => a.id.localeCompare(b.id));
+    roles.forEach(r => { if (out.length >= 6) return; if (out.some(id => (byId(id) || {}).role === r)) return; const c = commons.find(x => x.role === r && !out.includes(x.id)); if (c) out.push(c.id); });
+    commons.forEach(c => { if (out.length < 6 && !out.includes(c.id)) out.push(c.id); });
+    return out.slice(0, 6);
   }
 
-  // ---------- stages: 60, a boss every 10 ----------
-  const GANG = ['Posse', 'Crew', 'Syndicate', 'Fan Club', 'Book Club', 'Bowling League', 'Support Group', 'Homeowners Association', 'Group Chat', 'Tribute Band'];
-  const ARENAS = ['cul_de_sac', 'food_court', 'haunted_mall', 'space_dump', 'volcano_spa', 'retro_arcade'];
-  const TAUNTS = ['We brought snacks. None for you.', 'Our lawyer says this is fine.', 'We practised in a mirror.', 'Prepare to be mildly inconvenienced.',
-    'This is our final form. Probably.', 'We read the manual. Twice.', 'Nothing personal. Okay, a bit personal.', 'Your deck smells of participation trophies.',
-    'We were promised there would be cake.', 'Somebody call our agent.', 'We came here to fight and eat nachos. We are out of nachos.', 'You are the side quest.'];
-  let STAGES = null;
-  function buildStages() {
-    const cs = chars(); if (!cs.length) return [];
-    const fr = {}; cs.forEach(c => { (fr[c.franchise] = fr[c.franchise] || []).push(c); });
-    const frs = Object.keys(fr).sort();
-    const r = rng(1234567);
-    const out = [];
-    for (let n = 1; n <= 60; n++) {
-      const boss = n % 10 === 0;
-      const f = frs[Math.floor(r() * frs.length)];
-      const lvl = Math.min(10, 1 + Math.floor((n - 1) / 6));
-      const ai = Math.min(10, 1 + Math.floor((n - 1) / 6) + (boss ? 1 : 0));
-      // deck: themed core from the franchise, filled with sensible picks; bosses lean on legendaries
-      const pool = cs.filter(c => n >= 8 || c.rarity === 'common' || c.rarity === 'rare');
-      const deck = [];
-      const add = c => { if (c && deck.length < 8 && !deck.includes(c.id)) deck.push(c.id); };
-      (fr[f] || []).filter(c => pool.includes(c)).sort(() => r() - 0.5).slice(0, 4).forEach(add);
-      if (boss) cs.filter(c => c.rarity === 'legendary').sort(() => r() - 0.5).slice(0, 1 + Math.floor(n / 20)).forEach(add);
-      const roles = ['tank', 'ranged', 'swarm', 'support', 'melee', 'siege', 'assassin', 'melee'];
-      roles.forEach(role => add(pool.filter(c => c.role === role && !deck.includes(c.id))[Math.floor(r() * 6)]));
-      if (spells().length && deck.length >= 8) deck[7] = spells()[Math.floor(r() * spells().length)].id;
-      while (deck.length < 8) add(pool[Math.floor(r() * pool.length)]);
-      const lead = byId(deck[0]);
-      const name = boss ? 'BOSS: ' + (cs.filter(c => c.rarity === 'legendary')[(n / 10 - 1) % Math.max(1, cs.filter(c => c.rarity === 'legendary').length)] || lead).name
-                        : 'The ' + (f || 'Mystery') + ' ' + GANG[n % GANG.length];
-      out.push({ n, name, foeName: name, boss, arena: ARENAS[Math.floor((n - 1) / 10) % ARENAS.length], ai, level: lvl,
-        deck: deck.map(id => ({ id, level: lvl })), taunt: TAUNTS[n % TAUNTS.length],
-        reward: { chest: boss ? (n % 20 === 0 ? 'legendary' : 'magic') : n < 8 ? 'wood' : n < 25 ? 'silver' : 'gold', gold: 15 + n * 4 } });
-    }
+  // ---------------------------------------------------------------- stages: the six arenas
+  const STAGE_DEF = [
+    ['cul_de_sac', 'Cul-de-Sac', 'Freshly mowed lawns and very nosy neighbours.', 1.0],
+    ['food_court', 'Food Court', 'Sticky tiles, a river of soda, zero napkins.', 1.25],
+    ['haunted_mall', 'Haunted Mall', 'Closed since 1997. The mannequins disagree.', 1.55],
+    ['space_dump', 'Space Dump', 'Where satellites go to retire. Loudly.', 1.9],
+    ['volcano_spa', 'Volcano Spa', 'Hot springs, cucumber slices, mild eruptions.', 2.3],
+    ['retro_arcade', 'Retro Arcade', 'Neon, sticky joysticks, final boss energy.', 2.8]
+  ];
+  const STAGES = STAGE_DEF.map(([id, name, desc, mult], i) => {
+    const ar = HK.art && HK.art.ARENAS && HK.art.ARENAS[id];
+    return { index: i, id, arena: id, name: (ar && ar.name) || name, short: name, desc: (ar && ar.desc) || desc, mult, stars: i + 1,
+      clearGold: 150 + 100 * i, reward: i % 2 === 0 ? 'epic' : 'legendary' };
+  });
+
+  // ---------------------------------------------------------------- permanent upgrades
+  const UPGRADES = [
+    { id: 'might',  name: 'Gym Membership',    stat: 'Damage',       per: 0.05, unit: '%', max: 5, base: 150, desc: 'Every weapon hits harder.' },
+    { id: 'maxhp',  name: 'Extra Snacks',      stat: 'Max HP',       per: 10,   unit: '',  max: 5, base: 120, desc: 'More health at the start of every run.' },
+    { id: 'speed',  name: 'Fresh Sneakers',    stat: 'Move speed',   per: 0.04, unit: '%', max: 5, base: 120, desc: 'Run away faster. With style.' },
+    { id: 'magnet', name: 'Fridge Magnet',     stat: 'Pickup range', per: 0.15, unit: '%', max: 5, base: 90,  desc: 'XP gems and gold come to you.' },
+    { id: 'luck',   name: 'Lucky Sock',        stat: 'Luck',         per: 0.05, unit: '%', max: 5, base: 160, desc: 'Better level-up choices and drops.' },
+    { id: 'growth', name: 'Self-Help Book',    stat: 'XP gain',      per: 0.05, unit: '%', max: 5, base: 160, desc: 'Level up quicker.' },
+    { id: 'revive', name: 'Spare Life (Used)', stat: 'Revives',      per: 1,    unit: '',  max: 2, base: 900, desc: 'Get back up once with half HP.' }
+  ];
+  const COST_STEPS = [1, 2, 3.5, 5.5, 8];
+  const upgDef = id => UPGRADES.find(u => u.id === id);
+  const stepCost = (u, l) => Math.round(u.base * COST_STEPS[Math.min(l, COST_STEPS.length - 1)] / 10) * 10;
+  function upgradeCost(id) {
+    const u = upgDef(id); if (!u) return null;
+    const l = st().upgrades[id] || 0;
+    return l >= u.max ? null : stepCost(u, l);
+  }
+  function upgradeValue(id, level) { const u = upgDef(id); return u ? u.per * (level == null ? (st().upgrades[id] || 0) : level) : 0; }
+  function fmtUpgrade(id, level) {
+    const u = upgDef(id); if (!u) return '';
+    const v = upgradeValue(id, level);
+    return u.unit === '%' ? '+' + Math.round(v * 100) + '%' : '+' + v;
+  }
+  function buyUpgrade(id) {
+    const c = upgradeCost(id); if (c == null || S.gold < c) return false;
+    S.gold -= c; S.upgrades[id] = (S.upgrades[id] || 0) + 1; S.stats.goldSpent += c; save(); return true;
+  }
+  function refundUpgrades() {
+    let back = 0;
+    UPGRADES.forEach(u => { const l = st().upgrades[u.id] || 0; for (let k = 0; k < l; k++) back += stepCost(u, k); S.upgrades[u.id] = 0; });
+    S.gold += back; S.stats.goldSpent = Math.max(0, S.stats.goldSpent - back); save(); return back;
+  }
+
+  // ---------------------------------------------------------------- summons
+  const SUMMON_COST = 300, SUMMON10_COST = 2700;
+  const ODDS = { common: 60, rare: 28, epic: 10, legendary: 2 };
+  const DUP_GOLD = { common: 60, rare: 120, epic: 250, legendary: 500 };
+  function rollRarity(r, min) {
+    const tot = RARITIES.reduce((a, k) => a + ODDS[k], 0); let x = r() * tot, out = 'common';
+    for (const k of RARITIES) { if ((x -= ODDS[k]) < 0) { out = k; break; } }
+    if (min && RARITIES.indexOf(out) < RARITIES.indexOf(min)) out = min;
     return out;
   }
-  function stages() { if (!STAGES || !STAGES.length) STAGES = buildStages(); return STAGES; }
+  function grant(id) {
+    const c = byId(id); if (!c) return null;
+    const isNew = !S.unlocked.includes(id);
+    const out = { id, name: c.name, rarity: c.rarity, isNew, gold: 0 };
+    if (isNew) S.unlocked.push(id); else { out.gold = DUP_GOLD[c.rarity] || 50; S.gold += out.gold; }
+    return out;
+  }
+  function pickHero(r, rarity) {
+    let pool = heroes().filter(c => c.rarity === rarity);
+    if (!pool.length) pool = heroes();
+    const fresh = pool.filter(c => !S.unlocked.includes(c.id));
+    // a gentle nudge towards new faces: a duplicate is rerolled some of the time
+    if (fresh.length && r() < 0.4) pool = fresh;
+    return pool[Math.floor(r() * pool.length)];
+  }
+  function summon(n, seed) {
+    st();
+    n = n === 10 ? 10 : 1;
+    const cost = n === 10 ? SUMMON10_COST : SUMMON_COST;
+    if (S.gold < cost) return null;
+    S.gold -= cost; S.stats.goldSpent += cost;
+    const r = rng(seed == null ? ((Date.now() ^ hash('s' + S.stats.summons)) >>> 0) : seed);
+    const res = [];
+    for (let i = 0; i < n; i++) {
+      const rar = rollRarity(r, n === 10 && i === n - 1 ? 'epic' : null);
+      S.stats.summons++;
+      res.push(grant(pickHero(r, rar).id));
+    }
+    save();
+    return { n, cost, results: res, goldBack: res.reduce((a, x) => a + x.gold, 0) };
+  }
 
-  // ---------- state ----------
+  // ---------------------------------------------------------------- milestones (free heroes)
+  const MILESTONES = [
+    { id: 'surv3',   text: 'Survive 3:00 in any stage',     reward: 'rare', test: (s, run) => !!run && run.time >= 180 },
+    { id: 'surv5',   text: 'Survive 5:00 in any stage',     reward: 'rare', test: (s, run) => !!run && run.time >= 300 },
+    { id: 'kills2k', text: 'Defeat 2,000 baddies in total', reward: 'epic', test: s => s.stats.kills >= 2000 },
+    { id: 'lvl30',   text: 'Reach level 30 in one run',     reward: 'epic', test: (s, run) => !!run && run.level >= 30 }
+  ].concat(STAGES.map(sg => ({ id: 'clear_' + sg.id, text: 'Clear ' + sg.short, reward: sg.reward, stage: sg.index, test: s => s.cleared.includes(sg.id) })));
+  function milestoneHero(m) {
+    const r = rng(hash(m.id + '|' + S.unlocked.length));
+    const i = RARITIES.indexOf(m.reward);
+    const order = RARITIES.slice(i).concat(RARITIES.slice(0, i).reverse());
+    for (const rar of order) { const pool = heroes().filter(c => c.rarity === rar && !S.unlocked.includes(c.id)); if (pool.length) return pool[Math.floor(r() * pool.length)]; }
+    const any = heroes().filter(c => c.rarity === m.reward); return any[Math.floor(r() * any.length)] || heroes()[0];
+  }
+  function checkMilestones(run) {
+    const got = [];
+    MILESTONES.forEach(m => {
+      if (S.milestones[m.id] || !m.test(S, run)) return;
+      const c = milestoneHero(m); if (!c) return;
+      const g = grant(c.id); S.milestones[m.id] = c.id;
+      got.push(Object.assign({ milestone: m.id, text: m.text }, g));
+    });
+    return got;
+  }
+  const milestoneDone = id => !!st().milestones[id];
+
+  // ---------------------------------------------------------------- state
   let S = null;
   function fresh() {
-    const st = { v: 1, gold: 100, gems: 0, trophies: 0, stage: 0, coll: {}, deck: [], chests: [{ type: 'wood' }], stats: { wins: 0, losses: 0, played: 0, best: 0 }, seen: {} };
-    const d = starter();
-    d.forEach(id => { st.coll[id] = { level: 1, count: 0 }; });
-    st.deck = d.slice();
-    return st;
+    const sts = starters();
+    return { v: 1, gold: 150, gems: 0, unlocked: sts.slice(), hero: sts[0] || (heroes()[0] || {}).id, stage: 0, sel: 0, best: {}, cleared: [],
+      upgrades: { might: 0, maxhp: 0, speed: 0, magnet: 0, luck: 0, growth: 0, revive: 0 }, milestones: {}, seen: {},
+      stats: { runs: 0, wins: 0, kills: 0, bestLevel: 0, timePlayed: 0, summons: 0, goldEarned: 0, goldSpent: 0 } };
+  }
+  function repair(j) {
+    const f = fresh();
+    const s = Object.assign({}, f, j);
+    s.upgrades = Object.assign({}, f.upgrades, j.upgrades || {});
+    s.stats = Object.assign({}, f.stats, j.stats || {});
+    s.best = j.best && typeof j.best === 'object' ? j.best : {};
+    s.milestones = j.milestones && typeof j.milestones === 'object' ? j.milestones : {};
+    s.seen = j.seen && typeof j.seen === 'object' ? j.seen : {};
+    s.cleared = Array.isArray(j.cleared) ? j.cleared : [];
+    s.unlocked = Array.isArray(j.unlocked) ? j.unlocked.filter(id => byId(id)) : f.unlocked;
+    if (!s.unlocked.length) s.unlocked = f.unlocked;
+    if (!s.unlocked.includes(s.hero)) s.hero = s.unlocked[0];
+    s.gold = Math.max(0, Math.floor(+s.gold || 0));
+    s.stage = clamp(Math.floor(+s.stage || 0), 0, STAGES.length - 1);
+    s.sel = clamp(Math.floor(+s.sel || 0), 0, s.stage);
+    UPGRADES.forEach(u => { s.upgrades[u.id] = clamp(Math.floor(+s.upgrades[u.id] || 0), 0, u.max); });
+    return s;
   }
   function load() {
-    try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); S = j && j.v === 1 ? j : fresh(); } catch (e) { S = fresh(); }
-    // repair: deck must be 8 owned cards
-    S.deck = S.deck.filter(id => S.coll[id] && byId(id));
-    if (S.deck.length < 8) Object.keys(S.coll).forEach(id => { if (S.deck.length < 8 && !S.deck.includes(id) && byId(id)) S.deck.push(id); });
+    let j = null;
+    try { j = JSON.parse((root.localStorage && root.localStorage.getItem(KEY)) || 'null'); } catch (e) { j = null; }
+    S = j && j.v === 1 ? repair(j) : fresh();
     api.state = S; return S;
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } }
+  function save() { try { if (root.localStorage) root.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } }
   function reset() { S = fresh(); api.state = S; save(); return S; }
+  function st() { if (!S) load(); return S; }
 
-  // ---------- cards ----------
-  const owned = id => !!S.coll[id];
-  const cardLevel = id => (S.coll[id] ? S.coll[id].level : 0);
-  function canUpgrade(id) {
-    const c = S.coll[id]; if (!c) return { ok: false };
-    if (c.level >= CH().MAX_LEVEL) return { ok: false, max: true, copies: 0, gold: 0 };
-    const copies = CH().copiesNeeded(c.level), gold = CH().upgradeGold(c.level);
-    return { ok: c.count >= copies && S.gold >= gold, copies, gold, have: c.count, enoughCopies: c.count >= copies };
-  }
-  function upgrade(id) {
-    const u = canUpgrade(id); if (!u.ok) return false;
-    const c = S.coll[id]; c.count -= u.copies; S.gold -= u.gold; c.level++; save(); return true;
-  }
-  function setDeck(ids) {
-    if (!Array.isArray(ids) || ids.length !== 8 || new Set(ids).size !== 8 || !ids.every(owned)) return false;
-    S.deck = ids.slice(); save(); return true;
-  }
-  const deckCards = () => S.deck.map(id => ({ id, level: cardLevel(id) }));
+  // ---------------------------------------------------------------- heroes and stages
+  const isUnlocked = id => st().unlocked.includes(id);
+  function selectHero(id) { if (!isUnlocked(id)) return false; S.hero = id; save(); return true; }
+  const hero = () => byId(st().hero) || byId(S.unlocked[0]);
+  const stageUnlocked = i => i >= 0 && i < STAGES.length && i <= st().stage;
+  function selectStage(i) { if (!stageUnlocked(i)) return false; S.sel = i; save(); return true; }
+  const stage = () => STAGES[clamp(st().sel, 0, STAGES.length - 1)];
+  const bestTime = i => { const s = STAGES[i]; return s ? (st().best[s.id] || 0) : 0; };
+  const isCleared = i => { const s = STAGES[i]; return !!s && st().cleared.includes(s.id); };
+  function fmtTime(sec) { sec = Math.max(0, Math.floor(+sec || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
 
-  // ---------- chests ----------
-  const CHESTS = {
-    wood:      { name: 'Cardboard Box',     drops: 3,  gold: [15, 30],   weights: { common: 80, rare: 18, epic: 2, legendary: 0 } },
-    silver:    { name: 'Lunchbox',          drops: 5,  gold: [30, 60],   weights: { common: 70, rare: 24, epic: 5, legendary: 1 } },
-    gold:      { name: 'Treasure Cooler',   drops: 8,  gold: [60, 120],  weights: { common: 60, rare: 28, epic: 10, legendary: 2 } },
-    magic:     { name: 'Suspicious Crate',  drops: 12, gold: [120, 220], weights: { common: 45, rare: 33, epic: 18, legendary: 4 }, guarantee: 'epic' },
-    legendary: { name: 'Golden Fridge',     drops: 10, gold: [200, 400], weights: { common: 40, rare: 30, epic: 20, legendary: 10 }, guarantee: 'legendary' }
+  // ---------------------------------------------------------------- runs
+  /* meta: upgrade LEVELS (0..5, revive 0..2); metaValues: the same as real bonuses (0.1 = +10%, maxhp flat, revive count) */
+  function metaLevels() { const u = st().upgrades, o = {}; UPGRADES.forEach(d => { o[d.id] = u[d.id] || 0; }); return o; }
+  function metaValues() { const o = {}; UPGRADES.forEach(d => { o[d.id] = upgradeValue(d.id); }); return o; }
+  let lastOpts = null;
+  function runOpts() {
+    const s = st(), sg = stage();
+    lastOpts = { seed: ((Date.now() & 0x7fffffff) ^ Math.imul(s.stats.runs + 1, 2654435761)) >>> 0, heroId: hero().id, stage: sg.id, stageIndex: sg.index,
+      difficulty: sg.mult, meta: metaLevels(), metaValues: metaValues() };
+    return lastOpts;
+  }
+  function recordRun(result, opts) {
+    const s = st(), r = result || {};
+    opts = opts || lastOpts || {};
+    const sg = STAGES.find(x => x.id === opts.stage) || stage();
+    const time = Math.max(0, +(r.time != null ? r.time : r.t) || 0);
+    const kills = Math.max(0, Math.floor(+r.kills || 0)), level = Math.max(1, Math.floor(+r.level || 1));
+    const won = !!r.won, quit = !!(r.quit || r.gaveUp);
+    const runGold = Math.max(0, Math.floor(+r.gold || 0));
+    const timeBonus = Math.floor(time / 60) * Math.round(25 * sg.mult);
+    const killBonus = Math.floor(kills / 10);
+    const clearBonus = won ? sg.clearGold : 0;
+    const total = runGold + timeBonus + killBonus + clearBonus;
+    const prevBest = s.best[sg.id] || 0;
+    const newBest = time >= prevBest + 1;
+    if (newBest) s.best[sg.id] = Math.floor(time);
+    s.gold += total;
+    s.stats.runs++; s.stats.kills += kills; s.stats.timePlayed += Math.floor(time); s.stats.goldEarned += total;
+    s.stats.bestLevel = Math.max(s.stats.bestLevel, level);
+    let unlockedStage = null, firstClear = false;
+    if (won) {
+      s.stats.wins++;
+      if (!s.cleared.includes(sg.id)) { s.cleared.push(sg.id); firstClear = true; }
+      if (sg.index >= s.stage && sg.index + 1 < STAGES.length) { s.stage = sg.index + 1; unlockedStage = STAGES[s.stage]; }
+    }
+    const heroesGot = checkMilestones({ time, kills, level, won });
+    save();
+    lastOpts = null;
+    return { won, quit, time, kills, level, heroId: opts.heroId || r.heroId || s.hero, stage: sg, stageIndex: sg.index,
+      gold: { run: runGold, time: timeBonus, kills: killBonus, clear: clearBonus, total }, totalGold: s.gold,
+      best: Math.max(prevBest, Math.floor(time)), prevBest, newBest: newBest && time > 0, firstClear, unlockedStage, heroes: heroesGot,
+      weapons: Array.isArray(r.weapons) ? r.weapons.slice() : [], passives: Array.isArray(r.passives) ? r.passives.slice() : [], result: r, opts };
+  }
+
+  const api = {
+    KEY, state: null, load, save, reset, byId, starters,
+    STAGES, UPGRADES, MILESTONES, ODDS, DUP_GOLD, SUMMON_COST, SUMMON10_COST, RARITIES,
+    isUnlocked, selectHero, hero, stageUnlocked, selectStage, stage, bestTime, isCleared, fmtTime, milestoneDone,
+    upgradeCost, upgradeValue, fmtUpgrade, buyUpgrade, refundUpgrades,
+    summon, runOpts, recordRun, metaLevels, metaValues
   };
-  const COPIES = { common: [3, 8], rare: [1, 3], epic: [1, 1], legendary: [1, 1] };
-  function openChest(type, seed) {
-    const ch = CHESTS[type] || CHESTS.wood;
-    const r = rng(seed == null ? (Date.now() ^ hash(type)) : seed);
-    const res = { type, name: ch.name, gold: Math.round(ch.gold[0] + r() * (ch.gold[1] - ch.gold[0])), cards: [] };
-    const pickR = () => { const w = ch.weights, tot = w.common + w.rare + w.epic + w.legendary; let x = r() * tot; for (const k of ['common', 'rare', 'epic', 'legendary']) { if ((x -= w[k]) < 0) return k; } return 'common'; };
-    const pool = all();
-    const ownedCount = Object.keys(S.coll).length;
-    for (let i = 0; i < ch.drops; i++) {
-      let rar = i === ch.drops - 1 && ch.guarantee ? ch.guarantee : pickR();
-      let cand = pool.filter(c => c.rarity === rar);
-      if (!cand.length) cand = pool;
-      // early game: favour new cards so the collection grows fast
-      const fresh = cand.filter(c => !owned(c.id));
-      if (fresh.length && (ownedCount < 40 ? r() < 0.75 : r() < 0.35)) cand = fresh;
-      const c = cand[Math.floor(r() * cand.length)];
-      const [a, b] = COPIES[c.rarity] || [1, 1];
-      const n = a + Math.floor(r() * (b - a + 1));
-      const existing = res.cards.find(x => x.id === c.id);
-      if (existing) { existing.count += n; continue; }
-      res.cards.push({ id: c.id, count: n, isNew: !owned(c.id), rarity: c.rarity });
-    }
-    // apply
-    S.gold += res.gold;
-    res.cards.forEach(x => {
-      if (!S.coll[x.id]) S.coll[x.id] = { level: 1, count: x.count - 1 };
-      else S.coll[x.id].count += x.count;
-    });
-    save();
-    return res;
-  }
-  function takeChest(i) { const c = S.chests.splice(i, 1)[0]; save(); return c ? openChest(c.type) : null; }
-
-  // ---------- battles ----------
-  function battleOpts(i) {
-    const st = stages()[i]; if (!st) return null;
-    return { seed: (hash('stage' + i) ^ (S.stats.played * 2654435761)) | 0, arena: st.arena, duration: 180,
-      me: { deck: deckCards(), baseLevel: 1 }, foe: { deck: st.deck.map(d => ({ id: d.id, level: d.level })), baseLevel: 1, ai: st.ai, name: st.name } };
-  }
-  function recordResult(i, result) {
-    const st = stages()[i], out = { won: !!result.won, trophies: 0, gold: 0, chest: null, unlocked: false, stage: i };
-    S.stats.played++;
-    if (result.won) {
-      S.stats.wins++;
-      const first = i >= S.stage;
-      out.trophies = 30 + (st && st.boss ? 20 : 0);
-      out.gold = st ? (first ? st.reward.gold : Math.round(st.reward.gold / 3)) : 10;
-      const chest = st ? (first ? st.reward.chest : 'wood') : 'wood';
-      if (S.chests.length < 4) { S.chests.push({ type: chest }); out.chest = chest; }
-      if (first) { S.stage = Math.min(stages().length - 1, i + 1); out.unlocked = i + 1 < stages().length; }
-    } else {
-      S.stats.losses++;
-      out.trophies = -Math.min(S.trophies, 12);
-      out.gold = 5;
-    }
-    S.trophies += out.trophies; S.gold += out.gold;
-    S.stats.best = Math.max(S.stats.best, S.trophies);
-    save();
-    return out;
-  }
-
-  const api = { state: null, load, save, reset, owned, cardLevel, canUpgrade, upgrade, setDeck, deckCards, CHESTS, openChest, takeChest,
-    get STAGES() { return stages(); }, battleOpts, recordResult, starter, byId };
   HK.meta = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

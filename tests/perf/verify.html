@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#444}</style></head><body>
+<script src="../../js/chars_a.js"></script>
+<script src="../../js/chars_b.js"></script>
+<script src="../../js/cards.js"></script>
+<script src="../../js/charart.js"></script>
+<script>window.artNew = HK.art;</script>
+<script src="/__base/js/charart.js"></script>
+<script>
+/* Correctness check for the drawChar sprite cache: draws every character + token with the new charart.js and with the
+   git-HEAD version, at several sizes/facings/states, and compares pixels. Used by tests/perf/verify.js. */
+window.artOld = HK.art; HK.art = window.artNew;
+const IDS = HK.cards.CHARACTERS.map(c => c.id).concat(HK.cards.TOKENS.map(t => t.id));
+function tile(art, id, size, o, dpr) {
+  const W = Math.ceil(size * 1.9), c = document.createElement('canvas');
+  c.width = W * dpr; c.height = W * dpr;
+  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.fillStyle = '#4d6b3a'; x.fillRect(0, 0, W, W);
+  art.drawChar(x, id, W / 2, W * 0.62, size, o);
+  return c;
+}
+// returns { errors, worst:[...], meanDiff } ; diff = share of pixels whose max channel delta > 48
+window.verify = function (sizes, dpr) {
+  const states = [
+    { name: 'move', o: { side: 'e', t: 0, moving: true } },
+    { name: 'still', o: { side: 'e', t: 0 } },
+    { name: 'move-f4', o: { side: 'e', t: Math.PI / 10, moving: true } },   // exactly frame 4 of the 8-frame walk
+    { name: 'move-q', o: { side: 'e', t: 0.2513274, moving: true } },       // between frames: shows the quantisation
+    { name: 'hurt', o: { side: 'e', t: 0, moving: true, hurt: 0.8 } },
+    { name: 'hero', o: { side: 'p', t: 0, moving: true } },
+    { name: 'stun', o: { side: 'e', t: 0, stunned: true, shield: true } }
+  ];
+  const errors = [], res = [];
+  for (const id of IDS) for (const size of sizes) for (const face of [-1, 1]) for (const s of states) {
+    const o = Object.assign({ face }, s.o);
+    let a, b;
+    try { b = tile(artNew, id, size, Object.assign({}, o), dpr); } catch (e) { errors.push(id + ' ' + size + ' ' + s.name + ': ' + e.message); continue; }
+    a = tile(artOld, id, size, Object.assign({}, o), dpr);
+    const A = a.getContext('2d').getImageData(0, 0, a.width, a.height).data, B = b.getContext('2d').getImageData(0, 0, b.width, b.height).data;
+    let bad = 0, sum = 0;
+    for (let i = 0; i < A.length; i += 4) {
+      const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]));
+      sum += d; if (d > 48) bad++;
+    }
+    res.push({ id, size, face, state: s.name, bad: bad / (A.length / 4), mean: sum / (A.length / 4) });
+  }
+  res.sort((p, q) => q.bad - p.bad);
+  const by = {};
+  for (const r of res) { const k = r.state; (by[k] = by[k] || { n: 0, bad: 0, mean: 0, worst: 0 }); by[k].n++; by[k].bad += r.bad; by[k].mean += r.mean; by[k].worst = Math.max(by[k].worst, r.bad); }
+  for (const k in by) { by[k].bad /= by[k].n; by[k].mean /= by[k].n; }
+  return { errors, count: res.length, byState: by, worst: res.slice(0, 12) };
+};
+// side-by-side sheet (old | new) for eyeballing
+window.sideBySide = function (ids, size, o, dpr) {
+  const W = Math.ceil(size * 1.9), cols = ids.length, c = document.createElement('canvas');
+  c.width = W * cols * dpr; c.height = W * 2 * dpr; c.style.width = W * cols + 'px';
+  const x = c.getContext('2d');
+  ids.forEach((id, i) => {
+    x.drawImage(tile(artOld, id, size, Object.assign({}, o), dpr), i * W * dpr, 0);
+    x.drawImage(tile(artNew, id, size, Object.assign({}, o), dpr), i * W * dpr, W * dpr);
+  });
+  c.id = 'sbs'; document.body.innerHTML = ''; document.body.appendChild(c);
+};
+window.ready = true;
+</script></body></html>

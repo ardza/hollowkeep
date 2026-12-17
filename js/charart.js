@@ -1029,26 +1029,47 @@
     const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
   }
 
-  // ------------------------------------------------------------------ drawChar (cached layer sprites)
+  // ------------------------------------------------------------------ drawChar (pre-rendered frame sprites)
+  // Hot path = one drawImage per character (two while hurt-flashing). Every (look, size bucket, facing, team, anim state,
+  // frame) is composited once (ground shadow + team ring + flag + posed layers) into a trimmed cell of a per-state sprite
+  // sheet; hurt uses a matching red-tinted sheet blended on top. Sizes are quantised to 2^(1/4) steps of device scale,
+  // animation to a few frames per loop. Layer bitmaps + sheets live in one LRU (cap ~40 MB of pixels).
   const BX = -20, BY = -22, BW = 104, BH = 96;
   const LAYERS = ['back', 'legL', 'legR', 'main', 'prop'];
+  const MEM_CAP = 40 * 1024 * 1024, MEM_LOW = 30 * 1024 * 1024;
+  const RES = [];             // LRU resources { bytes, used, free() }
+  let MEM = 0, STAMP = 0;
+  function track(r) { RES.push(r); MEM += r.bytes; if (MEM > MEM_CAP) evict(); }
+  function evict() {
+    RES.sort((a, b) => a.used - b.used);
+    let i = 0;
+    while (MEM > MEM_LOW && i < RES.length - 1) { const r = RES[i++]; MEM -= r.bytes; r.dead = true; r.free(); }
+    RES.splice(0, i);
+  }
+  function freeCanvas(c) { try { c.width = 0; c.height = 0; } catch (e) { /* ignore */ } }
+
   const SPR = new Map();
-  function sprite(L, key, k, gaze) {
+  // layer bitmaps of one look at device scale k; each is trimmed to that layer's measured bounds `lb` (box units) and
+  // remembers where it sits (canvas._hb = [x, y, w, h] in box units) so drawLayer maps it back exactly
+  function sprite(L, key, k, gaze, lb) {
     const ck = key + '|' + k + '|' + gaze;
     let s = SPR.get(ck);
-    if (s) return s;
+    if (s) { s.used = STAMP; return s; }
     const shapes = charShapes(L, { gaze });
-    s = { meta: shapes.meta, c: {}, tint: null, k };
-    const W = Math.ceil(BW * k), H = Math.ceil(BH * k);
+    s = { meta: shapes.meta, c: {}, tint: null, k, used: STAMP, bytes: 0, dead: false };
     for (const lay of LAYERS) {
       if (!shapes.some(x => x.L === lay)) continue;
+      const b = lb && lb[lay] ? lb[lay] : [BX, BY, BX + BW, BY + BH];
+      const W = Math.max(1, Math.ceil((b[2] - b[0]) * k)), H = Math.max(1, Math.ceil((b[3] - b[1]) * k));
       const c = mkCanvas(W, H), cx = c.getContext('2d');
-      cx.scale(k, k); cx.translate(-BX, -BY);
+      cx.scale(k, k); cx.translate(-b[0], -b[1]);
       paint(cx, shapes, lay);
-      s.c[lay] = c;
+      c._hb = [b[0], b[1], W / k, H / k];
+      s.c[lay] = c; s.bytes += W * H * 4;
     }
-    if (SPR.size > 500) SPR.clear();
+    s.free = () => { SPR.delete(ck); for (const l in s.c) freeCanvas(s.c[l]); if (s.tint) for (const l in s.tint) freeCanvas(s.tint[l]); };
     SPR.set(ck, s);
+    track(s);
     return s;
   }
   function tintOf(s) {
@@ -1057,7 +1078,9 @@
     for (const lay in s.c) {
       const src = s.c[lay], c = mkCanvas(src.width, src.height), cx = c.getContext('2d');
       cx.drawImage(src, 0, 0); cx.globalCompositeOperation = 'source-atop'; cx.fillStyle = '#ff2a3a'; cx.fillRect(0, 0, c.width, c.height);
+      c._hb = src._hb;
       s.tint[lay] = c;
+      MEM += c.width * c.height * 4; s.bytes += c.width * c.height * 4;
     }
     return s.tint;
   }
@@ -1077,103 +1100,346 @@
     ctx.closePath();
   }
   const TEAM = { p: '#3d8bff', e: '#ff4d4d' };
+  const TEAMS = ['p', 'e'];
 
-  function drawChar(ctx, idOrLook, x, y, size, o) {
-    o = o || {};
-    const look = getLook(idOrLook), L = normCached(look);
-    size = size || 40;
-    const u = size / 64;
-    let dev = 1;
-    if (ctx.getTransform) { const m = ctx.getTransform(); dev = Math.hypot(m.a, m.b) || 1; }
-    const k = Math.max(0.25, Math.round(u * dev * 4) / 4);
-    const side = o.side === 'e' ? 'e' : 'p';
-    const faceDir = o.face === 1 || o.face === -1 ? o.face : (side === 'e' ? 1 : -1);
-    const spr = sprite(L, lookKey(look, L), k, faceDir);
-    const m = spr.meta, t = o.t || 0;
-    const stunned = !!o.stunned, moving = !!o.moving && !stunned, attacking = !!o.attacking && !stunned;
-    const feetY = y + size * 0.1;
+  // ---- per-look entries (no string building in the hot path)
+  const ENT_ID = new Map(), ENT_OBJ = new WeakMap(), ENT_KEY = new Map();
+  function entryFor(idOrLook) {
+    let e = typeof idOrLook === 'string' ? ENT_ID.get(idOrLook) : idOrLook && typeof idOrLook === 'object' ? ENT_OBJ.get(idOrLook) : null;
+    if (e) return e;
+    const look = getLook(idOrLook), L = normCached(look), key = lookKey(look, L);
+    e = ENT_KEY.get(key);
+    if (!e) { e = { L, key, meta: null, lb: null, sizes: [] }; ENT_KEY.set(key, e); }
+    if (typeof idOrLook === 'string') ENT_ID.set(idOrLook, e);
+    else if (idOrLook && typeof idOrLook === 'object') ENT_OBJ.set(idOrLook, e);
+    return e;
+  }
+  // content bounds of each layer (box units), measured once per look on a small CPU canvas
+  let MEAS = null;
+  function layerBounds(e) {
+    if (e.lb) return e.lb;
+    const shapes = charShapes(e.L, { gaze: 1 });
+    e.meta = shapes.meta;
+    const lb = {};
+    const W = BW, H = BH;   // 1 px per box unit is enough for bounds (padded below)
+    if (!MEAS) { MEAS = mkCanvas(W, H); MEAS.x = MEAS.getContext('2d', { willReadFrequently: true }); }
+    const x = MEAS.x;
+    for (const lay of LAYERS) {
+      if (!shapes.some(s => s.L === lay)) continue;
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+      x.setTransform(1, 0, 0, 1, -BX, -BY);
+      paint(x, shapes, lay);
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      try {
+        const d = x.getImageData(0, 0, W, H).data;
+        for (let yy = 0; yy < H; yy++) {
+          const row = yy * W * 4;
+          for (let xx = 0; xx < W; xx++) if (d[row + xx * 4 + 3]) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; y1 = yy; }
+        }
+      } catch (err) { x0 = 0; y0 = 0; x1 = W - 1; y1 = H - 1; }
+      if (x1 < 0) { x0 = 0; y0 = 0; x1 = 1; y1 = 1; }
+      lb[lay] = [BX + x0 - 2, BY + y0 - 2, BX + x1 + 3, BY + y1 + 3];
+    }
+    e.lb = lb;
+    return lb;
+  }
 
-    // animation values (box units)
+  // ---- animation states and loops (frames per loop: enemies / player team; the player loop is 2x longer for the flag)
+  const ANIM = { IDLE: 0, MOVE: 1, ATTACK: 2, MOVE_ATTACK: 3, STUN: 4 };
+  const TAU = Math.PI * 2;
+  const LOOP = [
+    { L: TAU / 2.6, Ne: 6, Np: 16, S: 1 },   // idle (breathing)
+    { L: TAU / 10, Ne: 8, Np: 16, S: 2 },    // walk
+    { L: 1 / 1.6, Ne: 8, Np: 16, S: 2 },     // attack
+    { L: 1 / 1.6, Ne: 8, Np: 16, S: 2 },     // walk + attack
+    { L: TAU / 2.6, Ne: 1, Np: 16, S: 1 }    // stunned (only the flag moves)
+  ];
+  // oscillator rate snapped to a whole number of cycles per loop (so loops are seamless)
+  function rate(r, L, min1) { const c = Math.round(r * L / TAU); return TAU * (min1 ? Math.max(1, c) : c) / L; }
+  // pose at loop time t (box units); mirrors the original continuous animation
+  function pose(st, t, L, m, P) {
+    const moving = st === 1 || st === 3, attacking = st === 2 || st === 3, stunned = st === 4;
     let bob = 0, swing = 0, lift = 0, sy = 1, propA = 0, lunge = 0;
-    if (moving) { const ph = t * 10; bob = -Math.abs(Math.sin(ph)) * 1.8; swing = Math.sin(ph) * 0.38; lift = Math.cos(ph); }
-    else if (!stunned) sy = 1 + Math.sin(t * 2.6) * 0.018;
-    if (m.float) bob += Math.sin(t * 3.2) * 1.6 - 2;
-    if (m.body === 'blob' && moving) { sy = 1 + Math.sin(t * 12) * 0.06; bob *= 0.4; }
+    if (moving) { const ph = t * rate(10, L, true); bob = -Math.abs(Math.sin(ph)) * 1.8; swing = Math.sin(ph) * 0.38; lift = Math.cos(ph); }
+    else if (!stunned) sy = 1 + Math.sin(t * rate(2.6, L, false)) * 0.018;
+    if (m.body === 'blob' && moving) { sy = 1 + Math.sin(t * rate(12, L, true)) * 0.06; bob *= 0.4; }
     if (attacking) {
-      const ph = (t * 1.6) % 1;
+      const ph = (t * rate(1.6 * TAU, L, true) / TAU) % 1;
       if (ph < 0.4) propA = -0.6 * (ph / 0.4);
       else if (ph < 0.58) propA = -0.6 + 1.5 * ((ph - 0.4) / 0.18);
       else propA = 0.9 * (1 - (ph - 0.58) / 0.42);
       lunge = ph > 0.38 && ph < 0.8 ? Math.sin((ph - 0.38) / 0.42 * Math.PI) * 3.2 : 0;
-    } else if (moving) propA = Math.sin(t * 10) * 0.08;
-
-    ctx.save();
-    ctx.translate(x, feetY); ctx.scale(u, u); ctx.translate(-32, -60);
-    // ground shadow + team ring
-    const tc = TEAM[side];
-    const ga = ctx.globalAlpha;
-    ctx.save();
-    ctx.globalAlpha = ga * 0.3; ctx.fillStyle = '#000';
-    ctx.beginPath(); ctx.ellipse(32, 60, m.float ? 12 : 16, m.float ? 3.6 : 4.8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = ga * 0.95; ctx.strokeStyle = tc; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.ellipse(32, 60, 17, 5.2, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha = ga * 0.25; ctx.fillStyle = tc; ctx.fill();
-    ctx.restore();
-
-    ctx.translate(0, faceDir * lunge);
-    const draw = (set, alpha) => {
-      ctx.save(); ctx.globalAlpha *= alpha;
-      const img = (lay) => ctx.drawImage(set[lay], BX, BY, BW, BH);
-      if (set.back) { ctx.save(); ctx.translate(0, bob); img('back'); ctx.restore(); }
-      if (side === 'p' && alpha === 1) {
-        ctx.save(); ctx.translate(0, bob);
-        ctx.lineWidth = 1.6; ctx.strokeStyle = OL; ctx.beginPath(); ctx.moveTo(10.5, 50); ctx.lineTo(10.5, 22); ctx.stroke();
-        const wv = Math.sin(t * 6) * 1.2;
-        ctx.beginPath(); ctx.moveTo(11, 22); ctx.quadraticCurveTo(16, 22 + wv, 21, 25.5); ctx.quadraticCurveTo(16, 28 - wv, 11, 30); ctx.closePath();
-        ctx.fillStyle = '#3d8bff'; ctx.fill(); ctx.lineWidth = 1.3; ctx.stroke();
-        ctx.restore();
-      }
-      for (const [lay, hip, sgn] of [['legL', m.hipL, 1], ['legR', m.hipR, -1]]) {
-        if (!set[lay]) continue;
-        ctx.save();
-        ctx.translate(hip[0], hip[1] + bob * 0.3 - (moving ? Math.max(0, sgn * lift) * 1.2 : 0));
-        ctx.rotate(swing * sgn); ctx.translate(-hip[0], -hip[1]);
-        img(lay); ctx.restore();
-      }
-      if (set.main) {
-        ctx.save(); ctx.translate(32, 60 + bob); ctx.scale(1 / Math.sqrt(sy), sy); ctx.translate(-32, -60); img('main'); ctx.restore();
-      }
-      if (set.prop) {
-        const sh = m.shoulderR;
-        ctx.save(); ctx.translate(0, bob + (1 - sy) * -30);
-        ctx.translate(sh[0], sh[1]); ctx.rotate(propA); ctx.translate(-sh[0], -sh[1]); img('prop'); ctx.restore();
-      }
-      ctx.restore();
-    };
-    draw(spr.c, 1);
-    const hurt = Math.max(0, Math.min(1, +o.hurt || 0));
-    if (hurt > 0) draw(tintOf(spr), hurt * 0.5);
-
-    if (o.shield) {
-      ctx.save();
-      const g = ctx.createRadialGradient(28, 30, 4, 32, 36, 32);
-      g.addColorStop(0, 'rgba(160,230,255,0.05)'); g.addColorStop(1, 'rgba(110,200,255,0.38)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(32, 36 + bob * 0.5, 30, 0, Math.PI * 2); ctx.fill();
-      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(170,235,255,0.95)'; ctx.stroke();
-      ctx.lineWidth = 2.6; ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-      ctx.beginPath(); ctx.arc(32, 36 + bob * 0.5, 25, Math.PI * 1.1, Math.PI * 1.45); ctx.stroke();
-      ctx.restore();
-    }
-    if (stunned) {
-      const top = m.headTop - 5;
-      for (let i = 0; i < 3; i++) {
-        const a = t * 5 + i * Math.PI * 2 / 3, sx = 32 + Math.cos(a) * 11, syy = top + Math.sin(a) * 3;
-        starPath(ctx, sx, syy, 3.6, 1.6);
-        ctx.fillStyle = '#ffe14d'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = OL; ctx.stroke();
-      }
-    }
-    ctx.restore();
+    } else if (moving) propA = Math.sin(t * rate(10, L, true)) * 0.08;
+    P.moving = moving; P.bob = bob; P.swing = swing; P.lift = lift; P.sy = sy; P.propA = propA; P.lunge = lunge;
+    P.wv = Math.sin(t * rate(6, L, true)) * 1.2;
+    return P;
   }
+
+  // bounds recorder: a fake 2D context that tracks the box covered by what would be drawn
+  function Rec(lb) { this.lb = lb; this.m = [1, 0, 0, 1, 0, 0]; this.st = []; this.b = [1e9, 1e9, -1e9, -1e9]; }
+  Rec.prototype = {
+    save() { this.st.push(this.m.slice()); }, restore() { this.m = this.st.pop(); },
+    translate(x, y) { const m = this.m; m[4] += m[0] * x + m[2] * y; m[5] += m[1] * x + m[3] * y; },
+    scale(a, d) { const m = this.m; m[0] *= a; m[1] *= a; m[2] *= d; m[3] *= d; },
+    rotate(r) { const m = this.m, c = Math.cos(r), s = Math.sin(r), a = m[0], b = m[1], cc = m[2], d = m[3]; m[0] = a * c + cc * s; m[1] = b * c + d * s; m[2] = cc * c - a * s; m[3] = d * c - b * s; },
+    pt(x, y) { const m = this.m, X = m[0] * x + m[2] * y + m[4], Y = m[1] * x + m[3] * y + m[5], b = this.b; if (X < b[0]) b[0] = X; if (Y < b[1]) b[1] = Y; if (X > b[2]) b[2] = X; if (Y > b[3]) b[3] = Y; },
+    box(r) { this.pt(r[0], r[1]); this.pt(r[2], r[1]); this.pt(r[0], r[3]); this.pt(r[2], r[3]); },
+    layer(set, lay) { this.box(this.lb[lay]); },
+    beginPath() {}, closePath() {}, fill() {}, stroke() {},
+    moveTo(x, y) { this.box([x - 2, y - 2, x + 2, y + 2]); }, lineTo(x, y) { this.moveTo(x, y); },
+    quadraticCurveTo(a, b, x, y) { this.moveTo(a, b); this.moveTo(x, y); },
+    ellipse(x, y, rx, ry) { this.box([x - rx - 2, y - ry - 2, x + rx + 2, y + ry + 2]); }
+  };
+  function drawLayer(c, set, lay) { if (c.layer) c.layer(set, lay); else { const img = set[lay], b = img._hb; c.drawImage(img, b[0], b[1], b[2], b[3]); } }
+
+  // ground shadow + team ring (exactly as before, at full alpha into the sprite)
+  function paintGround(c, m, side) {
+    const tc = TEAM[side];
+    c.save();
+    c.globalAlpha = 0.3; c.fillStyle = '#000';
+    c.beginPath(); c.ellipse(32, 60, m.float ? 12 : 16, m.float ? 3.6 : 4.8, 0, 0, TAU); c.fill();
+    c.globalAlpha = 0.95; c.strokeStyle = tc; c.lineWidth = 2.4;
+    c.beginPath(); c.ellipse(32, 60, 17, 5.2, 0, 0, TAU); c.stroke();
+    c.globalAlpha = 0.25; c.fillStyle = tc; c.fill();
+    c.restore();
+  }
+  // posed body (box units). `set` = layer canvases (or tinted ones); flag only on the normal pass of the player team.
+  function paintBody(c, set, m, P, faceDir, flag) {
+    const bob = P.bob, sy = P.sy;
+    c.save();
+    c.translate(0, faceDir * P.lunge);
+    if (set.back) { c.save(); c.translate(0, bob); drawLayer(c, set, 'back'); c.restore(); }
+    if (flag) {
+      c.save(); c.translate(0, bob);
+      c.lineWidth = 1.6; c.strokeStyle = OL; c.beginPath(); c.moveTo(10.5, 50); c.lineTo(10.5, 22); c.stroke();
+      const wv = P.wv;
+      c.beginPath(); c.moveTo(11, 22); c.quadraticCurveTo(16, 22 + wv, 21, 25.5); c.quadraticCurveTo(16, 28 - wv, 11, 30); c.closePath();
+      c.fillStyle = '#3d8bff'; c.fill(); c.lineWidth = 1.3; c.stroke();
+      c.restore();
+    }
+    for (let i = 0; i < 2; i++) {
+      const lay = i ? 'legR' : 'legL', hip = i ? m.hipR : m.hipL, sgn = i ? -1 : 1;
+      if (!set[lay]) continue;
+      c.save();
+      c.translate(hip[0], hip[1] + bob * 0.3 - (P.moving ? Math.max(0, sgn * P.lift) * 1.2 : 0));
+      c.rotate(P.swing * sgn); c.translate(-hip[0], -hip[1]);
+      drawLayer(c, set, lay); c.restore();
+    }
+    if (set.main) { c.save(); c.translate(32, 60 + bob); c.scale(1 / Math.sqrt(sy), sy); c.translate(-32, -60); drawLayer(c, set, 'main'); c.restore(); }
+    if (set.prop) {
+      const sh = m.shoulderR;
+      c.save(); c.translate(0, bob + (1 - sy) * -30);
+      c.translate(sh[0], sh[1]); c.rotate(P.propA); c.translate(-sh[0], -sh[1]); drawLayer(c, set, 'prop'); c.restore();
+    }
+    c.restore();
+  }
+
+  // one sheet = all frames of (look, size bucket, facing, team, state); cells are trimmed to the union of frame bounds
+  const POSE = {};
+  function makeSheet(e, kIdx, kb, faceDir, team, st) {
+    const lb = layerBounds(e), m = e.meta, side = TEAMS[team], lp = LOOP[st];
+    const N = team === 0 ? lp.Np : lp.Ne, L = team === 0 ? lp.L * lp.S : lp.L, ground = !m.float, flag = team === 0;
+    const fb = new Float32Array(N * 4), bob = new Float32Array(N);   // bob[f] = shield offset (bob/2 + lunge)
+    let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9;
+    for (let f = 0; f < N; f++) {
+      const P = pose(st, f / N * L, L, m, POSE), r = new Rec(lb);
+      if (ground) r.ellipse(32, 60, 17, 5.2);
+      paintBody(r, lb, m, P, faceDir, flag);   // lb has a key per existing layer; Rec.layer reads its bounds
+      const b = r.b;
+      fb[f * 4] = b[0]; fb[f * 4 + 1] = b[1]; fb[f * 4 + 2] = b[2]; fb[f * 4 + 3] = b[3]; bob[f] = P.bob * 0.5 + faceDir * P.lunge;
+      if (b[0] < u0) u0 = b[0]; if (b[1] < v0) v0 = b[1]; if (b[2] > u1) u1 = b[2]; if (b[3] > v1) v1 = b[3];
+    }
+    const cw = Math.ceil((u1 - u0) * kb) + 2, ch = Math.ceil((v1 - v0) * kb) + 2;
+    const cols = Math.max(1, Math.min(N, Math.floor(4096 / cw))), rows = Math.ceil(N / cols);
+    // per frame: sx, sy, sw, sh (sheet px) and dx, dy, dw, dh (box units, relative to the 64 box origin)
+    const R = new Float64Array(N * 8), RI = new Int32Array(N * 4);   // RI = integer copy of the source rect (Smi args, no boxing)
+    for (let f = 0; f < N; f++) {
+      const ox = (f % cols) * cw, oy = Math.floor(f / cols) * ch;
+      const px0 = Math.max(0, Math.floor((fb[f * 4] - u0) * kb)), py0 = Math.max(0, Math.floor((fb[f * 4 + 1] - v0) * kb));
+      const px1 = Math.min(cw, Math.ceil((fb[f * 4 + 2] - u0) * kb) + 1), py1 = Math.min(ch, Math.ceil((fb[f * 4 + 3] - v0) * kb) + 1);
+      R[f * 8] = ox + px0; R[f * 8 + 1] = oy + py0; R[f * 8 + 2] = px1 - px0; R[f * 8 + 3] = py1 - py0;
+      RI[f * 4] = ox + px0; RI[f * 4 + 1] = oy + py0; RI[f * 4 + 2] = px1 - px0; RI[f * 4 + 3] = py1 - py0;
+      R[f * 8 + 4] = u0 + px0 / kb; R[f * 8 + 5] = v0 + py0 / kb; R[f * 8 + 6] = (px1 - px0) / kb; R[f * 8 + 7] = (py1 - py0) / kb;
+    }
+    const sh = { e, kIdx, kb, faceDir, team, st, side, N, L, ground, flag, cw, ch, cols, u0, v0, R, RI, bob, canvas: null, built: new Uint8Array(N),
+      hurt: null, hbuilt: null, used: STAMP, bytes: cols * cw * rows * ch * 4, dead: false, slot: null };
+    sh.canvas = mkCanvas(cols * cw, rows * ch);
+    sh.cx = sh.canvas.getContext('2d');
+    sh.free = () => { if (sh.slot) sh.slot[sh.slotI] = null; freeCanvas(sh.canvas); if (sh.hurt) freeCanvas(sh.hurt); };
+    track(sh);
+    return sh;
+  }
+  function buildFrame(sh, f, hurt) {
+    const e = sh.e, m = e.meta;
+    const spr = sprite(e.L, e.key, sh.kb, sh.faceDir, layerBounds(e));
+    let cx;
+    if (hurt) {
+      if (!sh.hurt) { sh.hurt = mkCanvas(sh.canvas.width, sh.canvas.height); sh.hcx = sh.hurt.getContext('2d'); sh.hbuilt = new Uint8Array(sh.N); MEM += sh.bytes; sh.bytes *= 2; }
+      cx = sh.hcx; sh.hbuilt[f] = 1;
+    } else { cx = sh.cx; sh.built[f] = 1; }
+    const ox = (f % sh.cols) * sh.cw, oy = Math.floor(f / sh.cols) * sh.ch, kb = sh.kb;
+    cx.save();
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    cx.beginPath(); cx.rect(ox, oy, sh.cw, sh.ch); cx.clip();
+    cx.setTransform(kb, 0, 0, kb, ox - sh.u0 * kb, oy - sh.v0 * kb);
+    const P = pose(sh.st, f / sh.N * sh.L, sh.L, m, POSE);
+    // hurt sheet: each red layer at 50% stacked like the original at hurt=1; drawn with alpha=hurt on top of the normal frame
+    if (hurt) { cx.globalAlpha = 0.5; paintBody(cx, tintOf(spr), m, P, sh.faceDir, false); }
+    else {
+      if (sh.ground) paintGround(cx, m, sh.side);
+      paintBody(cx, spr.c, m, P, sh.faceDir, sh.flag);
+    }
+    cx.restore();
+  }
+  function sizeSlot(e, kIdx) {
+    const i = kIdx + 8;
+    return e.sizes[i] || (e.sizes[i] = new Array(20).fill(null));
+  }
+  function getSheet(e, kIdx, faceDir, team, st) {
+    const slot = sizeSlot(e, kIdx), si = (faceDir > 0 ? 10 : 0) + team * 5 + st;
+    let sh = slot[si];
+    if (!sh || sh.dead) { sh = makeSheet(e, kIdx, Math.pow(2, kIdx / 4), faceDir, team, st); sh.slot = slot; sh.slotI = si; slot[si] = sh; }
+    return sh;
+  }
+  // device-pixel scale bucket: 2^(i/4), never below 0.25
+  function kIndex(k) { const i = Math.round(Math.log2(k > 0.25 ? k : 0.25) * 4); return i > 23 ? 23 : i; }
+
+  // small cached overlays: float-ground (for floating looks), shield bubble, stun star
+  const OVL = new Map();
+  function overlay(kind, kIdx, side) {
+    const key = kind * 100 + (kIdx + 8) * 2 + (side === 'e' ? 1 : 0);
+    let o = OVL.get(key);
+    if (o) return o;
+    const kb = Math.pow(2, kIdx / 4);
+    // box-unit rect of the overlay
+    const r = kind === 0 ? [13, 53, 51, 67] : kind === 1 ? [-0.5, 2.5, 64.5, 69.5] : [-5, -5, 5, 5];
+    const w = Math.ceil((r[2] - r[0]) * kb) + 2, h = Math.ceil((r[3] - r[1]) * kb) + 2;
+    const c = mkCanvas(w, h), x = c.getContext('2d');
+    x.setTransform(kb, 0, 0, kb, -r[0] * kb, -r[1] * kb);
+    if (kind === 0) paintGround(x, { float: true }, side);
+    else if (kind === 1) {
+      const g = x.createRadialGradient(28, 30, 4, 32, 36, 32);
+      g.addColorStop(0, 'rgba(160,230,255,0.05)'); g.addColorStop(1, 'rgba(110,200,255,0.38)');
+      x.fillStyle = g; x.beginPath(); x.arc(32, 36, 30, 0, TAU); x.fill();
+      x.lineWidth = 2; x.strokeStyle = 'rgba(170,235,255,0.95)'; x.stroke();
+      x.lineWidth = 2.6; x.strokeStyle = 'rgba(255,255,255,0.8)';
+      x.beginPath(); x.arc(32, 36, 25, Math.PI * 1.1, Math.PI * 1.45); x.stroke();
+    } else {
+      starPath(x, 0, 0, 3.6, 1.6);
+      x.fillStyle = '#ffe14d'; x.fill(); x.lineWidth = 1.2; x.strokeStyle = OL; x.stroke();
+    }
+    o = { c, x0: r[0], y0: r[1], w: w / kb, h: h / kb };
+    OVL.set(key, o);
+    return o;
+  }
+
+  // ---- the hot path: everything positional, no allocations once warm
+  function drawCore(ctx, e, x, y, size, dev, team, faceDir, st, t, hurt, shield) {
+    const u = size / 64, kIdx = kIndex(u * dev);
+    if (!e.meta) layerBounds(e);
+    const m = e.meta;
+    const sh = getSheet(e, kIdx, faceDir, team, st);
+    STAMP++; sh.used = STAMP;
+    const N = sh.N;
+    let f = Math.round(t / sh.L * N) % N;
+    if (f < 0) f += N;
+    if (f !== f) f = 0;
+    if (!sh.built[f]) buildFrame(sh, f, false);
+    const ox = x - 32 * u, oy = y + size * 0.1 - 60 * u;
+    let fy = oy;
+    if (m.float) {
+      const g = overlay(0, kIdx, sh.side);
+      ctx.drawImage(g.c, ox + g.x0 * u, oy + g.y0 * u, g.w * u, g.h * u);
+      fy += (Math.sin(t * 3.2) * 1.6 - 2) * u;
+    }
+    const R = sh.R, RI = sh.RI, i = f * 8, j = f * 4, sx = RI[j], sy = RI[j + 1], sw = RI[j + 2], shh = RI[j + 3];
+    const dx = ox + R[i + 4] * u, dy = fy + R[i + 5] * u, dw = R[i + 6] * u, dh = R[i + 7] * u;
+    ctx.drawImage(sh.canvas, sx, sy, sw, shh, dx, dy, dw, dh);
+    if (hurt > 0) {
+      if (!sh.hurt || !sh.hbuilt[f]) buildFrame(sh, f, true);
+      const ga = ctx.globalAlpha;
+      ctx.globalAlpha = ga * (hurt > 1 ? 1 : hurt);
+      ctx.drawImage(sh.hurt, sx, sy, sw, shh, dx, dy, dw, dh);
+      ctx.globalAlpha = ga;
+    }
+    if (shield) {
+      const s = overlay(1, kIdx, 'p'), b = sh.bob[f] + (fy - oy) / u * 0.5;  // shield follows bob/2 + lunge
+      ctx.drawImage(s.c, ox + s.x0 * u, oy + (s.y0 + b) * u, s.w * u, s.h * u);
+    }
+    if (st === 4) {
+      const s = overlay(2, kIdx, 'p'), top = m.headTop - 5;
+      for (let j = 0; j < 3; j++) {
+        const a = t * 5 + j * TAU / 3;
+        ctx.drawImage(s.c, ox + (32 + Math.cos(a) * 11 + s.x0) * u, oy + (top + Math.sin(a) * 3 + s.y0) * u, s.w * u, s.h * u);
+      }
+    }
+  }
+  function devScale(ctx) {
+    const ps = PIXEL_SCALE.get(ctx);
+    if (ps) return ps;
+    if (ctx.getTransform) { const m = ctx.getTransform(); return Math.hypot(m.a, m.b) || 1; }
+    return 1;
+  }
+  const PIXEL_SCALE = new WeakMap();
+  // Optional: tell drawChar/drawCharFast the ctx's device-pixel scale (e.g. devicePixelRatio * camera zoom) so they skip
+  // ctx.getTransform() (which allocates a DOMMatrix per call). Pass 0/null to go back to reading the transform.
+  function setPixelScale(ctx, s) { if (s > 0) PIXEL_SCALE.set(ctx, s); else PIXEL_SCALE.delete(ctx); }
+
+  function drawChar(ctx, idOrLook, x, y, size, o) {
+    o = o || {};
+    size = size || 40;
+    const e = entryFor(idOrLook);
+    const team = o.side === 'e' ? 1 : 0;
+    const faceDir = o.face === 1 || o.face === -1 ? o.face : (team ? 1 : -1);
+    const stunned = !!o.stunned, moving = !!o.moving && !stunned, attacking = !!o.attacking && !stunned;
+    const st = stunned ? 4 : moving ? (attacking ? 3 : 1) : (attacking ? 2 : 0);
+    const hurt = +o.hurt || 0;
+    drawCore(ctx, e, x, y, size, devScale(ctx), team, faceDir, st, o.t || 0, hurt > 0 ? hurt : 0, !!o.shield);
+  }
+  // Positional fast path (no options object): side 'p'|'e', t = animation clock (s), hurt 0..1, face -1|1 (default by side),
+  // state = HK.art.ANIM.* (default MOVE), dev = device-pixel scale of ctx (default setPixelScale value or ctx transform).
+  function drawCharFast(ctx, id, x, y, size, side, t, hurt, face, state, dev) {
+    const team = side === 'e' ? 1 : 0;
+    drawCore(ctx, entryFor(id), x, y, size || 40, dev > 0 ? dev : devScale(ctx), team, face === 1 || face === -1 ? face : (team ? 1 : -1),
+      state >= 0 && state <= 4 ? state : 1, t || 0, hurt > 0 ? hurt : 0, false);
+  }
+  // Build sprites ahead of time (call during a loading moment). ids: character/token ids or looks; sizes: on-screen sizes
+  // (CSS px). opts: { dpr (default min(2, devicePixelRatio)), sides ['e'], states [ANIM.MOVE], faces [-1, 1], hurt true }.
+  function prewarmJobs(ids, sizes, opts) {
+    opts = opts || {};
+    const dpr = opts.dpr || Math.min(2, (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1);
+    const sides = opts.sides || ['e'], states = opts.states || [ANIM.MOVE], faces = opts.faces || [-1, 1], hurt = opts.hurt !== false;
+    const jobs = [];
+    for (const id of ids || []) for (const size of sizes || [40]) for (const side of sides) for (const st of states) for (const fd of faces) {
+      jobs.push(() => {
+        const e = entryFor(id), kIdx = kIndex(size / 64 * dpr);
+        layerBounds(e);
+        const sh = getSheet(e, kIdx, fd, side === 'e' ? 1 : 0, st);
+        sh.used = ++STAMP;
+        for (let f = 0; f < sh.N; f++) { if (!sh.built[f]) buildFrame(sh, f, false); if (hurt && (!sh.hurt || !sh.hbuilt[f])) buildFrame(sh, f, true); }
+      });
+    }
+    return jobs;
+  }
+  function prewarm(ids, sizes, opts) {
+    const t0 = Date.now(), jobs = prewarmJobs(ids, sizes, opts);
+    for (const j of jobs) { try { j(); } catch (err) { /* unknown id: skip */ } }
+    return { sheets: jobs.length, ms: Date.now() - t0, bytes: MEM };
+  }
+  // Same, sliced into ~sliceMs chunks so a loading screen can keep animating. Resolves with the same summary.
+  function prewarmAsync(ids, sizes, opts) {
+    const t0 = Date.now(), jobs = prewarmJobs(ids, sizes, opts), slice = (opts && opts.sliceMs) || 8;
+    let i = 0;
+    return new Promise(res => {
+      (function step() {
+        const s = Date.now();
+        while (i < jobs.length && Date.now() - s < slice) { try { jobs[i](); } catch (err) { /* skip */ } i++; }
+        if (i < jobs.length) setTimeout(step, 0); else res({ sheets: jobs.length, ms: Date.now() - t0, bytes: MEM });
+      })();
+    });
+  }
+  function cacheStats() { return { bytes: MEM, resources: RES.length, layerSprites: SPR.size, cap: MEM_CAP }; }
+  function clearCache() { for (const r of RES) { r.dead = true; r.free(); } RES.length = 0; MEM = 0; OVL.clear(); }
 
   // ------------------------------------------------------------------ spell icons (sticker style, 64 box)
   function iconShapes(icon) {
@@ -1895,7 +2161,7 @@
 
   const art = {
     ENUMS, ARENAS, ARENA_IDS, getLook, normLook,
-    charShapes, drawChar, charSVG, cardFace, spellIcon,
+    charShapes, drawChar, drawCharFast, prewarm, prewarmAsync, setPixelScale, cacheStats, clearCache, ANIM, charSVG, cardFace, spellIcon,
     drawArena, drawBase, drawZone, drawProjectile
   };
   HK.art = art;
