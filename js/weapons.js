@@ -559,9 +559,9 @@
   // as a STARTING weapon some bases carry a run far more than others (untrimmed: mines/nova/spread starters won ~95%, lob/boomerang/
   // chain ~70%). Nova and lob barely respond to damage (nova's shove keeps you safe), so they stay partly apart.
   // This evens heroes out without touching the generic weapons. 1 = no trim.
-  const SIG_BASE_TRIM = { rubber_chicken: 0.8, banana_mines: 0.9, confetti_cannon: 0.85, sticky_fan_mail: 0.97, ramen_orbit: 0.95, bad_vibes: 0.95,
-    intern_army: 0.97, dodgeball: 0.97, paper_planes: 1, pizza_rain: 1.12, selfie_stick: 1.03, laser_pointer: 1.15, group_chat: 1.12,
-    spare_plumbing: 1.12, barrel_toss: 1.2 };
+  const SIG_BASE_TRIM = { rubber_chicken: 0.8, banana_mines: 0.82, confetti_cannon: 0.85, sticky_fan_mail: 0.9, ramen_orbit: 0.95, bad_vibes: 0.95,
+    intern_army: 0.97, dodgeball: 0.97, paper_planes: 1, pizza_rain: 1.03, selfie_stick: 1.03, laser_pointer: 1.05, group_chat: 1.12,
+    spare_plumbing: 1.12, barrel_toss: 1.15 };
   // a level row (or evolution stats) with a sig tweak applied; see the SIG_TABLE comment for the rules
   function tweakRow(row, tw, kind, trim) {
     const r = Object.assign({}, row);
