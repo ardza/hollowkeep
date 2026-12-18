@@ -35,7 +35,7 @@
   const STAGES = STAGE_DEF.map(([id, name, desc, mult], i) => {
     const ar = HK.art && HK.art.ARENAS && HK.art.ARENAS[id];
     return { index: i, id, arena: id, name: (ar && ar.name) || name, short: name, desc: (ar && ar.desc) || desc, mult, stars: i + 1,
-      clearGold: 150 + 100 * i, reward: i % 2 === 0 ? 'epic' : 'legendary' };
+      clearGold: 100 + 60 * i, reward: i % 2 === 0 ? 'epic' : 'legendary' };
   });
 
   // ---------------------------------------------------------------- permanent upgrades
@@ -73,7 +73,8 @@
   }
 
   // ---------------------------------------------------------------- summons
-  const SUMMON_COST = 300, SUMMON10_COST = 2700;
+  // heroes are meant to be earned: about one summon per two stage-1 wins (plus the daily free ticket)
+  const SUMMON_COST = 1000, SUMMON10_COST = 9000;
   const ODDS = { common: 60, rare: 28, epic: 10, legendary: 2 };
   const DUP_GOLD_V1 = { common: 60, rare: 120, epic: 250, legendary: 500 };
   // v2: a duplicate mostly becomes hero shards; a little gold (about 30% of the old amount) still comes back
@@ -387,8 +388,8 @@
     const kills = Math.max(0, Math.floor(+r.kills || 0)), level = Math.max(1, Math.floor(+r.level || 1));
     const won = !!r.won, quit = !!(r.quit || r.gaveUp);
     const runGold = Math.max(0, Math.floor(+r.gold || 0));
-    const timeBonus = Math.floor(time / 60) * Math.round(25 * sg.mult);
-    const killBonus = Math.floor(kills / 10);
+    const timeBonus = Math.floor(time / 60) * Math.round(10 * sg.mult);
+    const killBonus = Math.floor(kills / 100);
     const clearBonus = won ? sg.clearGold : 0;
     const total = runGold + timeBonus + killBonus + clearBonus;
     const prevBest = s.best[sg.id] || 0;

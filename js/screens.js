@@ -77,6 +77,7 @@
 
   // ---------------------------------------------------------------- icons
   const ICON = {
+    gear: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M10.2 2.5h3.6l.5 2.6 1.9.8 2.2-1.5 2.5 2.5-1.5 2.2.8 1.9 2.6.5v3.6l-2.6.5-.8 1.9 1.5 2.2-2.5 2.5-2.2-1.5-1.9.8-.5 2.6h-3.6l-.5-2.6-1.9-.8-2.2 1.5-2.5-2.5 1.5-2.2-.8-1.9-2.6-.5v-3.6l2.6-.5.8-1.9-1.5-2.2 2.5-2.5 2.2 1.5 1.9-.8z" fill="#b8c0d4" stroke="#16181d" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.4" fill="#3a414e" stroke="#16181d" stroke-width="1.5"/></svg>',
     coin: '<svg viewBox="0 0 24 24" class="ms-ico"><circle cx="12" cy="12" r="9.5" fill="#ffcf3d" stroke="#7a4f00" stroke-width="1.6"/><circle cx="12" cy="12" r="6" fill="none" stroke="#e0a000" stroke-width="1.6"/><path d="M10 9.5h3.2M10 12h3.6M10 14.5h3.2" stroke="#a06a00" stroke-width="1.5" stroke-linecap="round"/></svg>',
     play: '<svg viewBox="0 0 24 24" class="ms-ico"><circle cx="12" cy="12" r="10" fill="#5fd86f" stroke="#0b2a10" stroke-width="1.6"/><path d="M10 7.5v9l7-4.5z" fill="#fff" stroke="#0b2a10" stroke-width="1.4" stroke-linejoin="round"/></svg>',
     heroes: '<svg viewBox="0 0 24 24" class="ms-ico"><circle cx="8" cy="9" r="4" fill="#ffb27a" stroke="#3a1400" stroke-width="1.5"/><path d="M1.5 21c0-4 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5z" fill="#ff7a4c" stroke="#3a1400" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16.5" cy="7.5" r="3.6" fill="#ffd9a8" stroke="#3a1400" stroke-width="1.5"/><path d="M11.5 19.5c0-3.8 2.3-6.3 5-6.3s5.5 2.3 5.5 6.3z" fill="#4f8fff" stroke="#10203f" stroke-width="1.5" stroke-linejoin="round"/><path d="M12.6 6.2q3.9-3.6 7.8 0" stroke="#3a1400" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
@@ -168,8 +169,8 @@
 .ms-pill.small{font-size:clamp(13px,3.7vw,14px);color:#cfd6ee}.ms-pill.small .ms-ico{width:22px;height:22px}
 .ms-top .ms-sp{flex:1;min-width:0}
 .ms-top>.ms-pill{flex:none}
-.ms-logo{white-space:nowrap;font-weight:900;font-size:clamp(10px,3.3vw,15px);line-height:.95;text-transform:uppercase;letter-spacing:.04em;color:#ffd34d;-webkit-text-stroke:1px #3a1c00;text-shadow:0 2px 0 #000;text-align:center}
-.ms-logo small{display:block;font-size:11px;color:#ff8a5c;letter-spacing:.22em;-webkit-text-stroke:0}
+.ms-logo{white-space:nowrap;font-weight:900;font-size:clamp(9px,2.85vw,14px);line-height:.95;text-transform:uppercase;letter-spacing:.01em;color:#ffd34d;-webkit-text-stroke:1px #3a1c00;text-shadow:0 2px 0 #000;text-align:center}
+.ms-logo small{display:block;font-size:11px;color:#ff8a5c;letter-spacing:.16em;-webkit-text-stroke:0}
 .ms-bump{animation:ms-bump .5s}
 /* buttons */
 .ms-btn{appearance:none;border:0;font:inherit;font-weight:900;color:#fff;cursor:pointer;min-height:48px;padding:10px 16px;border-radius:16px;
@@ -183,6 +184,19 @@
 .ms-btn.green:active{box-shadow:0 1px 0 #1b6e2a}
 .ms-btn.purple{background:linear-gradient(#c58bff,#8a3fe0);box-shadow:0 5px 0 #4a1a8a,0 7px 10px #0006}
 .ms-btn.purple:active{box-shadow:0 1px 0 #4a1a8a}
+.ms-gear{flex:none;appearance:none;border:2px solid #2d3440;background:#0d1015;border-radius:14px;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:inset 0 -3px 0 #0007}
+.ms-gear .ms-ico{width:26px;height:26px}
+.ms-gear:active{transform:translateY(2px)}
+.ms-setstats{display:flex;flex-direction:column;gap:2px;margin-top:10px}
+.ms-setrow{display:flex;justify-content:space-between;align-items:center;padding:7px 2px;border-bottom:1px solid #ffffff12;font-size:15px;color:#c9cfdd}
+.ms-setrow:last-child{border-bottom:0}.ms-setrow b{color:#fff;font-variant-numeric:tabular-nums}
+.ms-danger{margin-top:12px;border:2px solid #7a2630;background:linear-gradient(#3a1d24,#261519)}
+.ms-danger>b{display:block;font-size:18px;color:#ff8a8a}.ms-danger p{margin:6px 0 12px;font-size:14px;color:#e8c9cc;line-height:1.35}
+.ms-danger .ms-btn{width:100%}
+.ms-btn.red{background:linear-gradient(#ff6b6b,#d63a3a);box-shadow:0 5px 0 #8a1f1f,0 7px 10px #0006}
+.ms-btn.red:active{box-shadow:0 1px 0 #8a1f1f}
+.ms-btn.red.armed{background:linear-gradient(#ffcf4d,#ff8a1e);color:#3a1400;text-shadow:none;box-shadow:0 5px 0 #a04a00,0 7px 10px #0006}
+.ms-setfoot{text-align:center;color:#8a93a8;font-size:12.5px;margin:14px 0 4px}
 .ms-btn.grey{background:#3a414e;box-shadow:0 5px 0 #20252e,0 7px 10px #0006;color:#d8dce6}
 .ms-btn.grey:active{box-shadow:0 1px 0 #20252e}
 .ms-btn.dark{background:#000a;box-shadow:0 4px 0 #0009;border:2px solid #ffffff30;font-size:14px;min-height:44px;padding:6px 12px}
@@ -655,12 +669,12 @@
   }
 
   // ---------------------------------------------------------------- shared chrome
-  function topBar(mid) {
+  function topBar(mid, gear) {
     const s = S(), tot = heroes().length;
     return `<div class="ms-top">
       <div class="ms-pill small" title="Heroes unlocked">${ICON.heroes}<span>${s.unlocked.length}/${tot}</span></div>
       <div class="ms-sp">${mid || ''}</div>
-      <div class="ms-pill gold" data-k="gold">${ICON.coin}<span>${fmt(s.gold)}</span></div></div>`;
+      <div class="ms-pill gold" data-k="gold">${ICON.coin}<span>${fmt(s.gold)}</span></div>${gear ? `<button class="ms-gear" data-settings aria-label="Settings">${ICON.gear}</button>` : ''}</div>`;
   }
   function refreshGold(el) {
     const g = el.querySelector('[data-k=gold] span'), v = fmt(S().gold);
@@ -844,7 +858,7 @@
     const s = S(), c = M().hero(), sg = M().stage(), best = M().bestTime(sg.index);
     const k = kit(c.id), w = k && weaponById(k.startWeapon);
     const goal = nextGoal(), sp = heroSuper(c.id), lv = hLevel(c.id), up = canLevel(c.id);
-    const el = mount(mainEl, 'ms-home', `${topBar('<div class="ms-logo">Mashup Mayhem<small>Survivors</small></div>')}
+    const el = mount(mainEl, 'ms-home', `${topBar('<div class="ms-logo">Mashup Mayhem<small>Survivors</small></div>', true)}
       <section class="ms-scene r-${c.rarity}">
         <canvas aria-hidden="true"></canvas>
         <div class="ms-stagechip"><span>Stage ${sg.index + 1}${M().isCleared(sg.index) ? ' &middot; cleared' : ''}</span><b>${esc(sg.name)}</b></div>
@@ -868,11 +882,47 @@
     el.querySelectorAll('.ms-scenebtns [data-go]').forEach(b => b.addEventListener('click', () => nav.go(b.dataset.go)));
     el.querySelectorAll('[data-sheet]').forEach(b => b.addEventListener('click', () => heroSheet(b.dataset.sheet, nav, () => nav.go('home'))));
     wireMissions(el, nav);
+    el.querySelector('[data-settings]').addEventListener('click', () => settingsSheet(nav));
     const cv = el.querySelector('.ms-scene canvas');
     const paint = () => paintStage(cv, sg.id, 0.84, 1.2);
     paint();
     root.addEventListener('resize', paint);
     return () => root.removeEventListener('resize', paint);
+  }
+
+  // ---------------------------------------------------------------- SETTINGS
+  function settingsSheet(nav) {
+    const s = S(), st = s.stats || {};
+    const mins = Math.floor((st.timePlayed || 0) / 60);
+    const row = (k, v) => `<div class="ms-setrow"><span>${k}</span><b>${v}</b></div>`;
+    const sh = sheet(`<h2 class="ms-title">${ICON.gear}Settings</h2>
+      <div class="ms-panel ms-setstats">
+        ${row('Heroes unlocked', s.unlocked.length + ' / ' + heroes().length)}
+        ${row('Runs played', fmt(st.runs || 0))}
+        ${row('Baddies defeated', fmt(st.kills || 0))}
+        ${row('Time played', mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm')}
+        ${row('Gold earned', fmt(st.goldEarned || 0))}
+      </div>
+      <div class="ms-panel ms-danger">
+        <b>Start over</b>
+        <p>Wipes all heroes, gold, levels, upgrades, stages and missions on this device. You keep nothing. This can't be undone.</p>
+        <button class="ms-btn red" data-reset>Reset account</button>
+      </div>
+      <p class="ms-setfoot">Mashup Mayhem: Survivors &middot; progress is saved on this device only</p>`, 'common');
+    const btn = sh.el.querySelector('[data-reset]');
+    let armed = false, tmr = 0;
+    btn.addEventListener('click', () => {
+      if (!armed) {
+        armed = true; btn.textContent = 'Tap again to wipe everything'; btn.classList.add('armed');
+        tmr = setTimeout(() => { armed = false; btn.textContent = 'Reset account'; btn.classList.remove('armed'); }, 4000);
+        return;
+      }
+      clearTimeout(tmr);
+      M().reset();
+      try { localStorage.removeItem('mashup.surv.tut'); } catch (e) { /* storage blocked */ }
+      sh.close(true);
+      nav.go('home');
+    });
   }
 
   // ---------------------------------------------------------------- HEROES
