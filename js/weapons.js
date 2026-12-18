@@ -3,7 +3,17 @@
    heroSuper(charId) -> { type, name (hero-specific), desc, power (rarity: 1 / 1.15 / 1.3 / 1.5), color, icon }.
    Weapon level rows are cumulative (row i = the stats at level i+1). Units: dmg per hit, cd seconds, area = size multiplier,
    speed px/s (or rad/s for orbits), dur seconds, pierce = enemies a shot can hit, knock = knockback strength.
-   Ids are stable: icons and saves key off them. */
+   Ids are stable: icons and saves key off them.
+   Signature weapons (v3, docs/V3_SPEC.md): one per hero, built from SIG_TABLE below.
+     HK.weapons.SIGS[] / get('sig_<heroId>') -> { id, name, desc, kind, levels, maxLevel: 5, evolvesWith, evolution: 'sigevo_<heroId>',
+       color, icon: id, glyph, glyph2 ('' = none), sig: true, base (generic weapon id it behaves like), hero, tweak, unit }.
+       kind / evolvesWith come from the base; levels are the base's rows with tweak and the per-base SIG_BASE_TRIM applied
+       (see SIG_TABLE for the rules). unit = what "+1 ..." says in level-up text.
+     HK.weapons.SIG_EVOS[] / get('sigevo_<heroId>') -> { id, name, desc, from: 'sig_<heroId>', needs, kind, stats (the base evolution's
+       stats, tweaked), color, glyph, glyph2, icon: id, maxLevel: 1, evo: true, sigevo: true, base (generic evolution id), hero }.
+     sigOf(heroId) -> the hero's sig or null; isSig(id) -> true for sig and sigevo ids. isWeapon/stats/levelText work on both.
+     SIG_BASE_TRIM { baseId: damage multiplier } is exported for tests and tooling.
+     heroKit(charId).startWeapon = 'sig_<charId>'. WEAPONS / EVOLUTIONS still hold only the 15 generic weapons and evolutions. */
 (function (root) {
   'use strict';
   const HK = (root.HK = root.HK || {});
@@ -217,12 +227,393 @@
       stats: { dmg: 62, cd: 0.9, count: 2, area: 1.7, speed: 110, pierce: 99, dur: 16, knock: 2.8, radius: 56, stun: 1.2, max: 16, seek: 1 } }
   ].map(e => Object.assign({ icon: e.id, maxLevel: 1, evo: true }, e));
 
+  // ---------------- signature weapons (v3) ----------------
+  // One per hero: [heroId, base weapon, glyph, glyph2, color, tweak, name, desc, evolution name, evolution desc].
+  // The sig behaves exactly like its base (same kind, levels, evolvesWith); tweak nudges the numbers so two heroes on the same
+  // base still feel different. Tweak keys: 'dmg' multiplies damage (the only real power change); '+key' adds to a stat
+  // ('+count', '+pierce' (ignored when pierce is 99), '+bounce', '+slow', '+stun', '+crit', '+fire'); any other key multiplies that
+  // stat where the row has it (cd, area, speed, dur, knock, radius, range, length, width, homing, spread, hitCd, max...).
+  // '+count' and 'cd' are power-neutral: dmg is rescaled so dmg * count / cd stays the same (orbits: count only).
+  // On top of the tweak, SIG_BASE_TRIM scales the damage of every sig on a base (balance, see below).
+  // A negative knock multiplier pulls foes in (inhale, tractor beam). Glyph ids: see docs/V3_SPEC.md.
+  const SIG_TABLE = [
+    ['a_gokoo', 'laser_pointer', 'sun', '', '#ffb52e', { width: 1.25, dmg: 0.93 }, 'Ka-Meal-Ha-Meal Wave',
+      'Cups both hands, yells for a whole episode, then fires a lunch-powered energy beam.', 'Ka-Meal-Ha-Meal Family Feast',
+      'Four sweeping energy beams, each one powered by a different buffet.'],
+    ['a_okay_punch', 'selfie_stick', 'star', '', '#ffe14d', { cd: 1.35, knock: 1.3, dmg: 0.8 }, 'Casual Bored Punch',
+      'One lazy, heavy punch to the left and right. It is always enough, and that is the problem.', 'Seriously Consecutive Punches',
+      'Bored punches in all four directions at once. Still yawning.'],
+    ['a_gandalf_greige', 'sticky_fan_mail', 'iceball', 'star', '#bfe8ff', { '+slow': 0.1, dmg: 0.9 }, 'Bridge Closed Frost',
+      'Drops a frosty no-entry patch under foes. It hurts and slows. Nobody passes.', 'Greige-ful Gridlock',
+      'Huge frozen road closures that creep after foes and glue them in place.'],
+    ['a_smugg', 'confetti_cannon', 'fireball', '', '#ff7a1a', { '+count': 1, spread: 1.15 }, 'Hoard Breath',
+      'Breathes a fan of fireballs, mostly to keep people away from the gold.', 'Gold-Plated Inferno',
+      'Fireballs in every direction. The mountain is now a sauna.'],
+    ['a_thanoes', 'ramen_orbit', 'gem', '', '#b05cff', { '+count': 1, dmg: 1.08 }, 'Six-ish Shiny Rocks',
+      'Colourful gems orbit you. Collected very, very aggressively.', 'Snap-Happy Gem Halo',
+      'A permanent halo of gems. One snap and half the horde forgets lunch.'],
+    ['a_seffy_roast', 'selfie_stick', 'feather', '', '#d6d6ff', { length: 1.35, width: 0.8, dmg: 0.85 }, 'Nine-Foot Overcompensation',
+      'An absurdly long sword swipe. He is compensating for nothing, thank you.', 'One-Winged Feather Duster',
+      'Long slashes in all four directions, in a storm of dramatic feathers.'],
+    ['a_speedhog', 'spare_plumbing', 'coin', '', '#ffd700', { speed: 1.3, dur: 0.85, dmg: 0.97 }, 'Ring-a-Ding Zoomerang',
+      'Flings golden rings that zip out and back way too fast. He collects them again, obviously.', 'Speed-Limit-Violating Rings',
+      'Five giant rings boomerang through everything at very ticketable speeds.'],
+    ['a_bonkey_kong', 'barrel_toss', 'banana', 'rock', '#ffcf3a', { '+count': 1, area: 0.92, dmg: 1.08 }, 'Banana Bunch Bombardment',
+      'Lobs whole bunches of bananas that land with a thud. Organic artillery.', 'Necktie Banana Barrage',
+      'Banana clusters rain down and leave smoking, slippery craters.'],
+    ['a_subpar_zero', 'dodgeball', 'iceball', '', '#7fd6ff', { '+slow': 0.25, dmg: 0.9 }, 'Lukewarm Ice Ball',
+      'Throws ice balls that chill foes a bit. They could be colder. He is trying.', 'Freezer-Burn Finisher',
+      'Giant ice balls that ricochet and leave everything shivering.'],
+    ['a_cloudy_strife', 'selfie_stick', 'dagger', '', '#9fb7d0', { width: 1.3, cd: 1.15, dmg: 0.85 }, 'Door-Sized Swing',
+      'Swings a sword the size of a door. It also opens doors.', 'Over-the-Limit Door Slam',
+      'Door-sword slams in all four directions. Nobody is getting in.'],
+    ['a_king_browser', 'rubber_chicken', 'fireball', '', '#ff5a1a', { radius: 1.1, dmg: 0.94 }, 'Fire-Belch Belly Flop',
+      'A shell-first belly flop sends a fiery ring rolling out of you.', 'Royal Spiked-Shell Supernova',
+      'Triple fiery shockwaves. The castle insurance does not cover this.'],
+    ['a_vegetable_prince', 'dodgeball', 'carrot', '', '#ff9933', { speed: 1.15, dmg: 0.97 }, 'Garlic Gun',
+      'Fires proud, crunchy carrots at the nearest foe. Eat your vegetables.', 'Final Flash-Fried Medley',
+      'Giant ricocheting carrots, flash-fried at nine thousand degrees.'],
+    ['a_dork_knight', 'spare_plumbing', 'bat', '', '#4a4f6a', { speed: 1.1, dur: 0.95 }, 'Brood-a-rang',
+      'Bat-shaped boomerangs, sold separately at a huge markup.', 'Overpriced Gadget Belt',
+      'Five giant bat-boomerangs. Billionaire money, well wasted.'],
+    ['a_irony_man', 'paper_planes', 'rocket', 'bomb', '#ff3b30', { speed: 1.2, homing: 1.1, dmg: 0.95 }, 'Self-Promoting Micro Missiles',
+      'Homing mini-missiles, each one engraved with his own name.', 'Billionaire Missile Swarm',
+      'A cloud of homing missiles. The press release is longer than the fight.'],
+    ['a_incredible_bulk', 'rubber_chicken', 'rock', '', '#5bd16a', { knock: 1.25, cd: 1.1 }, 'Bulk Smash Quake',
+      'Stomps so hard the ground ripples out in a ring of rubble.', 'Stretchy-Pants Tectonic Tantrum',
+      'Triple earthquakes. The pants survive. Science cannot explain it.'],
+    ['a_lord_moldymort', 'group_chat', 'skull', '', '#55ff7a', { '+pierce': 1, dmg: 0.9 }, 'Nose-Free Hex Chain',
+      'A green hex that hops from foe to foe. Sniffing is optional.', 'Soul-Splitting Hex Storm',
+      'Four chains of green hexes that stun. He split his soul for this.'],
+    ['a_plumbo', 'dodgeball', 'fireball', '', '#ff4b2b', { '+bounce': 1, dmg: 0.9 }, 'Bouncy Flower Fireball',
+      'Bouncing fireballs, picked fresh from a very suspicious flower.', 'Fire Flower Power Hour',
+      'Giant fireballs that ricochet like they are late for work.'],
+    ['a_tailz', 'intern_army', 'wrench', '', '#ffb347', { speed: 1.15, range: 1.1, dmg: 0.93 }, 'Spare-Part Robo Buddies',
+      'Tiny propeller robots built from spare parts zip out and bonk foes.', 'Twin-Tail Drone Workshop',
+      'Seven upgraded drones whose bonks splash. Warranty void.'],
+    ['a_puffbelly', 'bad_vibes', 'star', '', '#ff9ccf', { radius: 1.12, knock: -0.6, dmg: 0.88 }, 'Inhale-a-Palooza',
+      'A sparkly vacuum field that hurts nearby foes and slurps them closer. Chew carefully.', 'Bottomless Buffet Black Hole',
+      'A huge inhale field that slows foes and heals you a little per bite.'],
+    ['a_linky', 'laser_pointer', 'star', '', '#7cff6b', { length: 1.15, dmg: 0.93 }, 'Full-Health Sword Beam',
+      'Every sword swing shoots a beam. Supposedly only at full health. Nobody checks.', 'Master-ish Sword Light Show',
+      'Four sweeping sword beams. The pots never stood a chance.'],
+    ['a_sam_u_arms', 'laser_pointer', 'plasma', '', '#ff8a1f', { cd: 1.2, width: 1.15, dmg: 0.95 }, 'Arm Cannon Charge Shot',
+      'Charges up, then fires a fat plasma beam. Patience is a weapon.', 'Fully Charged Bounty Beam',
+      'Four sweeping charge beams that crit like a bounty payout.'],
+    ['a_master_chef', 'barrel_toss', 'grenade', 'fireball', '#6a9a44', { dur: 0.85, radius: 1.1, dmg: 0.92 }, 'Frag-ile Grenades',
+      'Lobs quick grenades that explode in a big boom. Handle with oven mitts.', 'Five-Star Frag Buffet',
+      'Grenade clusters served hot, with burning leftovers.'],
+    ['a_fireball_ryo', 'dodgeball', 'plasma', '', '#6fc3ff', { speed: 0.8, area: 1.4, '+pierce': 1, dmg: 0.95 }, 'Had-Okay-Ken',
+      'Throws a slow, chunky energy ball that punches through foes. Shouting optional.', 'Shin-Splint Had-Okay-Ken',
+      'Huge energy balls that ricochet. His shins are killing him.'],
+    ['a_zapachu', 'group_chat', 'lightning', '', '#ffe600', { range: 1.15, dmg: 0.94 }, 'Static Cling Bolt',
+      'A cheek-powered zap that jumps between foes. Rub a balloon first.', 'Thunder-Mouse Mega Shock',
+      'Four stunning chains of lightning. Every TV in town just died.'],
+    ['a_narutoast', 'intern_army', 'kunai', '', '#ff8c1a', { '+count': 1 }, 'Shadow Toast Clones',
+      'Loud orange clones of you charge foes and bonk them. Extra butter.', 'Thousand-Toast Clone Rush',
+      'A crowd of clones whose bonks splash. Nobody can tell which one is real.'],
+    ['a_stretchy_lunchy', 'selfie_stick', 'burger', '', '#e8443a', { length: 1.3, width: 0.85 }, 'Rubber-Arm Lunch Grab',
+      'Stretchy punches that reach way too far, mostly to grab burgers.', 'Bottomless Rubber Buffet',
+      'Stretchy punches in all four directions. The burgers are in orbit.'],
+    ['a_harold_potty', 'paper_planes', 'feather', '', '#c9a26b', { '+count': 1, homing: 1.1 }, 'Owl-Mail Barrage',
+      'Homing owls deliver overdue letters straight into foes.', 'Overnight Owl Express',
+      'A blizzard of furious owls. Every letter is a detention slip.'],
+    ['a_neck_romancer', 'intern_army', 'bone', '', '#d8d4c0', { cd: 0.85, knock: 0.8 }, 'Skeleton Crew',
+      'Rattly skeleton helpers march out and bonk foes. Union rules apply.', 'Undead Union Local 404',
+      'Seven skeleton workers whose bonks splash. Overtime: forever.'],
+    ['a_blunder_woman', 'selfie_stick', 'chain', '', '#ffcc33', { length: 1.15, knock: 0.6, dmg: 0.95 }, 'Lasso of Slight Fibs',
+      'A golden lasso cracks left and right. Foes confess to small lies.', 'Lasso of Brutal Honesty',
+      'Lasso cracks in all four directions. Everyone admits everything.'],
+    ['a_spider_meh', 'sticky_fan_mail', 'web', '', '#e23b3b', { '+count': 1, radius: 1.1, dmg: 1.05 }, 'Sticky Web Shooters',
+      'Sprays sticky webs under foes. Homework can wait.', 'Friendly Neighbourhood Web Swamp',
+      'Huge webs that crawl after foes and glue them flat.'],
+    ['a_captain_americano', 'spare_plumbing', 'frisbee', '', '#3a6df0', { knock: 1.3, cd: 1.1 }, 'Foam-Shield Frisbee',
+      'Throws his round shield like a frisbee. It always comes back, like heartburn.', 'Star-Spangled Ricochet Latte',
+      'Five giant shields boomerang through everything. Extra foam.'],
+    ['a_lullabelle', 'rubber_chicken', 'note', '', '#ffa6d8', { radius: 1.15, dmg: 0.9 }, 'Lullaby Shockwave',
+      'A ring of sleepy notes rolls out and shoves foes back. Try not to yawn.', 'Encore of Eternal Naptime',
+      'Triple lullaby rings that flatten the horde and soothe you.'],
+    ['a_weegee', 'bad_vibes', 'ghost', '', '#5ee37a', { radius: 1.1, dmg: 0.92 }, 'Nervous Ghost Hoover',
+      'A haunted vacuum field. The ghosts are more scared than he is. Barely.', 'Panic-Mode Poltergeist Vac',
+      'A giant ghostly field that slows foes and heals you per scare.'],
+    ['a_chomp_man', 'selfie_stick', 'candy', '', '#ffe000', { cd: 0.85, width: 1.1, dmg: 0.95 }, 'Pellet-Muncher Chomps',
+      'Quick chomps to the left and right, like the maze owes him money. Pellet crumbs everywhere.', 'Bottomless Pellet Buffet',
+      'Chomps in all four directions at once. The ghosts have filed a complaint.'],
+    ['a_tetromino_tim', 'pizza_rain', 'dice', '', '#4fd1ff', { radius: 1.15, dmg: 0.97 }, 'Falling Block Party',
+      'Blocky pieces drop from the sky onto foes. Lines not included.', 'Four-Line Clear Downpour',
+      'A full screen of falling blocks. Everything clears at once.'],
+    ['a_hissy_cube', 'banana_mines', 'bomb', 'fireball', '#5bd14b', { radius: 1.15, cd: 1.1 }, 'Sssurprise Party',
+      'Leaves hissing green surprises behind. Foes step close, then boom.', 'Housewarming Hiss-plosion',
+      'Hissing bombs slide toward foes and blow up whole neighbourhoods.'],
+    ['a_steve_digg', 'barrel_toss', 'rock', 'rock', '#8a8a8a', { range: 1.15, knock: 1.2, dmg: 1.05 }, 'Cobble-Lobber',
+      'Lobs freshly punched cobblestone at the crowd. Some assembly required.', 'Bedrock Bombardment',
+      'Cobblestone clusters fall and leave smoking craters.'],
+    ['a_chocoboi', 'rubber_chicken', 'wind', '', '#ffd84a', { cd: 0.88, speed: 1.15 }, 'Kweh-ke Quake',
+      'A big-bird stomp that sends out a quick ring of dust and feathers.', 'Bird-Taxi Rush-Hour Rings',
+      'Triple stomp rings. The meter is still running.'],
+    ['a_slimey_blues', 'intern_army', 'slime', '', '#3d8bff', { '+count': 1, speed: 0.9 }, 'Slimy Coworkers',
+      'Blue slimes bounce out and bonk foes. They never level up.', 'Slime Stack Overflow',
+      'A tower of slimes whose bonks splash goo everywhere.'],
+    ['a_ash_catchem', 'dodgeball', 'baseball', '', '#ff4040', { knock: 1.3, speed: 1.1, dmg: 0.96 }, 'Pocket Ball Fastball',
+      'Pitches capture balls at foes. Nothing has been caught yet.', 'Master-ish Ball Curveball',
+      'Huge capture balls ricochet from foe to foe.'],
+    ['a_pixel_pests', 'pizza_rain', 'laser', '', '#7dff5b', { '+count': 1, radius: 0.92, dmg: 1.08 }, 'Descending Pew-Pew',
+      'Pixel lasers drop from the top of the screen. Retro, but rude.', 'High-Score Bombardment',
+      'A full arcade cabinet of pixel blasts from above.'],
+    ['a_smash_bandicrunch', 'bad_vibes', 'wind', '', '#ff8a2b', { cd: 0.85, radius: 0.92, knock: 1.4 }, 'Spin-Cycle Tantrum',
+      'Spins in place so hard that everything nearby gets whacked.', 'Crate-Smash Cyclone',
+      'A huge spinning field that slows foes and heals you per whack.'],
+    ['a_shellbies', 'dodgeball', 'bowling', '', '#3fb950', { '+pierce': 1, speed: 0.9, dmg: 0.9 }, 'Kicked Shell Bowling',
+      'Kicks shells that bowl straight through foes. Strike!', 'Minion Shell Reunion Tour',
+      'Giant shells ricochet off everything. Gutterballs are impossible.'],
+    ['a_tsun_tsun', 'selfie_stick', 'heart', '', '#ff5fa2', { cd: 0.85, knock: 1.2 }, 'Not-Like-I-Care Slap',
+      'Quick, furious slaps left and right. It is not like she wanted to hit you.', 'Tsundere Thunder Slaps',
+      'Slaps in all four directions. Totally not blushing.'],
+    ['a_background_ninjas', 'confetti_cannon', 'shuriken', '', '#9aa3b5', { '+count': 2, spread: 0.9 }, 'Unnamed Shuriken Fan',
+      'A fan of throwing stars from ninjas who never got any lines.', 'Credits-Roll Shuriken Storm',
+      'Shuriken in every direction. Still uncredited.'],
+    ['a_frumpo', 'banana_mines', 'cake', '', '#d9a066', { cd: 0.85, radius: 0.95, dmg: 1.05 }, 'Booby-Trapped Elevenses',
+      'Drops second-breakfast snacks behind him. They are not for you.', 'Second-Breakfast Minefield',
+      'Snack traps slide toward foes and blow up in a shower of crumbs.'],
+    ['a_gimmie_axeson', 'spare_plumbing', 'axe', '', '#c0392b', { cd: 1.15, area: 1.1, dmg: 0.97 }, 'Toss-Me-Not Axe',
+      'Throws his axe and yells until it comes back. Nobody tosses him.', 'Beard-Bait Axe Tornado',
+      'Five spinning axes boomerang through everything.'],
+    ['a_sir_lance', 'dodgeball', 'spear', '', '#c8c8d8', { '+pierce': 2, dmg: 0.85 }, 'Lance-a-Little Javelin',
+      'Throws a tiny lance that skewers a whole line of foes. Size is not everything.', 'Lance-a-Lot',
+      'Giant lances that ricochet. He is still five feet tall.'],
+    ['a_treasure_chomp', 'banana_mines', 'coin', 'tooth', '#ffcf40', { stun: 1.3, dmg: 0.95 }, 'Totally Real Gold Coins',
+      'Leaves shiny coins behind. Greedy foes bend down, then get bitten.', 'Surprise Dental Plan',
+      'Coin traps slide after foes and chomp in big blasts.'],
+    ['a_leggylass', 'paper_planes', 'arrow', '', '#e8f5a0', { speed: 1.3, dmg: 0.95 }, 'Show-Off Trick Arrows',
+      'Homing arrows, fired mid-flip while surfing down the stairs on a shield.', 'Elf-Shot Arrow Squadron',
+      'A sky full of homing arrows. Hair still perfect.'],
+    ['a_robbin', 'spare_plumbing', 'boomerang', '', '#2ecc71', { '+count': 1 }, 'Hand-Me-Down Boomerang',
+      'More, smaller boomerangs his mentor did not want any more. They still come back.', 'Sidekick Spotlight Spinners',
+      'A flock of giant boomerangs. Finally, top billing.'],
+    ['a_deadpun', 'pizza_rain', 'taco', '', '#d63031', { '+count': 1, radius: 0.95, dmg: 1.08 }, 'Chimi-Chunga Air Drop',
+      'Calls in an airstrike of tacos. He breaks the fourth wall to order them.', 'Fourth-Wall Food Truck',
+      'A whole food truck of tacos rains from above. Extra hot sauce.'],
+    ['b_dart_vapor', 'spare_plumbing', 'laser', '', '#ff2a2a', { speed: 1.1, dur: 1.1, dmg: 0.9 }, 'Heavy-Breathing Saber Toss',
+      'Throws a red laser sword that spins back. Breathes loudly the whole time.', 'Dark-Side Saber Spiral',
+      'Five giant spinning sabers. The breathing is deafening.'],
+    ['b_yodel', 'bad_vibes', 'leaf', '', '#8bd17c', { radius: 1.15, dmg: 0.85 }, 'Swamp Vibes, Strong They Are',
+      'A calm, swampy aura that hurts nearby foes. Meditate, you must.', 'Big Swamp Energy, Hmm',
+      'A huge swamp aura that slows foes and heals you. Wise, it is.'],
+    ['b_terminutter', 'confetti_cannon', 'plasma', '', '#ff3030', { speed: 1.15, spread: 0.75, dmg: 0.86 }, 'Future Shotgun',
+      'A tight blast of red plasma from the future. Return policy: unstoppable.', 'Judgement-Ish Day Spray',
+      'Plasma shards in every direction. The robots have unionised.'],
+    ['b_godzirra', 'laser_pointer', 'lava', '', '#5cf2ff', { width: 1.3, length: 0.85, dmg: 1.05 }, 'Atomic Bad Breath',
+      'A wide blue atomic breath beam. The mints did not help.', 'Downtown Demolition Breath',
+      'Four sweeping atomic beams. Property values plummet.'],
+    ['b_zeuss', 'pizza_rain', 'lightning', '', '#fff04d', { dur: 0.6, dmg: 0.95 }, 'Smite-From-Above',
+      'Lightning bolts strike random foes almost instantly. He calls it delegating.', 'Thunderbolt Tantrum Storm',
+      'A sky full of lightning bolts. Olympus is grounded.'],
+    ['b_fairy_godmum', 'sticky_fan_mail', 'star', 'potion', '#ff9ff3', { dur: 1.2, radius: 1.1, dmg: 0.85 }, 'Midnight Glitter Puddle',
+      'Sprinkles glitter puddles that slow foes. Everything turns back at midnight.', 'Pumpkin-Coach Glitter Flood',
+      'Giant glitter puddles that chase foes down. Glass slippers optional.'],
+    ['b_xeno_queen', 'intern_army', 'tooth', '', '#6d8a4a', { cd: 0.85, speed: 1.1, dmg: 1.05 }, 'Hive Hatchlings',
+      'Snappy little hatchlings skitter out and bite foes. Do not pet.', 'Acid-Spit Nursery',
+      'Seven hatchlings whose bites splash acid. Daycare is closed.'],
+    ['b_doc_flux', 'group_chat', 'plasma', '', '#ff9f1c', { range: 1.2, dmg: 0.92 }, 'Jigga-What Arc',
+      'A crackling time-circuit arc that jumps foe to foe. Requires 88 of something.', 'Paradox Power Surge',
+      'Four stunning time arcs. Tomorrow\'s foes are hurt today.'],
+    ['b_spook_sweepers', 'laser_pointer', 'slime', '', '#7dff3b', { width: 1.2, dur: 1.2, dmg: 0.95 }, 'Ecto-Stream Hose',
+      'Backpack beams that hose foes down in green goo. Do not cross them.', 'Total Protonic Mop-Up',
+      'Four sweeping goo streams. Crossing them is now company policy.'],
+    ['b_count_snackula', 'paper_planes', 'bat', '', '#b0203a', { homing: 1.2, speed: 1.1, dmg: 0.92 }, 'Snack-Seeking Bats',
+      'Homing bats flutter out for a midnight bite.', 'Midnight Bat Buffet',
+      'A swarm of homing bats. Garlic not included.'],
+    ['b_frankenbolt', 'bad_vibes', 'lightning', '', '#b4ff5a', { cd: 0.85, radius: 0.95 }, 'Jumper-Cable Static Field',
+      'Crackling static zaps everything near him, fast. Do not touch the neck bolts.', 'Lightning-Rod Lullaby',
+      'A huge storm field that slows foes and recharges you.'],
+    ['b_robocopier', 'confetti_cannon', 'card', '', '#9fb3c8', { '+count': 1, speed: 1.1 }, 'Photocopied Paperwork Spray',
+      'Fires a fan of freshly copied forms. In triplicate.', 'Collated Copy Storm',
+      'Paperwork in every direction. There is toner everywhere.'],
+    ['b_medusa', 'laser_pointer', 'eye', '', '#7ed957', { '+crit': 0.05, dmg: 0.92 }, 'Petrifying Side-Eye',
+      'A stony glare beam that crits more. It is not personal. It is just her face.', 'Statue-Garden Stare',
+      'Four sweeping stares that crit. The garden is getting crowded.'],
+    ['b_minnowtaur', 'paper_planes', 'fish', '', '#5ab0ff', { speed: 0.9, knock: 1.6 }, 'Heat-Seeking Minnows',
+      'Hurls homing minnows that knock foes back. Half bull, half fish, all confusion.', 'Labyrinth Fish Stampede',
+      'A school of furious homing fish. Nobody finds the exit.'],
+    ['b_jawsome', 'paper_planes', 'tooth', '', '#8fa7b8', { speed: 1.15, '+pierce': 1, dmg: 0.9 }, 'Heat-Seeking Chompers',
+      'Sends homing sets of teeth after foes. The beach is closed.', 'Feeding-Frenzy Squadron',
+      'A storm of homing chompers. The lifeguards have quit.'],
+    ['b_han_soloist', 'dodgeball', 'laser', '', '#ff4444', { speed: 1.3, cd: 0.85 }, 'Shoots-First Blaster',
+      'Quick blaster bolts at the nearest foe. He fired before you finished reading this.', 'Twelve-ish Parsec Quickdraw',
+      'Huge ricocheting blaster bolts. He still says it was fair.'],
+    ['b_prey_dator', 'spare_plumbing', 'saw', '', '#c0c0c0', { speed: 1.2, area: 0.9 }, 'Smart-ish Disc',
+      'Throws a spinning disc that hunts out and back. Mostly back.', 'Trophy-Hunter Disc Storm',
+      'Five giant discs. He is redecorating the trophy room.'],
+    ['b_captain_smirk', 'laser_pointer', 'laser', '', '#ffd23f', { cd: 0.85, length: 0.9, dmg: 1.05 }, 'Set-to-Smirk Phaser',
+      'Quick phaser shots where he faces. The dramatic pause is sold separately.', 'Dramatic... Pause... Phasers',
+      'Four sweeping phasers. He... will... not... stop.'],
+    ['b_chewbarka', 'dodgeball', 'arrow', '', '#a0522d', { knock: 1.6, cd: 1.15 }, 'Bow-Wow-Caster',
+      'Fires heavy, fur-powered bolts that knock foes flat. RAWRGH.', 'Hairy Roar Rampage Bolts',
+      'Giant ricocheting bolts. Let him win at board games.'],
+    ['b_mr_spork', 'group_chat', 'star', '', '#4fa3ff', { '+stun': 0.2, dmg: 0.97 }, 'Logical Nerve-Pinch Relay',
+      'A neck pinch passed from foe to foe. Highly logical. Briefly stunning.', 'Mind-Meld Mega Relay',
+      'Four stunning relays. Resistance is illogical.'],
+    ['b_tin_can_man', 'ramen_orbit', 'heart', '', '#c0c8d2', { radius: 1.1, dmg: 0.95 }, 'Heart-Shaped Orbit',
+      'Shiny hearts circle him. None of them fit. He keeps looking.', 'Oil-Can Heart Halo',
+      'Seven hearts orbit forever. He finally feels something.'],
+    ['b_pharaoh_fannypack', 'sticky_fan_mail', 'poison', '', '#c9b37e', { dur: 1.2, dmg: 0.95 }, 'Curse of the Comfy Fannypack',
+      'Long-lasting cursed puddles that slow foes. The fannypack stays on.', 'Bandage-Burrito Sandstorm',
+      'Huge cursed puddles that drag themselves after foes. Wrapped to go.'],
+    ['b_werewoof', 'selfie_stick', 'paw', '', '#8d6e63', { cd: 0.85, length: 1.1 }, 'Full-Moon Paw Swipes',
+      'Quick, long-reaching paw swipes left and right. He is a good boy. Mostly.', 'Howl-o-ween Swipe Spree',
+      'Paw swipes in all four directions. Somebody check the moon.'],
+    ['b_big_bad_woofington', 'confetti_cannon', 'wind', '', '#c8e6ff', { knock: 1.6, spread: 1.2, dmg: 0.93 }, 'Huff-and-Puff Gust',
+      'Huffs a wide gust that shoves foes over. Houses too.', 'Gale-Force Housing Crash',
+      'Gusts in every direction. The housing market collapsed.'],
+    ['b_blobsworth', 'sticky_fan_mail', 'slime', '', '#e84393', { radius: 1.2, dmg: 0.85 }, 'Ever-Growing Goo',
+      'Plops big sticky goo under foes. It keeps getting bigger. Concerning.', 'The Goo That Ate the Town',
+      'Gigantic goo puddles that ooze after foes. The town is now goo.'],
+    ['b_arty_dee2', 'banana_mines', 'water', '', '#4a90e2', { '+stun': 0.3, radius: 1.05, dmg: 0.9 }, 'Emergency Oil Slick',
+      'Dribbles oil slicks behind him. Foes skid, spark and pop. Beep.', 'Astro-Droid Grease Fire',
+      'Self-steering oil slicks slide to foes and blow up. Boop.'],
+    ['b_probe_a_lot', 'laser_pointer', 'magnet', '', '#a3ff8f', { knock: -0.5, width: 1.15, dmg: 0.92 }, 'Tractor Beam (Ouch)',
+      'A green beam that zaps foes and tugs them closer for a probing.', 'Mass Abduction Beams',
+      'Four sweeping tractor beams. Nobody is getting home tonight.'],
+    ['b_eetee', 'paper_planes', 'candy', '', '#ffb703', { '+count': 1, speed: 0.9 }, 'Trail of Candy',
+      'Homing candies fly at foes. Sweet, sticky, surprisingly painful.', 'Phone-Home Candy Swarm',
+      'A cloud of homing candies. Long-distance charges apply.'],
+    ['b_indiana_bones', 'dodgeball', 'rock', '', '#a1887f', { area: 1.6, speed: 0.7, '+pierce': 3, dmg: 0.85 }, 'Rolling Boulder Problem',
+      'Rolls a giant, slow boulder at foes. It flattens a whole line of them.', 'Temple-Trap Avalanche',
+      'Huge ricocheting boulders. Should have taken the other idol.'],
+    ['b_john_mcblame', 'banana_mines', 'gem', '', '#9be7ff', { cd: 0.9, max: 1.2 }, 'Barefoot Glass Mines',
+      'Leaves broken glass behind him. He learned this the hard way.', 'Skyscraper Shard Party',
+      'Glass traps slide toward foes and shatter in big blasts. Happy holidays.'],
+    ['b_rambrow', 'confetti_cannon', 'arrow', 'fireball', '#6b8e23', { speed: 1.25, '+pierce': 1, dmg: 0.9 }, 'Exploding-ish Arrow Fan',
+      'A fan of arrows that whistle through foes. One-man-army stuff.', 'One-Man Arrow Apocalypse',
+      'Arrows in every direction. The jungle filed a complaint.'],
+    ['b_jack_swallow', 'barrel_toss', 'molotov', 'lava', '#ff8c00', { '+fire': 3, dmg: 0.95 }, 'Flaming Rum Molotovs',
+      'Lobs flaming bottles that leave burning puddles. Shame about the rum.', 'Molotov Cocktail Party',
+      'Bottle clusters rain down and set the whole beach on fire.'],
+    ['b_stormtroopsies', 'confetti_cannon', 'laser', '', '#f2f2f2', { '+count': 2, spread: 1.6, dmg: 1.05 }, 'Wildly Inaccurate Blasters',
+      'A massive, wobbly spray of blaster bolts. Volume over aim.', 'Still-Missing Laser Storm',
+      'Blaster bolts in every direction. Statistically, some hit.'],
+    ['b_mini_yuns', 'intern_army', 'banana', '', '#ffe14d', { '+count': 1, speed: 1.1, dmg: 0.95 }, 'Goggled Henchmen',
+      'Tiny yellow henchmen waddle out and bonk foes for bananas.', 'Banana-Break Stampede',
+      'A crowd of henchmen whose bonks splash. Nobody is supervising.'],
+    ['b_dohmer', 'pizza_rain', 'donut', '', '#ff7eb6', { '+count': 1, radius: 1.05, dmg: 1.05 }, 'Donut Delivery from Above',
+      'Pink frosted donuts drop onto foes. Mmm, gravity.', 'Glazed Meteor Shower',
+      'A whole bakery of donuts falls from the sky. Sprinkles everywhere.'],
+    ['b_scoopy_dont', 'banana_mines', 'bone', '', '#a0704b', { cd: 0.85, radius: 0.9, dmg: 1.05 }, 'Panic-Dropped Snacks',
+      'Drops dog snacks while fleeing. Foes bend down to look. Boom.', 'Mystery-Van Snack Trap',
+      'Snack traps slide after foes. Mystery solved: it was the snacks.'],
+    ['b_spongeblob', 'bad_vibes', 'bubble', '', '#ffe74c', { cd: 0.9, radius: 1.05, dmg: 0.93 }, 'Bubble-Blowing Break',
+      'A cloud of bubbles pops on everything nearby. Squeaky clean.', 'Fry-Cook Foam Party',
+      'A huge bubble field that slows foes and heals you per pop.'],
+    ['b_vile_e_coyote', 'pizza_rain', 'anvil', '', '#8d8d8d', { cd: 1.15, radius: 1.15 }, 'Mail-Order Anvil Drop',
+      'Heavy anvils fall onto foes. For once, they miss him.', 'Bulk-Order Anvil Avalanche',
+      'Nine anvils at a time. The catalogue sent him a loyalty card.'],
+    ['b_bugsy_bunions', 'banana_mines', 'carrot', '', '#ff9f43', { '+count': 1, dmg: 1.1 }, 'Carrot Decoy Traps',
+      'Plants tempting carrots behind him. Foes take a bite. Should have turned left.', 'Wrong-Turn Carrot Patch',
+      'Carrot traps tunnel toward foes and pop in big blasts.'],
+    ['b_tigaroni', 'confetti_cannon', 'cereal', '', '#ff8f1f', { cd: 0.85, spread: 0.9 }, 'Grr-anola Flake Blast',
+      'A quick fan of frosted flakes. Part of a balanced, explosive breakfast.', 'Sugar-Rush Flake Storm',
+      'Flakes in every direction. The milk is terrified.'],
+    ['b_lucky_mcmallow', 'group_chat', 'candy', '', '#c56cf0', { '+pierce': 2, dmg: 0.92 }, 'Rainbow Marshmallow Hop',
+      'Charm-shaped sparks hop from foe to foe. Shapes and colours vary.', 'Pot-of-Gold Lightning',
+      'Four stunning rainbow chains. The leprechaun keeps the change.'],
+    ['b_capn_crumbs', 'barrel_toss', 'cereal', 'water', '#f9ca24', { range: 1.15, dur: 1.15 }, 'Soggy Cereal Cannonball',
+      'Lobs long-range cereal cannonballs that splash milk. Crunch optional.', 'Full-Broadside Breakfast',
+      'Cereal clusters bombard the deck and leave burning... milk? Hot milk.'],
+    ['b_snip_crinkle_plop', 'rubber_chicken', 'cereal', '', '#ffd166', { '+count': 1, dmg: 1.1 }, 'Snip-Crinkle Pop Wave',
+      'Three tiny pops ring out, one after another. Listen closely.', 'Rice-Pop Sonic Boom',
+      'A rapid barrage of popping rings that flatten foes and heal you.'],
+    ['b_punch_bowlington', 'rubber_chicken', 'water', '', '#e74c3c', { knock: 1.3, radius: 1.1, dmg: 0.9 }, 'Wall-Crash Punch Splash',
+      'Bursts through a wall and splashes fruit punch everywhere.', 'Fruit-Punch Tidal Wave',
+      'Triple waves of punch. The carpet is ruined.'],
+    ['b_doughford', 'ramen_orbit', 'cake', '', '#f5deb3', { area: 1.15, speed: 0.85 }, 'Crescent-Roll Orbit',
+      'Big warm pastries circle him slowly. Poke one and it giggles.', 'Bottomless Bake Sale',
+      'Seven pastries orbit forever, fresh from the oven.'],
+    ['b_pork_chops', 'pizza_rain', 'hammer', 'rock', '#e17055', { '+count': 1, radius: 1.1, dmg: 1.05 }, 'Brick-House Air Drop',
+      'Building supplies drop onto foes. Huff all you want.', 'Three-Pig Housing Boom',
+      'Hammers and bricks rain down nonstop. Permits pending.'],
+    ['b_gingerbread_ran', 'banana_mines', 'candy', '', '#c27c4a', { cd: 0.8, radius: 0.9, dmg: 1.08 }, 'Gumdrop Getaway Trail',
+      'Drops gumdrops while running. You cannot catch him, but you can step on these.', 'Candy-Cane Chase Scene',
+      'Gumdrops that chase foes and burst in sugary blasts.'],
+    ['b_humpty_dumpsterfire', 'barrel_toss', 'egg', 'lava', '#fff1c1', { '+fire': 2, radius: 1.05, dmg: 0.88 }, 'Hard-Boiled Grenade',
+      'Lobs eggs that crack, explode and catch fire. He relates.', 'Great-Fall Omelette Inferno',
+      'Egg clusters fall from a great height and leave flaming omelettes.'],
+    ['b_red_hoodie', 'dodgeball', 'pie', 'pie', '#d63031', { area: 1.2, speed: 0.9, dmg: 0.95 }, 'Picnic Pie Pitch',
+      'Throws grandma\'s pies at foes. My, what big splats they make.', 'Basket of Infinite Pies',
+      'Huge pies ricochet from foe to foe. Grandma is still baking.'],
+    ['b_zom_bob', 'sticky_fan_mail', 'coffee', '', '#8b5a3c', { '+count': 1, dur: 1.1 }, 'Spilled Office Coffee',
+      'Knocks over cold coffee puddles that slow foes. It is always Monday.', 'Endless Break-Room Flood',
+      'Giant coffee floods chase foes around the office.'],
+    ['b_fluffle_tribs', 'intern_army', 'paw', '', '#d4a373', { '+count': 2, speed: 1.1, dmg: 1.08 }, 'Multiplying Furballs',
+      'Purring furballs roll out and nibble foes. There are more of them now.', 'Exponential Purr Storm',
+      'So many furballs, and their nibbles splash. Do not feed them.'],
+    ['b_dah_leeks', 'laser_pointer', 'lightning', '', '#ffd23f', { cd: 0.9, knock: 1.3 }, 'Plunger-Ray of Disapproval',
+      'A zappy ray from a pepperpot. It disapproves of you specifically.', 'Ex-Terminating Plunger Storm',
+      'Four sweeping plunger rays. Very shouty.']
+  ];
+
+  const BASE_W = {}, BASE_E = {};
+  WEAPONS.forEach(w => { BASE_W[w.id] = w; });
+  EVOLUTIONS.forEach(e => { BASE_E[e.id] = e; });
+  const INT_KEYS = { count: 1, pierce: 1, max: 1, bounce: 1 };
+  // Per-base damage trim for signature weapons (and their evolutions), from bot runs over all 104 heroes (4 seeds each, stage 1):
+  // as a STARTING weapon some bases carry a run far more than others (untrimmed: mines/nova/spread starters won ~95%, lob/boomerang/
+  // chain ~70%). Nova and lob barely respond to damage (nova's shove keeps you safe), so they stay partly apart.
+  // This evens heroes out without touching the generic weapons. 1 = no trim.
+  const SIG_BASE_TRIM = { rubber_chicken: 0.8, banana_mines: 0.9, confetti_cannon: 0.85, sticky_fan_mail: 0.97, ramen_orbit: 0.95, bad_vibes: 0.95,
+    intern_army: 0.97, dodgeball: 0.97, paper_planes: 1, pizza_rain: 1.12, selfie_stick: 1.03, laser_pointer: 1.15, group_chat: 1.12,
+    spare_plumbing: 1.12, barrel_toss: 1.2 };
+  // a level row (or evolution stats) with a sig tweak applied; see the SIG_TABLE comment for the rules
+  function tweakRow(row, tw, kind, trim) {
+    const r = Object.assign({}, row);
+    tw = tw || {};
+    Object.keys(tw).forEach(key => {
+      const v = tw[key];
+      if (key === 'dmg') return;
+      if (key[0] === '+') { const f = key.slice(1); if (f === 'pierce' && r.pierce >= 99) return; r[f] = (r[f] || 0) + v; }
+      else if (typeof r[key] === 'number') r[key] *= v;
+    });
+    let k = (tw.dmg || 1) * (trim || 1);
+    if (r.count !== row.count) k *= row.count / r.count;
+    if (kind !== 'orbit' && r.cd !== row.cd) k *= r.cd / row.cd;
+    r.dmg = row.dmg * k;
+    Object.keys(r).forEach(f => {
+      if (typeof r[f] !== 'number') return;
+      r[f] = INT_KEYS[f] ? Math.max(f === 'count' ? 1 : 0, Math.round(r[f])) : f === 'dmg' ? Math.round(r[f] * 10) / 10 : Math.round(r[f] * 1000) / 1000;
+    });
+    return r;
+  }
+  function lighten(hex, k) {
+    const n = parseInt(hex.slice(1), 16), c = s => Math.round(((n >> s) & 255) + (255 - ((n >> s) & 255)) * k);
+    return '#' + ((1 << 24) | (c(16) << 16) | (c(8) << 8) | c(0)).toString(16).slice(1);
+  }
+  // what one more of this weapon is called in level-up text ("+1 molotov")
+  const GLYPH_UNIT = { wind: 'gust', water: 'splash', plasma: 'blast', lightning: 'bolt', laser: 'bolt', cereal: 'flake', dice: 'block', fireball: 'fireball',
+    iceball: 'ice ball', sun: 'beam', poison: 'curse', slime: 'puddle', web: 'web', coffee: 'puddle', star: 'star', bubble: 'bubble', leaf: 'leaf', ghost: 'ghost' };
+  const plural = (u, n) => n === 1 ? u : u === 'fish' ? u : u === 'leaf' ? 'leaves' : /[^aeiou]y$/.test(u) ? u.slice(0, -1) + 'ies' : /(s|sh|ch|x)$/.test(u) ? u + 'es' : u + 's';
+  const COUNTED = { projectile: 1, spread: 1, boomerang: 1, lob: 1, rain: 1, mine: 1, orbit: 1 };
+  const KIND_UNIT = { summon: 'helper', beam: 'beam', zone: 'puddle', nova: 'ring', whip: 'swipe', chain: 'chain', aura: 'aura' };
+  const SIGS = [], SIG_EVOS = [];
+  SIG_TABLE.forEach(t => {
+    const [hero, baseId, glyph, glyph2, color, tweak, name, desc, evoName, evoDesc] = t;
+    const B = BASE_W[baseId], E = BASE_E[B.evolution], id = 'sig_' + hero, eid = 'sigevo_' + hero;
+    SIGS.push({ id, name, desc, kind: B.kind, levels: B.levels.map(r => tweakRow(r, tweak, B.kind, SIG_BASE_TRIM[baseId])), maxLevel: 5, evolvesWith: B.evolvesWith,
+      evolution: eid, color, icon: id, glyph, glyph2: glyph2 || '', sig: true, base: baseId, hero, tweak: tweak || {},
+      unit: COUNTED[B.kind] ? GLYPH_UNIT[glyph] || glyph : KIND_UNIT[B.kind] });
+    SIG_EVOS.push({ id: eid, name: evoName, desc: evoDesc, from: id, needs: B.evolvesWith, kind: E.kind, color: lighten(color, 0.3),
+      stats: tweakRow(E.stats, tweak, E.kind, SIG_BASE_TRIM[baseId]), glyph, glyph2: glyph2 || '', icon: eid, maxLevel: 1, evo: true, sigevo: true, base: E.id, hero });
+  });
+
   // ---------------- lookups ----------------
   const MAP = {};
   WEAPONS.forEach(w => { MAP[w.id] = w; });
   PASSIVES.forEach(p => { MAP[p.id] = p; });
   EVOLUTIONS.forEach(e => { MAP[e.id] = e; });
+  SIGS.forEach(w => { MAP[w.id] = w; });
+  SIG_EVOS.forEach(e => { MAP[e.id] = e; });
   const get = id => MAP[id] || null;
+  const isSig = id => !!(MAP[id] && (MAP[id].sig || MAP[id].sigevo));
+  // a hero's own signature weapon (null for unknown ids)
+  const sigOf = heroId => MAP['sig_' + heroId] || null;
   const isWeapon = id => !!(MAP[id] && (MAP[id].levels || MAP[id].evo));
   const isPassive = id => !!(MAP[id] && MAP[id].stat);
   // stats of a weapon slot at a given level (evolutions ignore level)
@@ -240,8 +631,8 @@
     if (d.stat) return d.desc;
     if (level <= 1) return d.desc;
     const a = stats(id, level - 1), b = stats(id, level), out = [];
-    const u = UNIT[d.id] || 'shot', nc = b.count - a.count;
-    if (nc > 0) out.push('+' + nc + ' ' + u + (nc > 1 ? 's' : ''));
+    const u = d.unit || UNIT[d.base || d.id] || 'shot', nc = b.count - a.count;
+    if (nc > 0) out.push('+' + nc + ' ' + plural(u, nc));
     if (b.dmg > a.dmg) out.push('+' + Math.round((b.dmg / a.dmg - 1) * 100) + '% damage');
     if (b.pierce > a.pierce && b.pierce < 99) { const np = b.pierce - a.pierce; out.push('+' + np + (d.kind === 'chain' ? ' jump' + (np > 1 ? 's' : '') : ' pierce')); }
     if ((b.splash || 0) > (a.splash || 0)) out.push(a.splash ? 'bigger splash' : 'bonks now splash');
@@ -284,7 +675,8 @@
     const role = ROLE[c.role] || ROLE.melee;
     const ab = c.ability && ABILITY[c.ability.kind];
     const h = hash(String(c.id));
-    let start = ab && ab[0];
+    // v3: every hero starts with its own signature weapon; the old role/ability pick is the fallback for unknown ids
+    let start = MAP['sig_' + c.id] ? 'sig_' + c.id : ab && ab[0];
     if (!start) {
       const p = c.look && c.look.prop;
       if (p === 'bomb') start = 'barrel_toss';
@@ -397,7 +789,7 @@
     return Object.keys(b || {}).map(k => (T[k] ? T[k](b[k]) : k)).join(', ');
   }
 
-  const api = { WEAPONS, PASSIVES, EVOLUTIONS, SUPERS, heroKit, heroSuper, getSuper, get, stats, isWeapon, isPassive, levelText, bonusText, MAX_WEAPONS: 6, MAX_PASSIVES: 6 };
+  const api = { WEAPONS, PASSIVES, EVOLUTIONS, SIGS, SIG_EVOS, SIG_BASE_TRIM, SUPERS, sigOf, isSig, heroKit, heroSuper, getSuper, get, stats, isWeapon, isPassive, levelText, bonusText, MAX_WEAPONS: 6, MAX_PASSIVES: 6 };
   HK.weapons = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

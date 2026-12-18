@@ -535,15 +535,27 @@
     if (d !== undefined) return d;
     const W = wdata(); if (!W) return null;
     d = findIn(W.WEAPONS, id) || findIn(W.PASSIVES, id) || findIn(W.EVOLUTIONS, id);
+    if (!d && typeof W.get === 'function' && isSigId(id)) { try { d = W.get(id) || null; } catch (e) { d = null; } }
     if (d) DEFS.set(id, d); // misses are not cached (data may load later)
     return d;
   }
-  // -> { base: icon name, evo: bool, color }
+  // signature weapons: 'sig_<hero>' and evolutions 'sigevo_<hero>'
+  function isSigId(id) { return typeof id === 'string' && id.charCodeAt(0) === 115 && id.charCodeAt(1) === 105 && id.charCodeAt(2) === 103 && (id[3] === '_' || id.lastIndexOf('sigevo_', 0) === 0); }
+  // -> { base: icon name, evo: bool, color, glyph? }
   const RES = new Map();
   function resolve(id) {
     id = String(id == null ? '' : id);
     let r = RES.get(id);
     if (r) return r;
+    if (isSigId(id)) {
+      const d = findDef(id), evo = id.lastIndexOf('sigevo_', 0) === 0 || !!(d && d.from);
+      const gl = d && d.glyph && GL[d.glyph] ? d.glyph : '';
+      if (gl) r = { base: 'glyph:' + gl, glyph: gl, evo, color: d.color && rgb(d.color) ? d.color : GL[gl].c, sig: true };
+      else if (d) { const kb = d.base && ICON[d.base] ? d.base : d.base && findDef(d.base) ? resolve(d.base).base : KIND_ICON[d.kind] || 'star'; r = { base: kb, evo, color: d.color || null }; }
+      else r = { base: 'star', evo, color: null };
+      if (d) RES.set(id, r);
+      return r;
+    }
     if (ICON[id]) r = { base: id, evo: false, color: null };
     else {
       const d = findDef(id);
@@ -571,11 +583,36 @@
     b.add(star(9, 52, 5.4, 2, 4, 0), '#ffffff', { lw: 1.2 });
     b.add(D`M4 14L10 6L16 12L22 4L24 18H6Z`, '#ffd34d', { sd: '#e0a020', so: 1.2, lw: 1.8 });
   }
+  // copy 64-box shapes into b, scaled by k and rotated by rot about the box centre, centred on (cx, cy)
+  function pushScaled(b, shapes, k, cx, cy, rot) {
+    const co = Math.cos(rot || 0) * k, si = Math.sin(rot || 0) * k;
+    const M = [co, si, -si, co, cx - co * 32 + si * 32, cy - si * 32 - co * 32];
+    for (const sh of shapes) {
+      const A = sh.tf, t = A ? [M[0] * A[0] + M[2] * A[1], M[1] * A[0] + M[3] * A[1], M[0] * A[2] + M[2] * A[3], M[1] * A[2] + M[3] * A[3],
+        M[0] * A[4] + M[2] * A[5] + M[4], M[1] * A[4] + M[3] * A[5] + M[5]] : M;
+      b.s.push(Object.assign({}, sh, { tf: t }));
+    }
+  }
+  // sig badge: a coin-like disc in the weapon colour with a light inner face, the glyph on top
+  function sigBadge(b, c) {
+    b.add(circ(32, 32, 30.5), c, { sd: dk(c, 0.3), so: 2.6, lw: 2.6 });
+    b.add(circ(32, 32, 24), lt(c, 0.62), { lw: 2 });
+    b.add(circ(32, 32, 21.6), 'none', { lw: 1.4, sc: lt(c, 0.4), op: 0.8 });
+    b.line(D`M12 22A21 21 0 0 1 24 10`, '#ffffff', 2.4, { op: 0.6 });
+  }
   function iconShapes(id) {
-    const r = resolve(id), key = r.base + (r.evo ? '|evo|' + r.color : '');
+    const r = resolve(id), key = r.glyph ? 'sig|' + r.glyph + '|' + (r.evo ? 1 : 0) + '|' + r.color : r.base + (r.evo ? '|evo|' + r.color : '');
     let s = SHAPES.get(key);
     if (s) return s;
     const b = new Bld();
+    if (r.glyph) {
+      // things that fly point-first sit diagonally, so they fill the round badge
+      const pt = GL[r.glyph].m === 'point', rot = pt ? -Math.PI / 4 : 0;
+      if (r.evo) { evoFrame(b, r.color); pushScaled(b, glyphShapes(r.glyph), pt ? 0.86 : 0.8, 32, 33, rot); evoSparkles(b); }
+      else { sigBadge(b, r.color); pushScaled(b, glyphShapes(r.glyph), pt ? 0.8 : 0.7, 32, 32.5, rot); }
+      s = b.s; SHAPES.set(key, s);
+      return s;
+    }
     if (r.evo) {
       evoFrame(b, r.color);
       const inner = new Bld(); ICON[r.base](inner);
@@ -625,6 +662,14 @@
     if (rot) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.drawImage(c, -full / 2, -full / 2, full, full); ctx.restore(); }
     else ctx.drawImage(c, x - full / 2, y - full / 2, full, full);
   }
+  // like drawDef, but the sprite comes from the `base` size bucket and is scaled by k: for pop/grow animations
+  // (no new canvas per in-between size)
+  function drawDefK(ctx, d, x, y, base, k, rot) {
+    const c = defCanvas(d, base * devScale(ctx)), full = base * k * 1.1875;
+    if (full < 0.5) return;
+    if (rot) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.drawImage(c, -full / 2, -full / 2, full, full); ctx.restore(); }
+    else ctx.drawImage(c, x - full / 2, y - full / 2, full, full);
+  }
   const ICON_DEF_S = new Map(), ICON_DEF_L = new Map();
   function iconDef(id, small) {
     const M = small ? ICON_DEF_S : ICON_DEF_L;
@@ -633,6 +678,554 @@
     return d;
   }
   function drawIcon(ctx, id, x, y, size, rot) { size = size || 32; drawDef(ctx, iconDef(id, size < 40), x, y, size, rot || 0); }
+
+  // ================================================================== GLYPHS (v3 signature weapons)
+  // 75 chunky sticker glyphs in the 64 box. Things that fly point-first (kunai, arrow, rocket...) face +x (right).
+  // m: motion in flight: 'point' (rot = heading), 'spin' (fast spin), 'tumble' (slow spin), 'wob' (upright, wobbles)
+  // land: landing / explosion flavour when used as glyph2 (or as the default landing): fire|boom|splat|ice|zap|goo|poof|sparkle
+  const GL = {};
+  function g(id, m, land, c, f) { GL[id] = { id, m, land, c, f, d: null, ds: null }; }
+  const STEEL = '#dfe5ee', STEELD = '#8d99a8', WOOD = '#c8823a', WOODD = '#8a4a1e';
+  // ---- thrown
+  g('molotov', 'spin', 'fire', '#ff8a2b', b => {
+    b.add(D`M33 1Q45 9 42 18Q40 24 33 24Q24 24 24 17Q24 11 29 7Q29 13 32 13Q30 7 33 1Z`, '#ff8a2b', { sd: '#e0501a', so: 1.8, lw: 2.2 });
+    b.flat(D`M33 11Q38 15 37 19Q36 22 33 22Q29 22 29 18Q30 15 33 11Z`, '#ffe14d');
+    b.add(D`M26 27L23 20L29 22L32 17L35 22L41 20L38 27Z`, '#f2e2b8', { lw: 2 });
+    b.add(D`M26 26H38V32Q51 35 51 45V55Q51 62 44 62H20Q13 62 13 55V45Q13 35 26 32Z`, '#5fd07a', { sd: '#2a9050', so: 2.8 });
+    b.flat(D`M15 47H49V55Q49 60 44 60H20Q15 60 15 55Z`, '#ff9a3d', { op: 0.9 });
+    b.add(rr(13.5, 40, 37, 7, 1), '#f2e2b8', { lw: 1.8 });
+    b.flat(rr(18, 34, 4, 22, 2), '#ffffff', { op: 0.55 });
+  });
+  g('grenade', 'spin', 'boom', '#6aa84a', b => {
+    b.add(D`M37 13L51 11Q55 11 54 15L49 41L45 39L48 18L37 19Z`, '#c8d0da', { sd: STEELD, so: 1.2, lw: 2 });
+    b.add(circ(18, 13, 7) + circ(18, 13, 3.6), '#ffd34d', { eo: true, sd: '#e0a020', so: 1, lw: 2 });
+    b.add(rr(23, 11, 17, 10, 2.5), '#8d99a8', { sd: '#5a6478', so: 1.4 });
+    b.add(ell(32, 41, 19, 21), '#5f9a3e', { sd: '#3a6a24', so: 3.4 });
+    b.line(D`M14.5 35H49.5M14.5 47H49.5M26 21V61M38 21V61`, '#3a6a24', 2.2);
+    shine(b, 24, 29, 5, 3.4, 0.5);
+  });
+  g('shuriken', 'spin', 'sparkle', '#c0c8d2', b => {
+    b.add(D`M32 1L39 25L63 32L39 39L32 63L25 39L1 32L25 25Z`, STEEL, { sd: STEELD, so: 2.8, lw: 2.6 });
+    b.flat(D`M32 6L36 26L32 27ZM58 32L38 36L37 32Z`, '#ffffff', { op: 0.75 });
+    b.add(circ(32, 32, 6.4), '#3a3f55', { lw: 2.2 });
+    b.flat(circ(30.5, 30.5, 1.6), '#8d99a8');
+  });
+  g('kunai', 'point', 'sparkle', '#c0c8d2', b => {
+    b.add(circ(8, 32, 6.5) + circ(8, 32, 3), '#8d99a8', { eo: true, sd: '#5a6478', so: 1, lw: 2.2 });
+    b.add(rr(13, 27.5, 20, 9, 2), '#3a3f55', { sd: '#22253a', so: 1.4 });
+    b.line(D`M18 27.5L16 36.5M23 27.5L21 36.5M28 27.5L26 36.5`, '#e23b3b', 2);
+    b.add(D`M63 32L40 19L32 32L40 45Z`, STEEL, { sd: STEELD, so: 2.4 });
+    b.line(D`M36 32H58`, STEELD, 1.6);
+  });
+  g('dagger', 'point', 'sparkle', '#e6ecf3', b => {
+    b.add(D`M63 32L31 23H28V41H31Z`, STEEL, { sd: '#9aa6b8', so: 2.2 });
+    b.line(D`M32 32H56`, '#9aa6b8', 1.6);
+    b.add(rr(9, 27, 17, 10, 3), '#8a4a1e', { sd: '#5a2a10', so: 1.4 });
+    b.add(rr(24, 15, 7, 34, 3), '#ffd34d', { sd: '#e0a020', so: 1.4 });
+    b.add(circ(7, 32, 5.4), '#ffd34d', { sd: '#e0a020', so: 1.2 });
+    b.add(circ(27.5, 32, 2.6), '#e23b3b', { lw: 1.4 });
+  });
+  g('axe', 'spin', 'sparkle', '#c0c8d2', b => {
+    b.add(capsule(10, 58, 40, 14, 4.4), WOOD, { sd: WOODD, so: 1.8 });
+    b.line(D`M14 50l5 3M18 44l5 3`, WOODD, 1.6);
+    b.add(D`M28 12L42 2Q63 10 61 36Q51 27 41 30L32 24Z`, STEEL, { sd: STEELD, so: 2.6 });
+    b.line(D`M45 6Q59 14 58 30`, '#ffffff', 2.4, { op: 0.85 });
+    b.add(rr(31, 9, 11, 19, 2.5), '#5a6478', { lw: 2, tf: rotAbout(0.6, 36.5, 18.5) });
+  });
+  g('spear', 'point', 'sparkle', '#c8823a', b => {
+    b.add(capsule(3, 32, 44, 32, 3.6), WOOD, { sd: WOODD, so: 1.2 });
+    b.add(D`M63 32L44 20L37 32L44 44Z`, STEEL, { sd: STEELD, so: 2.2 });
+    b.line(D`M41 32H58`, STEELD, 1.4);
+    b.add(D`M39 29L30 24L27 42L33 39L39 35Z`, '#e23b3b', { sd: '#a81e2a', so: 1.2, lw: 2 });
+  });
+  g('arrow', 'point', 'sparkle', '#e23b3b', b => {
+    b.add(capsule(9, 32, 50, 32, 2.6), WOOD, { lw: 2.2 });
+    b.add(D`M63 32L44 21L48 32L44 43Z`, STEEL, { sd: STEELD, so: 1.8 });
+    b.add(D`M2 20H13L23 30.5H11Z`, '#e23b3b', { lw: 2 });
+    b.add(D`M2 44H13L23 33.5H11Z`, '#e23b3b', { sd: '#a81e2a', so: 1, lw: 2 });
+  });
+  g('boomerang', 'spin', 'sparkle', '#e08a38', b => {
+    b.add(D`M7 47Q7 13 43 7Q55 5 56 12Q57 19 46 21Q23 24 21 48Q20 57 12 56Q6 54 7 47Z`, '#e8943a', { sd: '#a85a1e', so: 2.8 });
+    b.line(D`M13.5 44Q15 20 40 13.5`, '#ffd34d', 2.6);
+    b.line(D`M16 32l4 1.5M24 20l3 3`, '#a85a1e', 2);
+  });
+  g('frisbee', 'spin', 'sparkle', '#ff5c8a', b => {
+    b.add(ell(32, 35, 29, 15), '#ff5c8a', { sd: '#c0305e', so: 3.2 });
+    b.add(ell(32, 32, 20, 9), '#ff8ab0', { lw: 2 });
+    b.add(ell(32, 31, 11, 4.6), '#ffc2d6', { lw: 1.6 });
+    shine(b, 18, 28, 5, 2.2, 0.6);
+  });
+  g('wrench', 'spin', 'sparkle', '#c0c8d2', b => {
+    b.tf = rotAbout(-Math.PI / 4, 32, 32);
+    b.add(capsule(13, 32, 47, 32, 5.4), '#c8d0da', { sd: '#7d8a9c', so: 2.2 });
+    b.add(D`M60.5 26.5A12 12 0 1 0 60.5 37.5L50 37.5L50 26.5Z`, '#c8d0da', { sd: '#7d8a9c', so: 2.4 });
+    b.add(circ(8, 32, 8) + circ(8, 32, 3.4), '#c8d0da', { eo: true, sd: '#7d8a9c', so: 2 });
+    b.flat(rr(17, 28.6, 26, 2.2, 1), '#ffffff', { op: 0.65 });
+    b.tf = null;
+  });
+  g('hammer', 'spin', 'boom', '#8d99a8', b => {
+    b.add(capsule(14, 58, 36, 24, 4.4), WOOD, { sd: WOODD, so: 1.8 });
+    b.add(capsule(14, 58, 21, 47, 5.4), '#e23b3b', { sd: '#a81e2a', so: 1.4 });
+    b.tf = rotAbout(0.58, 38, 18);
+    b.add(rr(18, 7, 40, 22, 4), '#6b7688', { sd: '#3a4256', so: 2.6 });
+    b.add(rr(14, 5, 8, 26, 2), '#8d99a8', { sd: '#5a6478', so: 1.4 });
+    b.add(rr(54, 5, 8, 26, 2), '#8d99a8', { sd: '#5a6478', so: 1.4 });
+    b.flat(rr(24, 10, 26, 4, 2), '#ffffff', { op: 0.4 });
+    b.tf = null;
+  });
+  g('pan', 'spin', 'boom', '#3a3f55', b => {
+    b.add(capsule(42, 26, 62, 12, 4.6), '#2b2b38', { sd: '#15151c', so: 1.6 });
+    b.add(circ(26, 37, 23), '#3a3f55', { sd: '#22253a', so: 3 });
+    b.add(circ(26, 37, 17), '#5a6078', { lw: 2 });
+    b.flat(ell(19, 30, 6, 3.6), '#ffffff', { op: 0.35, tf: rotAbout(-0.6, 19, 30) });
+    b.add(ell(30, 40, 7, 6), '#ffffff', { lw: 1.8 }); b.add(circ(31, 41, 3.2), '#ffc21e', { lw: 1.4 });
+  });
+  g('anvil', 'tumble', 'boom', '#5a6078', b => {
+    b.add(D`M4 16H44Q58 16 62 9V22Q54 30 44 30L40 40H47V54H15V40H22L20 30Q8 30 4 22Z`, '#5a6478', { sd: '#2f3648', so: 3.4 });
+    b.flat(D`M7 18H44Q54 18 59 13V17Q52 22 44 22H7Z`, '#ffffff', { op: 0.35 });
+    b.add(rr(13, 52, 36, 7, 2), '#3a4256', { lw: 2.2 });
+  });
+  // ---- elemental
+  g('fireball', 'point', 'fire', '#ff6a1a', b => {
+    b.add(D`M60 32Q60 50 42 51Q24 52 5 42Q18 39 20 35Q6 31 2 22Q20 22 26 17Q36 11 46 13Q60 17 60 32Z`, '#ff6a1a', { sd: '#d03a10', so: 2.8 });
+    b.add(D`M56 32Q56 44 43 45Q32 45 22 38Q30 35 30 32Q24 28 22 25Q32 24 36 20Q44 17 50 21Q56 25 56 32Z`, '#ffc21e', { lw: 0 });
+    b.flat(circ(45, 32, 7.4), '#fff3a0');
+    b.flat(ell(42, 27, 3.4, 2), '#ffffff', { op: 0.8 });
+  });
+  g('iceball', 'spin', 'ice', '#6fe3ff', b => {
+    b.add(D`M32 3L49 10L60 26L57 45L44 59L24 60L8 48L4 28L14 11Z`, '#a8eeff', { sd: '#4fb8e8', so: 3.2 });
+    const fl = D`M32 14V50M16.4 23L47.6 41M16.4 41L47.6 23`;
+    b.line(fl, '#ffffff', 3.4);
+    b.line(D`M28 18l4 4l4 -4M28 46l4 -4l4 4`, '#ffffff', 2.2);
+    b.flat(D`M14 13L30 6L20 20Z`, '#ffffff', { op: 0.75 });
+  });
+  g('lightning', 'wob', 'zap', '#ffe14d', b => {
+    b.add(D`M39 1L11 36H28L19 63L54 23H35L44 1Z`, '#ffe14d', { sd: '#f0a020', so: 2.8, lw: 2.8 });
+    b.flat(D`M38 5L18 32H24Z`, '#ffffff', { op: 0.7 });
+  });
+  g('plasma', 'spin', 'zap', '#d65cff', b => {
+    b.add(star(32, 32, 30, 21, 9, 0.2), '#e89aff', { sd: '#a040d8', so: 2, lw: 2.2 });
+    b.add(circ(32, 32, 18), '#c65cff', { sd: '#8a2ac8', so: 2.6 });
+    b.add(circ(32, 32, 9.5), '#ffffff', { sd: '#ffc8ff', so: 1.4, lw: 2 });
+    b.line(D`M20 24q4 -6 10 -4M44 40q-4 6 -10 4`, '#ffffff', 2.2);
+  });
+  g('laser', 'point', 'zap', '#ff2d55', b => {
+    b.flat(capsule(4, 32, 60, 32, 13), '#ff2d55', { op: 0.3 });
+    b.add(capsule(5, 32, 59, 32, 8.4), '#ff3b62', { sd: '#c0103a', so: 1.6 });
+    b.add(capsule(12, 31, 55, 31, 3.4), '#ffffff', { lw: 0 });
+    b.add(star(57, 32, 8, 2.6, 4, 0), '#ffffff', { lw: 1.6 });
+  });
+  g('wind', 'tumble', 'poof', '#bdf2ff', b => {
+    const d = D`M4 22H36Q46 22 46 14Q46 7 39 7Q33 7 33 13M4 34H50Q60 34 60 43Q60 51 52 51Q45 51 45 45M10 46H28Q35 46 35 52Q35 58 29 58`;
+    b.line(d, OL, 9.6); b.line(d, '#d8f6ff', 5.2);
+    b.line(D`M8 22H30M8 34H40`, '#ffffff', 2, { op: 0.9 });
+  });
+  g('water', 'wob', 'splat', '#3bb8ff', b => {
+    b.add(D`M32 2Q49 25 51 38Q51 61 32 61Q13 61 13 38Q15 25 32 2Z`, '#3bb8ff', { sd: '#1f78d0', so: 3.2 });
+    b.flat(ell(23.5, 40, 4.4, 8), '#ffffff', { op: 0.8, tf: rotAbout(0.2, 23.5, 40) });
+    b.flat(circ(27, 52, 2.2), '#ffffff', { op: 0.7 });
+  });
+  g('poison', 'wob', 'goo', '#7ae23b', b => {
+    b.add(D`M32 2Q50 24 52 38Q52 61 32 61Q12 61 12 38Q14 24 32 2Z`, '#78e03a', { sd: '#3a9a1e', so: 3.2 });
+    b.add(D`M22 37Q22 27 32 27Q42 27 42 37Q42 42 38 44V49H26V44Q22 42 22 37Z`, '#ffffff', { sd: '#d0f0c0', so: 1.2, lw: 2 });
+    b.flat(circ(27.6, 37, 3.2), '#2a5a1a'); b.flat(circ(36.4, 37, 3.2), '#2a5a1a');
+    b.line(D`M29 46V49M32 46V49M35 46V49`, '#2a5a1a', 1.4);
+    b.flat(ell(20, 22, 2.4, 4.4), '#ffffff', { op: 0.6, tf: rotAbout(0.5, 20, 22) });
+  });
+  g('rock', 'tumble', 'boom', '#9a9cb2', b => {
+    b.add(D`M7 38L13 15L33 5L53 14L60 36L46 58L18 57Z`, '#9a9cb2', { sd: '#5a5c72', so: 4 });
+    b.line(D`M26 22L33 32L45 28M33 32L30 44`, '#5a5c72', 2.2);
+    b.flat(D`M15 17L32 8L26 20Z`, '#ffffff', { op: 0.4 });
+  });
+  g('lava', 'tumble', 'fire', '#ff6a00', b => {
+    b.add(D`M7 38L13 15L33 5L53 14L60 36L46 58L18 57Z`, '#4a2a34', { sd: '#2a1420', so: 3.6 });
+    const cr = D`M14 30L24 26L32 34L44 28L54 32M32 34L28 46L36 52M24 26L22 16M44 28L46 18`;
+    b.line(cr, OL, 6.4); b.line(cr, '#ff8a1e', 3.4); b.line(cr, '#ffe14d', 1.2);
+    b.flat(circ(40, 44, 3.6), '#ff8a1e'); b.flat(circ(18, 44, 2.6), '#ff8a1e');
+  });
+  g('leaf', 'tumble', 'poof', '#5dd84a', b => {
+    b.line(D`M4 44L14 38`, OL, 5.4); b.line(D`M4 44L14 38`, '#4a9a2a', 2.6);
+    b.add(D`M12 39Q14 10 60 6Q58 48 12 39Z`, '#5dd84a', { sd: '#2f9a2a', so: 3 });
+    b.line(D`M14 38Q34 26 54 11M26 31L24 22M34 25L36 34M42 19L40 12M44 18L48 24`, '#2f9a2a', 1.8);
+    b.flat(D`M20 30Q24 15 46 11Q30 16 20 30Z`, '#ffffff', { op: 0.4 });
+  });
+  g('star', 'spin', 'sparkle', '#ffd34d', b => {
+    b.add(star(32, 34, 30, 13, 5), '#ffd34d', { sd: '#e0a020', so: 3.2, lw: 2.6 });
+    b.flat(circ(26, 32, 2.4), OL); b.flat(circ(37, 32, 2.4), OL);
+    b.line(D`M27 39Q31.5 43 36 39`, OL, 1.8);
+    b.flat(ell(22, 21, 3, 2, 0.5), '#ffffff', { op: 0.6 });
+  });
+  g('moon', 'tumble', 'sparkle', '#ffe98a', b => {
+    b.add(D`M38 3A29 29 0 1 0 61 42A22 22 0 1 1 38 3Z`, '#ffe98a', { sd: '#e0b040', so: 3.2 });
+    b.flat(circ(18, 40, 3.4), '#e0b040', { op: 0.6 }); b.flat(circ(27, 51, 2.4), '#e0b040', { op: 0.6 }); b.flat(circ(13, 27, 2), '#e0b040', { op: 0.6 });
+    b.flat(ell(16, 20, 3, 5.4), '#ffffff', { op: 0.6, tf: rotAbout(0.6, 16, 20) });
+    b.add(star(55, 12, 6, 2.2, 4, 0), '#ffffff', { lw: 1.4 });
+  });
+  g('sun', 'spin', 'fire', '#ffb020', b => {
+    b.add(star(32, 32, 31, 20, 12, 0), '#ff9a1e', { sd: '#e06010', so: 2, lw: 2.4 });
+    b.add(circ(32, 32, 18), '#ffe14d', { sd: '#f0a020', so: 2.6 });
+    b.flat(circ(26, 30, 2.4), OL); b.flat(circ(38, 30, 2.4), OL);
+    b.line(D`M25 37Q32 43 39 37`, OL, 2);
+    b.flat(circ(22, 36, 2.6), '#ff8a6a', { op: 0.7 }); b.flat(circ(42, 36, 2.6), '#ff8a6a', { op: 0.7 });
+  });
+  // ---- food
+  g('pie', 'tumble', 'splat', '#fff2d8', b => {
+    b.add(D`M5 36H59L53 54Q32 58 11 54Z`, '#c8d0da', { sd: STEELD, so: 2.4 });
+    b.line(D`M14 40L17 52M24 40L25 54M34 40L34 55M44 40L42 54M53 40L49 52`, STEELD, 1.4);
+    b.add(rr(4, 31, 56, 8, 4), '#e8a050', { sd: '#b0702a', so: 1.6 });
+    b.add(D`M8 33Q6 22 18 22Q19 12 32 12Q45 12 46 22Q58 22 56 33Z`, '#ffffff', { sd: '#e6e0f0', so: 2.4 });
+    b.line(D`M18 26Q26 20 34 26M38 22Q42 18 46 24`, '#e6e0f0', 2);
+    b.add(circ(32, 10, 5.4), '#e23b3b', { sd: '#a81e2a', so: 1.2, lw: 2 });
+    b.line(D`M33 5Q36 0 40 1`, '#3a8a2a', 1.8);
+  });
+  g('donut', 'spin', 'splat', '#ff70a6', b => {
+    b.add(circ(32, 32, 27) + circ(32, 32, 9), '#e8a050', { eo: true, sd: '#b0702a', so: 3 });
+    b.add(D`M32 7Q46 6 53 17Q60 22 57 32Q60 42 52 46Q50 56 40 55Q32 60 24 55Q12 56 11 46Q4 40 7 31Q5 20 14 16Q20 6 32 7ZM32 22A10 10 0 1 0 32.01 22Z`, '#ff70a6', { eo: true, lw: 2.2 });
+    for (const [x, y, a, c] of [[20, 20, 0.5, '#ffffff'], [44, 18, -0.6, '#ffe14d'], [50, 34, 1.2, '#3bd3ff'], [42, 48, 0.2, '#ffffff'], [22, 46, -0.8, '#5dd84a'], [14, 32, 1.4, '#ffe14d'], [32, 14, 0, '#3bd3ff']]) b.add(rr(x - 3.2, y - 1.3, 6.4, 2.6, 1.3), c, { lw: 1.2, tf: rotAbout(a, x, y) });
+    b.flat(ell(18, 14, 4, 2.2), '#ffffff', { op: 0.55, tf: rotAbout(-0.6, 18, 14) });
+  });
+  g('pizza', 'spin', 'splat', '#ffcf5a', b => {
+    b.add(D`M5 13Q32 1 59 15L34 62Z`, '#ffcf5a', { sd: '#e0a030', so: 3 });
+    b.add(D`M5 13Q32 1 59 15L56 23Q32 11 8.5 21Z`, '#d98b3a', { sd: '#a8642a', so: 1.6 });
+    b.add(circ(25, 29, 5.4), '#e23b3b', { lw: 1.8 }); b.add(circ(42, 28, 5), '#e23b3b', { lw: 1.8 }); b.add(circ(33, 44, 4.6), '#e23b3b', { lw: 1.8 });
+    b.flat(circ(23.6, 27.6, 1.4), '#ffffff', { op: 0.5 });
+    b.flat(ell(36, 34, 2, 1.3), '#5dbf4a'); b.flat(ell(22, 38, 2, 1.3), '#5dbf4a');
+  });
+  g('burger', 'tumble', 'splat', '#e8a050', b => {
+    b.add(D`M9 46H55Q55 58 45 58H19Q9 58 9 46Z`, '#e8a050', { sd: '#b0702a', so: 2 });
+    b.add(rr(6, 36, 52, 11, 5.5), '#6b3a1f', { sd: '#4a2412', so: 1.6 });
+    b.add(D`M7 35H57L52 43L46 37.5L39 44L33 37.5L26 44L20 37.5L13 42Z`, '#ffd34d', { lw: 1.8 });
+    b.add(D`M5 34Q10 28 16 34T27 34T38 34T49 34T59 34Q59 38 55 38H9Q5 38 5 34Z`, '#5dd84a', { lw: 1.8 });
+    b.add(D`M8 33Q8 8 32 8Q56 8 56 33Z`, '#f0a850', { sd: '#c0782a', so: 2.8 });
+    for (const [x, y, a] of [[21, 17, -0.4], [32, 14, 0], [43, 17, 0.4], [26, 24, 0.2], [38, 24, -0.2]]) b.flat(ell(x, y, 2.2, 1.2), '#fff7e0', { tf: rotAbout(a, x, y) });
+  });
+  g('taco', 'tumble', 'splat', '#ffcf5a', b => {
+    b.add(D`M10 30Q14 22 20 28Q24 18 32 24Q40 16 44 26Q52 20 54 30Z`, '#5dd84a', { lw: 2 });
+    b.flat(circ(24, 28, 3.4), '#e23b3b'); b.flat(circ(40, 26, 3.4), '#e23b3b'); b.flat(circ(32, 27, 3), '#8a4a1e');
+    b.add(D`M4 54A28 28 0 0 1 60 54Z`, '#ffcf5a', { sd: '#e0a030', so: 3 });
+    b.flat(circ(18, 44, 1.8), '#e0a030'); b.flat(circ(30, 38, 1.8), '#e0a030'); b.flat(circ(44, 42, 1.8), '#e0a030'); b.flat(circ(36, 49, 1.8), '#e0a030');
+    b.flat(D`M10 50Q14 36 28 31Q18 40 14 50Z`, '#ffffff', { op: 0.45 });
+  });
+  g('cake', 'tumble', 'splat', '#ff9ac0', b => {
+    b.add(rr(29, 6, 6, 14, 2), '#3bd3ff', { lw: 1.8 });
+    b.add(D`M32 -1Q37 4 35 7Q32 9 29 7Q27 4 32 -1Z`, '#ffb020', { lw: 1.6 });
+    b.add(rr(7, 33, 50, 25, 4), '#ff9ac0', { sd: '#d8608a', so: 2.6 });
+    b.add(rr(13, 19, 38, 16, 4), '#fff2f6', { sd: '#e6c8d6', so: 2 });
+    b.add(D`M7 38V36Q7 33 10 33H54Q57 33 57 36V40Q53 46 49 40Q45 46 41 40Q37 46 33 40Q29 46 25 40Q21 46 17 40Q13 46 9 40Z`, '#ffffff', { lw: 1.8 });
+    b.flat(circ(19, 50, 2), '#e23b3b'); b.flat(circ(32, 51, 2), '#ffd34d'); b.flat(circ(45, 50, 2), '#3bd3ff');
+  });
+  g('cereal', 'tumble', 'splat', '#3b8bff', b => {
+    b.sline(D`M44 30L58 8`, '#c8d0da', 3.4);
+    b.add(D`M5 30H59Q58 56 32 59Q6 56 5 30Z`, '#3b8bff', { sd: '#1f58c0', so: 3 });
+    b.add(ell(32, 30, 27, 7), '#ffffff', { lw: 2.2 });
+    for (const [x, y, c] of [[18, 28, '#ff5c5c'], [30, 26, '#ffd34d'], [42, 29, '#5dd84a'], [25, 32, '#ff8a3d'], [37, 33, '#b78cff']]) b.add(circ(x, y, 4.2) + circ(x, y, 1.6), c, { eo: true, lw: 1.4 });
+    b.line(D`M12 44Q32 52 52 44`, '#7ab0ff', 2);
+  });
+  g('carrot', 'point', 'splat', '#ff8a2b', b => {
+    b.add(D`M16 24Q6 16 2 20Q8 26 14 28ZM16 32Q4 30 2 38Q10 38 16 36ZM18 22Q12 8 6 10Q8 18 16 26Z`, '#5dd84a', { sd: '#2f9a2a', so: 1.2, lw: 2 });
+    b.add(D`M63 34L22 18Q12 22 12 32Q13 42 22 46Z`, '#ff8a2b', { sd: '#d0581a', so: 2.6 });
+    b.line(D`M28 24l3 4M38 30l3 -3M44 35l3 4M30 40l3 -3`, '#d0581a', 1.8);
+  });
+  g('banana', 'spin', 'splat', '#ffe135', b => {
+    b.add(rr(12, 3, 10, 11, 2.5), '#8a6a2a', { lw: 2, tf: rotAbout(-0.25, 17, 8) });
+    b.add(D`M11 12Q-1 46 30 58Q51 64 62 46Q56 42 50 45Q31 51 25 31Q22 21 24 12Z`, '#ffe135', { sd: '#e0a92a', so: 3.4 });
+    b.flat(circ(60.5, 46.5, 2.8), '#5a3a10');
+    b.line(D`M17 20Q15 42 34 52`, '#fff3a0', 2.4, { op: 0.9 });
+    b.line(D`M22 22Q24 40 42 47`, '#e0a92a', 1.4);
+  });
+  g('fish', 'point', 'splat', '#4fb8e8', b => {
+    b.add(D`M14 32L2 18Q4 32 2 46Z`, '#4fb8e8', { sd: '#2a7ab0', so: 1.6 });
+    b.add(D`M36 18Q30 8 22 10Q26 16 26 22Z`, '#2a9ad0', { lw: 2 });
+    b.add(D`M10 32Q22 14 42 15Q60 18 62 32Q60 46 42 49Q22 50 10 32Z`, '#5ac8f0', { sd: '#2a8ac0', so: 3 });
+    b.flat(D`M16 34Q30 46 44 46Q56 44 58 36Q40 42 16 34Z`, '#d8f4ff', { op: 0.85 });
+    b.add(circ(48, 28, 5), '#ffffff', { lw: 1.8 }); b.flat(circ(49, 28.5, 2.4), OL);
+    b.line(D`M30 22Q26 32 30 42`, '#2a8ac0', 1.8);
+  });
+  g('egg', 'tumble', 'splat', '#fff6e0', b => {
+    b.add(D`M32 3Q51 4 53 36Q53 61 32 61Q11 61 11 36Q13 4 32 3Z`, '#fff8ea', { sd: '#e6d2b0', so: 3.2 });
+    b.flat(circ(40, 26, 1.8), '#e6c89a'); b.flat(circ(44, 40, 1.4), '#e6c89a'); b.flat(circ(34, 48, 1.6), '#e6c89a');
+    b.flat(ell(23, 22, 4, 7.4), '#ffffff', { tf: rotAbout(0.35, 23, 22) });
+  });
+  g('candy', 'spin', 'sparkle', '#ff3b6a', b => {
+    b.add(D`M18 32L4 20L8 32L4 44Z`, '#ff9ac0', { lw: 2 });
+    b.add(D`M46 32L60 20L56 32L60 44Z`, '#ff9ac0', { lw: 2 });
+    b.add(circ(32, 32, 16), '#ff3b6a', { sd: '#c0204a', so: 2.6 });
+    b.line(D`M20 24Q32 32 26 46M30 17Q44 24 38 47M41 19Q46 26 46 34`, '#ffffff', 2.6);
+    b.flat(ell(26, 23, 3.4, 2, 0.4), '#ffffff', { op: 0.7 });
+  });
+  g('coffee', 'tumble', 'splat', '#8a5a3a', b => {
+    steam(b, [24, 36], 13);
+    b.add(D`M44 28Q58 28 58 38Q58 48 44 48`, 'none', { lw: 8.4 }); b.add(D`M44 28Q58 28 58 38Q58 48 44 48`, 'none', { lw: 4, sc: '#ff5c5c' });
+    b.add(D`M8 22H50V50Q50 60 40 60H18Q8 60 8 50Z`, '#ff5c5c', { sd: '#c0303a', so: 3 });
+    b.add(ell(29, 22, 21, 5), '#6b3a1f', { lw: 2.2 });
+    b.add(heart(29, 40, 7), '#ffffff', { lw: 1.6 });
+    b.flat(rr(12, 27, 4, 22, 2), '#ffffff', { op: 0.45 });
+  });
+  // ---- sports and toys
+  g('baseball', 'spin', 'poof', '#ffffff', b => {
+    b.add(circ(32, 32, 27), '#ffffff', { sd: '#d6dbe6', so: 3.2 });
+    const s1 = D`M14 12Q24 32 14 52`, s2 = D`M50 12Q40 32 50 52`;
+    b.line(s1, '#e23b3b', 2); b.line(s2, '#e23b3b', 2);
+    b.line(D`M15 18l5 -2M18 25l5 -1M19 32h5M18 39l5 1M15 46l5 2M49 18l-5 -2M46 25l-5 -1M45 32h-5M46 39l-5 1M49 46l-5 2`, '#e23b3b', 1.6);
+    shine(b, 28, 16, 5, 2.6, 0.7);
+  });
+  g('football', 'point', 'poof', '#8a4a1e', b => {
+    b.add(D`M3 32Q14 11 32 11Q50 11 61 32Q50 53 32 53Q14 53 3 32Z`, '#a8582a', { sd: '#6e3412', so: 3 });
+    b.line(D`M10 23Q14 32 10 41M54 23Q50 32 54 41`, '#ffffff', 2.4);
+    b.line(D`M22 32H42`, '#ffffff', 2.6); b.line(D`M26 28V36M31 28V36M36 28V36`, '#ffffff', 2);
+    shine(b, 26, 19, 7, 2.6, 0.4);
+  });
+  g('basketball', 'spin', 'poof', '#ff8a2b', b => {
+    b.add(circ(32, 32, 27), '#ff8a2b', { sd: '#d0581a', so: 3.2 });
+    b.line(D`M5 32H59M32 5V59M13 13Q24 32 13 51M51 13Q40 32 51 51`, OL, 2.2);
+    shine(b, 22, 18, 6, 3, 0.45);
+  });
+  g('bowling', 'spin', 'boom', '#ffffff', b => {
+    b.add(D`M32 2Q40 2 40 12Q40 18 37 22Q48 32 46 46Q44 62 32 62Q20 62 18 46Q16 32 27 22Q24 18 24 12Q24 2 32 2Z`, '#ffffff', { sd: '#d0d6e2', so: 3 });
+    b.add(D`M26.4 18.5H37.6L37 22.5H27Z`, '#e23b3b', { lw: 1.6 });
+    b.add(D`M25.5 25.5H38.5L41 29.5H23Z`, '#e23b3b', { lw: 1.6 });
+    b.flat(ell(27, 10, 2, 4.4), '#ffffff'); b.flat(ell(25, 42, 3, 9), '#ffffff', { op: 0.8 });
+  });
+  g('dice', 'tumble', 'sparkle', '#ffffff', b => {
+    b.add(D`M32 4L58 17V45L32 60L6 45V17Z`, '#ffffff', { lw: 0 });
+    b.add(D`M6 17L32 30V60L6 45Z`, '#e6e0f0', { lw: 2.2 });
+    b.add(D`M58 17L32 30V60L58 45Z`, '#c8c2d8', { lw: 2.2 });
+    b.add(D`M32 4L58 17L32 30L6 17Z`, '#ffffff', { lw: 2.2 });
+    b.flat(ell(32, 17, 4.2, 2.6), '#e23b3b');
+    b.flat(ell(13, 28, 2.4, 3), OL); b.flat(ell(19, 38, 2.4, 3), OL); b.flat(ell(25, 48, 2.4, 3), OL);
+    b.flat(ell(39, 38, 2.4, 3), OL); b.flat(ell(51, 32, 2.4, 3), OL); b.flat(ell(39, 50, 2.4, 3), OL); b.flat(ell(51, 44, 2.4, 3), OL);
+  });
+  g('yoyo', 'spin', 'sparkle', '#e23b3b', b => {
+    b.add(circ(32, 36, 25), '#e23b3b', { sd: '#a81e2a', so: 3 });
+    b.add(rr(7, 32.5, 50, 7, 3.5), '#7a1420', { lw: 2.2 });
+    b.flat(rr(10, 34.6, 44, 2.6, 1.3), '#ffd34d');
+    b.flat(ell(22, 22, 7, 3.6), '#ffffff', { op: 0.5, tf: rotAbout(-0.5, 22, 22) });
+    b.flat(ell(40, 48, 5, 2.4), '#ffffff', { op: 0.25 });
+    b.sline(D`M32 36Q36 18 44 8`, '#ffffff', 1.8);
+    b.add(circ(46, 6, 4.4) + circ(46, 6, 1.8), '#ffffff', { eo: true, lw: 1.8 });
+  });
+  g('rubberduck', 'wob', 'splat', '#ffe14d', b => {
+    b.add(D`M6 36Q6 58 30 58H44Q60 58 60 42Q60 34 52 34Q44 40 38 38Q34 30 26 32Q14 34 6 36Z`, '#ffe14d', { sd: '#e0b020', so: 3 });
+    b.add(circ(40, 22, 14), '#ffe14d', { sd: '#e0b020', so: 2.4 });
+    b.add(D`M52 22Q63 20 63 26Q62 31 52 29Z`, '#ff8a2b', { sd: '#d0581a', so: 1.2, lw: 2 });
+    b.flat(circ(44, 18, 3), OL); b.flat(circ(45, 17, 1), '#ffffff');
+    b.add(D`M16 42Q26 38 32 46Q24 52 16 42Z`, '#ffd02a', { lw: 1.6 });
+    b.flat(ell(33, 14, 3.4, 2, 0.6), '#ffffff', { op: 0.7 });
+  });
+  g('balloon', 'wob', 'poof', '#ff3b5c', b => {
+    b.sline(D`M32 50Q26 56 32 63`, '#ffffff', 1.4);
+    b.add(D`M29 50L35 50L37 54H27Z`, '#ff3b5c', { lw: 1.8 });
+    b.add(D`M32 2Q54 2 54 24Q54 42 32 51Q10 42 10 24Q10 2 32 2Z`, '#ff3b5c', { sd: '#c0203a', so: 3.4 });
+    b.flat(ell(22, 18, 4, 7.4), '#ffffff', { op: 0.7, tf: rotAbout(0.45, 22, 18) });
+  });
+  // ---- spooky
+  g('bone', 'spin', 'poof', '#f2ead8', b => {
+    b.tf = rotAbout(-0.6, 32, 32);
+    b.add(D`M14 26H50A7 7 0 1 1 56 32A7 7 0 1 1 50 38H14A7 7 0 1 1 8 32A7 7 0 1 1 14 26Z`, '#f6efdc', { sd: '#d0c4a8', so: 2.6 });
+    b.flat(rr(16, 28, 30, 2.4, 1.2), '#ffffff', { op: 0.8 });
+    b.tf = null;
+  });
+  g('skull', 'tumble', 'poof', '#f2ead8', b => {
+    b.add(D`M32 4Q56 4 56 28Q56 40 47 44V52Q47 58 41 58H23Q17 58 17 52V44Q8 40 8 28Q8 4 32 4Z`, '#f6efdc', { sd: '#d0c4a8', so: 3 });
+    b.add(ell(22.5, 29, 7, 7.5), '#2b1e36', { lw: 0 }); b.add(ell(41.5, 29, 7, 7.5), '#2b1e36', { lw: 0 });
+    b.flat(circ(24, 31, 2.2), '#ff5c8a'); b.flat(circ(43, 31, 2.2), '#ff5c8a');
+    b.add(D`M32 37L35.5 43H28.5Z`, '#2b1e36', { lw: 0 });
+    b.line(D`M25 47V56M32 47V57M39 47V56`, '#2b1e36', 2);
+    b.flat(ell(20, 13, 5, 2.6, 0.4), '#ffffff', { op: 0.6 });
+  });
+  g('ghost', 'wob', 'poof', '#ffffff', b => {
+    b.add(D`M10 60V28Q10 4 32 4Q54 4 54 28V60L47 54L40 60L32 54L24 60L17 54Z`, '#ffffff', { sd: '#cfd6ea', so: 3.2 });
+    b.add(ell(24, 27, 4.4, 6), OL, { lw: 0 }); b.add(ell(40, 27, 4.4, 6), OL, { lw: 0 });
+    b.flat(circ(25.4, 25, 1.6), '#ffffff'); b.flat(circ(41.4, 25, 1.6), '#ffffff');
+    b.add(ell(32, 40, 4, 5), '#2b1e36', { lw: 0 });
+    b.flat(circ(18, 35, 3), '#ff9ac0', { op: 0.6 }); b.flat(circ(46, 35, 3), '#ff9ac0', { op: 0.6 });
+  });
+  g('bat', 'wob', 'poof', '#5a3a8a', b => {
+    b.add(D`M32 26Q24 16 16 16Q8 8 1 10Q6 22 3 40Q9 34 14 42Q18 34 23 46Q27 38 32 46Q37 38 41 46Q46 34 50 42Q55 34 61 40Q58 22 63 10Q56 8 48 16Q40 16 32 26Z`, '#6a44a0', { sd: '#3a2060', so: 3 });
+    b.line(D`M8 16Q10 28 8 36M18 22Q20 32 18 40M56 16Q54 28 56 36M46 22Q44 32 46 40`, '#3a2060', 1.6);
+    b.add(D`M22 14L25 24H39L42 14L36 19H28Z`, '#7a54b0', { lw: 2 });
+    b.add(ell(32, 30, 10, 12), '#7a54b0', { sd: '#3a2060', so: 1.8 });
+    b.add(circ(28, 27, 3.2), '#ffe14d', { lw: 1.4 }); b.add(circ(36, 27, 3.2), '#ffe14d', { lw: 1.4 });
+    b.flat(circ(28.4, 27.4, 1.3), OL); b.flat(circ(36.4, 27.4, 1.3), OL);
+    b.flat(D`M28.6 34l1.6 3.4l1.6 -3.4ZM32.2 34l1.6 3.4l1.6 -3.4Z`, '#ffffff');
+  });
+  g('web', 'spin', 'goo', '#ffffff', b => {
+    b.flat(circ(32, 32, 29), '#ffffff', { op: 0.12 });
+    let sp = '', r1 = '', r2 = '', r3 = '';
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU, c = Math.cos(a), s = Math.sin(a); sp += D`M32 32L${32 + c * 30} ${32 + s * 30}`;
+      const a2 = (i + 1) / 8 * TAU, c2 = Math.cos(a2), s2 = Math.sin(a2), am = (i + 0.5) / 8 * TAU;
+      for (const [R, k] of [[11, 0], [19, 1], [27, 2]]) {
+        const seg = D`M${32 + c * R} ${32 + s * R}Q${32 + Math.cos(am) * R * 0.78} ${32 + Math.sin(am) * R * 0.78} ${32 + c2 * R} ${32 + s2 * R}`;
+        if (k === 0) r1 += seg; else if (k === 1) r2 += seg; else r3 += seg;
+      }
+    }
+    const all = sp + r1 + r2 + r3;
+    b.line(all, OL, 4.8); b.line(all, '#ffffff', 2.2);
+    b.add(circ(44, 44, 4.6), '#2b2b38', { lw: 1.6 }); b.flat(circ(42.6, 43, 1), '#ff3b3b'); b.flat(circ(45.4, 43, 1), '#ff3b3b');
+  });
+  g('slime', 'wob', 'goo', '#5dd84a', b => {
+    b.add(D`M6 54Q4 40 14 30Q20 10 34 10Q50 10 54 30Q62 40 58 54Q52 60 46 56Q40 61 32 57Q24 61 18 56Q10 60 6 54Z`, '#6ae04a', { sd: '#2f9a2a', so: 3.2, op: 0.97 });
+    b.add(circ(25, 34, 5.4), '#ffffff', { lw: 1.8 }); b.add(circ(41, 34, 5.4), '#ffffff', { lw: 1.8 });
+    b.flat(circ(26, 35, 2.6), OL); b.flat(circ(42, 35, 2.6), OL);
+    b.line(D`M28 45Q33 49 38 45`, OL, 2);
+    b.flat(ell(24, 18, 5, 3, 0.4), '#ffffff', { op: 0.65 });
+  });
+  g('eye', 'tumble', 'goo', '#ffffff', b => {
+    b.add(circ(32, 32, 27), '#ffffff', { sd: '#d8d4e6', so: 3 });
+    b.line(D`M8 26l7 3l3 -4M54 46l-6 -2l-4 4M44 9l-3 7l3 3M14 48l6 -3`, '#ff5c6a', 1.6);
+    b.add(circ(36, 33, 13), '#3bb8ff', { sd: '#1f78d0', so: 1.6, lw: 2 });
+    b.flat(circ(36, 33, 6.4), '#1c1526');
+    b.flat(circ(39, 29, 2.8), '#ffffff');
+  });
+  g('tooth', 'tumble', 'poof', '#ffffff', b => {
+    b.add(D`M12 12Q12 4 22 4Q27 4 32 8Q37 4 42 4Q52 4 52 12Q54 28 48 36Q46 50 42 60Q38 62 36 52Q34 42 32 42Q30 42 28 52Q26 62 22 60Q18 50 16 36Q10 28 12 12Z`, '#ffffff', { sd: '#d6d8e6', so: 3 });
+    b.flat(ell(20, 14, 3.4, 5.4, 0.3), '#ffffff');
+    b.flat(ell(21, 15, 2.6, 4.4), '#e8f4ff', { op: 0.9 });
+    b.add(star(48, 12, 6, 2.2, 4, 0), '#ffe14d', { lw: 1.2 });
+  });
+  // ---- misc
+  g('note', 'wob', 'sparkle', '#ff70a6', b => {
+    b.add(D`M22 14L56 6V18L22 26Z`, '#ff70a6', { sd: '#c8407a', so: 1.6, lw: 2.2 });
+    b.add(rr(18.5, 14, 5, 34, 2), '#ff70a6', { lw: 2.2 });
+    b.add(rr(51, 6, 5, 34, 2), '#ff70a6', { lw: 2.2 });
+    b.add(ell(15, 50, 10, 8, -0.4), '#ff70a6', { sd: '#c8407a', so: 2, tf: rotAbout(-0.4, 15, 50) });
+    b.add(ell(48, 42, 10, 8), '#ff70a6', { sd: '#c8407a', so: 2, tf: rotAbout(-0.4, 48, 42) });
+    b.flat(ell(12, 47, 3, 1.8), '#ffffff', { op: 0.6, tf: rotAbout(-0.4, 12, 47) }); b.flat(ell(45, 39, 3, 1.8), '#ffffff', { op: 0.6, tf: rotAbout(-0.4, 45, 39) });
+  });
+  g('mic', 'wob', 'zap', '#c0c8d2', b => {
+    b.add(D`M24 32H40L36 60Q32 63 28 60Z`, '#3a3f55', { sd: '#22253a', so: 2 });
+    b.add(rr(22, 30, 20, 7, 2), '#ffd34d', { lw: 2 });
+    b.add(circ(32, 18, 15), '#c8d0da', { sd: '#7d8a9c', so: 2.8 });
+    b.line(D`M20 12H44M18 18H46M20 24H44M26 5V31M32 3V33M38 5V31`, '#7d8a9c', 1.4);
+    b.flat(ell(25, 11, 4, 2.6, 0.5), '#ffffff', { op: 0.8 });
+  });
+  g('book', 'tumble', 'sparkle', '#9b5de5', b => {
+    b.add(D`M10 8H52Q56 8 56 12V58H14Q8 58 8 52V12Q8 8 10 8Z`, '#9b5de5', { sd: '#6a34b0', so: 3 });
+    b.add(D`M14 48H56V58H14Q9 58 9 53Q9 48 14 48Z`, '#fff8e8', { lw: 2.2 });
+    b.line(D`M14 52H54M14 55H54`, '#d8ccb0', 1.2);
+    b.add(rr(14, 6, 5, 44, 1), '#ffd34d', { lw: 1.8 });
+    b.add(star(37, 27, 11, 4.6, 5), '#ffd34d', { sd: '#e0a020', so: 1.2, lw: 2 });
+  });
+  g('card', 'spin', 'sparkle', '#ffffff', b => {
+    b.tf = rotAbout(0.22, 32, 32);
+    b.add(rr(12, 4, 40, 56, 6), '#ffffff', { sd: '#d6d8e6', so: 2.6 });
+    b.add(rr(16, 8, 32, 48, 3), 'none', { lw: 1.4, sc: '#e23b3b' });
+    b.add(heart(32, 32, 11), '#e23b3b', { sd: '#a81e2a', so: 1.4, lw: 2 });
+    b.flat(D`M20 12h4l-2 4Z`, '#e23b3b'); b.flat(D`M44 52h-4l2 -4Z`, '#e23b3b');
+    b.tf = null;
+  });
+  g('coin', 'spin', 'sparkle', '#ffd34d', b => {
+    b.add(circ(32, 32, 27), '#ffd34d', { sd: '#e0a020', so: 3.6 });
+    b.add(circ(32, 32, 19), 'none', { lw: 2.2, sc: '#e0a020' });
+    b.add(star(32, 32, 12.5, 5.4, 5), '#ffe98a', { sd: '#f0b020', so: 1.4, lw: 1.8 });
+    shine(b, 22, 18, 4.4, 2.8, 0.7);
+  });
+  g('gem', 'spin', 'sparkle', '#3bd3ff', b => {
+    b.add(D`M18 6H46L61 22L32 61L3 22Z`, '#3bd3ff', { sd: '#1f88c8', so: 3.4, lw: 2.8 });
+    b.flat(D`M18 6H46L61 22H3Z`, '#c8f4ff', { op: 0.75 });
+    b.flat(D`M21 22H43L32 58Z`, '#ffffff', { op: 0.3 });
+    b.line(D`M3 22H61M18 6L22 22L32 8L42 22L46 6`, '#1f88c8', 1.4);
+    b.add(D`M18 6H46L61 22L32 61L3 22Z`, 'none', { lw: 2.8 });
+  });
+  g('heart', 'wob', 'sparkle', '#ff3b5c', b => {
+    b.add(heart(32, 34, 25), '#ff3b5c', { sd: '#c0203a', so: 3.4 });
+    b.flat(ell(18, 20, 5, 3.4, 0), '#ffffff', { op: 0.7, tf: rotAbout(-0.7, 18, 20) });
+  });
+  g('rose', 'tumble', 'sparkle', '#ff3b5c', b => {
+    b.sline(D`M30 36Q30 50 22 62`, '#3a9a2a', 3.4);
+    b.add(D`M26 50Q14 44 10 52Q18 58 26 50Z`, '#5dd84a', { lw: 1.8 });
+    b.add(D`M32 4Q46 2 52 14Q56 28 44 36Q34 42 22 38Q10 32 12 18Q16 6 32 4Z`, '#ff3b5c', { sd: '#b81f3a', so: 3 });
+    const sw = D`M32 21a3 3 0 1 1 -3 3a7 7 0 0 1 7 -7a10 10 0 0 1 10 10a13 13 0 0 1 -13 13`;
+    b.line(sw, '#b81f3a', 2.2);
+    b.flat(ell(21, 13, 4, 2.4, 0.5), '#ffffff', { op: 0.55, tf: rotAbout(-0.5, 21, 13) });
+  });
+  g('sock', 'tumble', 'poof', '#ffffff', b => {
+    b.add(D`M18 4H42V34Q44 40 50 42Q60 46 58 54Q55 62 44 60L24 56Q12 52 16 40L18 34Z`, '#ffffff', { sd: '#d6d8e6', so: 3 });
+    b.add(rr(17, 4, 26, 8, 2), '#e23b3b', { lw: 2 });
+    b.flat(rr(19, 16, 22, 4, 1), '#3bb8ff'); b.flat(rr(19, 24, 22, 4, 1), '#e23b3b');
+    b.add(D`M46 44Q58 46 58 54Q55 62 44 60Q42 52 46 44Z`, '#e23b3b', { lw: 2 });
+  });
+  g('paw', 'tumble', 'poof', '#ffe8d8', b => {
+    b.add(D`M32 30Q46 30 50 42Q52 54 42 56Q36 56 32 53Q28 56 22 56Q12 54 14 42Q18 30 32 30Z`, '#ff9ac0', { sd: '#d8608a', so: 2.4 });
+    b.add(ell(12, 26, 6.4, 8, -0.4), '#ff9ac0', { sd: '#d8608a', so: 1.6, tf: rotAbout(-0.4, 12, 26) });
+    b.add(ell(25, 13, 6.4, 8.4), '#ff9ac0', { sd: '#d8608a', so: 1.6 });
+    b.add(ell(39, 13, 6.4, 8.4), '#ff9ac0', { sd: '#d8608a', so: 1.6 });
+    b.add(ell(52, 26, 6.4, 8), '#ff9ac0', { sd: '#d8608a', so: 1.6, tf: rotAbout(0.4, 52, 26) });
+    b.flat(ell(26, 37, 4, 2.4, 0), '#ffffff', { op: 0.55 });
+  });
+  g('potion', 'wob', 'goo', '#b05cff', b => {
+    b.add(rr(25, 2, 14, 9, 2), '#c8823a', { sd: WOODD, so: 1.2 });
+    b.add(D`M27 10H37V22Q54 28 54 42Q54 61 32 61Q10 61 10 42Q10 28 27 22Z`, '#e6f4ff', { sd: '#b8c8de', so: 2, op: 0.95 });
+    b.add(D`M12 40Q22 34 32 40Q42 46 52 40Q54 58 32 59Q10 58 12 40Z`, '#b05cff', { sd: '#7a2ac8', so: 2, lw: 0 });
+    b.add(D`M27 10H37V22Q54 28 54 42Q54 61 32 61Q10 61 10 42Q10 28 27 22Z`, 'none', { lw: 2.4 });
+    b.add(circ(26, 48, 3), '#e0b8ff', { lw: 1.2 }); b.add(circ(38, 52, 2), '#e0b8ff', { lw: 1.2 });
+    b.flat(rr(16, 32, 4, 12, 2), '#ffffff', { op: 0.7 });
+  });
+  g('rocket', 'point', 'boom', '#e23b3b', b => {
+    b.add(D`M8 32L0 24Q4 32 0 40Z`, '#ffc21e', { lw: 1.8 });
+    b.add(D`M14 22L4 10H16L26 22ZM14 42L4 54H16L26 42Z`, '#e23b3b', { sd: '#a81e2a', so: 1.2, lw: 2 });
+    b.add(D`M10 24H40Q56 24 62 32Q56 40 40 40H10Z`, '#ffffff', { sd: '#c8cfe0', so: 2.4 });
+    b.add(D`M46 25Q56 26 62 32Q56 38 46 39Z`, '#e23b3b', { lw: 2.2 });
+    b.add(circ(32, 32, 5), '#6fe3ff', { lw: 2 }); b.flat(circ(30.6, 30.6, 1.6), '#ffffff');
+    b.add(rr(5, 28, 7, 8, 1.5), '#5a6478', { lw: 1.8 });
+  });
+  g('bomb', 'tumble', 'boom', '#2b2b38', b => {
+    b.sline(D`M43 17Q48 8 56 10`, '#d9a05b', 2.4);
+    b.add(rr(35, 14, 13, 11, 2), '#6b7688', { lw: 2.2, tf: rotAbout(0.75, 41.5, 19.5) });
+    b.add(circ(29, 39, 22), '#2b2b38', { sd: '#15151c', so: 3.2 });
+    shine(b, 21, 30, 6, 4, 0.45);
+    b.add(star(57, 9, 8, 3, 8), '#ffe14d', { lw: 1.4 }); b.flat(circ(57, 9, 2.4), '#ffffff');
+  });
+  g('saw', 'spin', 'sparkle', '#c0c8d2', b => {
+    b.add(star(32, 32, 30, 23, 14, 0), STEEL, { sd: STEELD, so: 2.6, lw: 2.4 });
+    b.add(circ(32, 32, 16), '#c8d0da', { lw: 1.6, sc: STEELD });
+    b.add(circ(32, 32, 6), '#e23b3b', { lw: 2 }); b.flat(circ(32, 32, 2), '#ffffff');
+    b.flat(D`M18 18A20 20 0 0 1 32 12V16A16 16 0 0 0 21 21Z`, '#ffffff', { op: 0.7 });
+  });
+  g('chain', 'spin', 'zap', '#8d99a8', b => {
+    b.tf = rotAbout(-Math.PI / 4, 32, 32);
+    b.add(rr(-1, 27, 22, 10, 5), '#8d99a8', { sd: '#5a6478', so: 1.2 });
+    b.add(rr(43, 27, 22, 10, 5), '#8d99a8', { sd: '#5a6478', so: 1.2 });
+    b.add(capsule(10, 32, 26, 32, 10) + capsule(10, 32, 26, 32, 4.2), '#dfe5ee', { eo: true, sd: '#7d8a9c', so: 2 });
+    b.add(capsule(38, 32, 54, 32, 10) + capsule(38, 32, 54, 32, 4.2), '#dfe5ee', { eo: true, sd: '#7d8a9c', so: 2 });
+    b.add(rr(21, 27, 22, 10, 5), '#aab4c2', { sd: '#5a6478', so: 1.4 });
+    b.flat(rr(24, 29, 14, 2.4, 1.2), '#ffffff', { op: 0.7 });
+    b.tf = null;
+  });
+  g('feather', 'tumble', 'poof', '#ffffff', b => {
+    b.add(D`M6 58Q8 26 52 4Q60 4 60 12Q40 54 6 58Z`, '#ffffff', { sd: '#d6dae8', so: 2.6 });
+    b.line(D`M6 58Q30 34 56 8`, '#b8c0d8', 2);
+    b.line(D`M22 34l-4 -6M30 26l-2 -6M24 44l6 2M34 34l6 2`, '#d6dae8', 1.6);
+    b.add(D`M52 4Q60 4 60 12Q57 18 50 16Q46 10 52 4Z`, '#7fd3ff', { lw: 1.8 });
+  });
+  g('bubble', 'wob', 'splat', '#9ee8ff', b => {
+    b.add(circ(28, 36, 25), '#c8f4ff', { op: 0.78, lw: 0 });
+    b.flat(D`M44 22Q52 32 48 44Q50 32 41 25Z`, '#ff9ac0', { op: 0.75 });
+    b.flat(D`M12 46Q18 56 30 57Q20 52 12 46Z`, '#8ad8ff', { op: 0.8 });
+    b.add(circ(28, 36, 25), 'none', { lw: 2.8 });
+    b.add(circ(28, 36, 22.6), 'none', { lw: 2, sc: '#ffffff' });
+    b.flat(ell(18, 24, 7.4, 4.2), '#ffffff', { op: 0.95, tf: rotAbout(-0.7, 18, 24) });
+    b.add(circ(53, 12, 8), '#c8f4ff', { op: 0.95, lw: 2.2 }); b.flat(circ(50.6, 9.6, 2.4), '#ffffff');
+    b.add(circ(56, 30, 4.4), '#c8f4ff', { op: 0.95, lw: 1.8 }); b.flat(circ(55, 29, 1.3), '#ffffff');
+  });
+  g('magnet', 'tumble', 'zap', '#e23b3b', b => {
+    b.add(D`M6 10H22V34Q22 44 32 44Q42 44 42 34V10H58V34Q58 60 32 60Q6 60 6 34Z`, '#e23b3b', { sd: '#a81e2a', so: 3 });
+    b.add(rr(6, 4, 16, 12, 1.5), '#dfe5ee', { sd: STEELD, so: 1.4 });
+    b.add(rr(42, 4, 16, 12, 1.5), '#dfe5ee', { sd: STEELD, so: 1.4 });
+    b.flat(D`M10 22V34Q10 46 20 52Q14 44 14 34V22Z`, '#ffffff', { op: 0.45 });
+  });
+  const GLYPH_IDS = Object.keys(GL);
+  const GL_LW = 1.45;  // in-world outline weight (sprites are drawn small)
+  function glyphOf(id) { return (id && GL[id]) || null; }
+  function glyphShapes(id) { const G = GL[id] || GL.star; if (!G.sh) { const b = new Bld(); G.f(b); G.sh = b.s; } return G.sh; }
+  function glyphDef(G) { if (!G.d) { const id = G.id; G.d = new SDef(() => glyphShapes(id), GL_LW); } return G.d; }
+  // drawGlyph(ctx, glyph, x, y, size, rot): cached sprite, centred; size = the 64 box on screen
+  function drawGlyph(ctx, glyph, x, y, size, rot) { const G = GL[glyph] || GL.star; drawDef(ctx, glyphDef(G), x, y, size || 24, rot || 0); }
+  function glyphSVG(glyph, size) {
+    size = size || 64;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="-3 -3 70 70" overflow="visible"><g stroke-linejoin="round" stroke-linecap="round">${shapesSVG(glyphShapes(GL[glyph] ? glyph : 'star'), 'hkg' + (++UID) + '_')}</g></svg>`;
+  }
 
   // ================================================================== GROUND
   const CS = 256, T = 128, G = 1024;
@@ -1473,11 +2066,12 @@
   }
   function drawGlow(ctx, col, x, y, r, a) { const ga = ctx.globalAlpha; ctx.globalAlpha = ga * (a == null ? 1 : a); ctx.drawImage(glowSprite(col), x - r, y - r, 2 * r, 2 * r); ctx.globalAlpha = ga; }
   // field sprite for auras / zones (cached per weapon); 256px, drawn scaled to radius
-  const FIELDS = { aura: new Map(), zone: new Map(), fire: new Map() };
-  function fieldSprite(style, key, col) {
+  const FIELDS = { aura: new Map(), zone: new Map(), fire: new Map(), zonef: new Map() };
+  function fieldSprite(style, key, col, tex) {
     const M = FIELDS[style];
     let c = M.get(key);
     if (c) return c;
+    if (tex && tex !== 'goo' && (style === 'zone' || style === 'zonef')) { c = texField(tex, key, col); M.set(key, c); return c; }
     c = mkCanvas(256, 256); const x = c.getContext('2d'); x.translate(128, 128);
     const R = rng(hashStr(style + ':' + key));
     if (style === 'aura') {
@@ -1500,6 +2094,42 @@
       for (let i = 0; i < 9; i++) { const a = R() * TAU, d = 20 + R() * 70; x.fillStyle = rgba('#ffffff', 0.6); x.beginPath(); x.arc(Math.cos(a) * d, Math.sin(a) * d, 4 + R() * 6, 0, TAU); x.fill(); x.lineWidth = 2; x.strokeStyle = rgba(dk(col, 0.4), 0.8); x.stroke(); }
     }
     M.set(key, c); return c;
+  }
+  // themed zone puddles for signature weapons: web | fire | ice | zap (goo uses the default puddle)
+  function texField(tex, key, col) {
+    const c = mkCanvas(256, 256), x = c.getContext('2d'); x.translate(128, 128); x.lineJoin = 'round'; x.lineCap = 'round';
+    const R = rng(hashStr('tex:' + key));
+    if (tex === 'web') {
+      const g = x.createRadialGradient(0, 0, 10, 0, 0, 120);
+      g.addColorStop(0, rgba(col, 0.28)); g.addColorStop(0.8, rgba(col, 0.18)); g.addColorStop(1, rgba(col, 0));
+      x.fillStyle = g; x.beginPath(); x.arc(0, 0, 120, 0, TAU); x.fill();
+      x.beginPath();
+      for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; x.moveTo(0, 0); x.lineTo(Math.cos(a) * 116, Math.sin(a) * 116); }
+      for (const rr0 of [26, 52, 78, 104]) for (let i = 0; i < 10; i++) {
+        const a = i / 10 * TAU, a2 = (i + 1) / 10 * TAU, am = (i + 0.5) / 10 * TAU;
+        x.moveTo(Math.cos(a) * rr0, Math.sin(a) * rr0); x.quadraticCurveTo(Math.cos(am) * rr0 * 0.8, Math.sin(am) * rr0 * 0.8, Math.cos(a2) * rr0, Math.sin(a2) * rr0);
+      }
+      x.strokeStyle = 'rgba(28,21,38,0.8)'; x.lineWidth = 7; x.stroke(); x.strokeStyle = 'rgba(255,255,255,0.92)'; x.lineWidth = 3.4; x.stroke();
+    } else if (tex === 'fire') {
+      const g = x.createRadialGradient(0, 0, 8, 0, 0, 120);
+      g.addColorStop(0, 'rgba(255,230,120,0.6)'); g.addColorStop(0.5, rgba(col, 0.5)); g.addColorStop(0.88, 'rgba(110,30,10,0.4)'); g.addColorStop(1, 'rgba(60,20,10,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(0, 0, 120, 0, TAU); x.fill();
+      x.strokeStyle = 'rgba(255,200,80,0.85)'; x.lineWidth = 4;
+      for (let i = 0; i < 8; i++) { const a = R() * TAU; x.beginPath(); x.moveTo(Math.cos(a) * 16, Math.sin(a) * 16); x.lineTo(Math.cos(a + 0.25) * 58, Math.sin(a + 0.25) * 58); x.lineTo(Math.cos(a - 0.1) * 98, Math.sin(a - 0.1) * 98); x.stroke(); }
+    } else if (tex === 'ice') {
+      x.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, rr0 = 104 + (i & 1 ? -10 : 8); x.lineTo(Math.cos(a) * rr0, Math.sin(a) * rr0); } x.closePath();
+      x.fillStyle = 'rgba(200,244,255,0.55)'; x.fill(); x.lineWidth = 6; x.strokeStyle = rgba(dk(col, 0.3), 0.9); x.stroke();
+      x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 3;
+      for (let i = 0; i < 7; i++) { const a = R() * TAU, d = 20 + R() * 60; x.beginPath(); x.moveTo(Math.cos(a) * d, Math.sin(a) * d); x.lineTo(Math.cos(a) * d + 18, Math.sin(a) * d - 10); x.stroke(); }
+    } else { // zap: charged field with bolts
+      const g = x.createRadialGradient(0, 0, 10, 0, 0, 120);
+      g.addColorStop(0, rgba(col, 0.15)); g.addColorStop(0.75, rgba(col, 0.3)); g.addColorStop(1, rgba(col, 0));
+      x.fillStyle = g; x.beginPath(); x.arc(0, 0, 120, 0, TAU); x.fill();
+      x.strokeStyle = rgba(lt(col, 0.5), 0.9); x.lineWidth = 3.4;
+      for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + R(); x.beginPath(); x.moveTo(Math.cos(a) * 20, Math.sin(a) * 20); for (let k = 1; k <= 4; k++) { const d = 20 + k * 22, j = (R() - 0.5) * 0.5; x.lineTo(Math.cos(a + j) * d, Math.sin(a + j) * d); } x.stroke(); }
+      x.strokeStyle = rgba(col, 0.8); x.lineWidth = 4; x.setLineDash([12, 10]); x.beginPath(); x.arc(0, 0, 110, 0, TAU); x.stroke();
+    }
+    return c;
   }
   function progress(s) {
     if (s.p != null) return Math.max(0, Math.min(1, s.p));
@@ -1552,11 +2182,340 @@
     return PTS;
   }
 
+  // ---- signature-weapon shots: the glyph is the flying object (thrown kinds) or the particle and flavour (effect kinds)
+  const GK = { kunai: 1.3, dagger: 1.25, spear: 1.35, arrow: 1.3, laser: 1.1, carrot: 1.1, fish: 1.05, rocket: 1.1, football: 1.05, bat: 1.1, molotov: 1.08, lightning: 1.05 };
+  const DKC2 = new Map();
+  function dk3(col) { let v = DKC2.get(col); if (!v) { v = dk(col, 0.3); DKC2.set(col, v); } return v; }
+  function isSigEvo(s, w) { return !!s.evo || (typeof w === 'string' && w.charCodeAt(3) === 101 && w.lastIndexOf('sigevo_', 0) === 0); }
+  // rotation in flight by motion type; dir = spin direction
+  function gRot(G, st, ang, dir) {
+    const m = G.m;
+    if (m === 'point') return ang;
+    if (m === 'spin') return st * 12 * dir;
+    if (m === 'tumble') return st * 4.6 * dir;
+    return Math.sin(st * 8) * 0.26;
+  }
+  function gDraw(ctx, G, x, y, sz, rot) { drawDef(ctx, glyphDef(G), x, y, sz * (GK[G.id] || 1), rot); }
+  // short coloured motion trail behind (x,y) heading `ang`: a tapered streak, two puffs and a white speed line.
+  // Pre-rendered once per colour (lite = streak only, for many-shot volleys) and drawn with one rotated drawImage.
+  const TRAILS = [new Map(), new Map()];
+  function trailSprite(col, lite) {
+    const M = TRAILS[lite ? 1 : 0];
+    let c = M.get(col);
+    if (c) return c;
+    // 128x64 box: the object sits at (110, 32); 100 px = trail length L
+    c = mkCanvas(128, 64); const x = c.getContext('2d');
+    x.fillStyle = col; x.globalAlpha = lite ? 0.38 : 0.32;
+    x.beginPath(); x.moveTo(110, 32 - 22.6); x.lineTo(10, 32); x.lineTo(110, 32 + 22.6); x.closePath(); x.fill();
+    if (!lite) {
+      x.globalAlpha = 0.28; x.beginPath(); x.arc(110 - 36.5, 32, 16.5, 0, TAU); x.fill();
+      x.globalAlpha = 0.14; x.beginPath(); x.arc(110 - 73, 32, 12, 0, TAU); x.fill();
+      x.globalAlpha = 0.55; x.strokeStyle = '#ffffff'; x.lineWidth = 5; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(84, 32); x.lineTo(30, 32); x.stroke();
+    }
+    M.set(col, c);
+    return c;
+  }
+  function gTrail(ctx, x, y, ang, sz, col, ga, evo, lite) {
+    const L = sz * (evo ? 1.5 : 1.15), k = L / 100;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.globalAlpha = ga;
+    ctx.drawImage(trailSprite(col, lite), -110 * k, -32 * k, 128 * k, 64 * k);
+    ctx.restore(); ctx.globalAlpha = ga;
+  }
+  // trail + glyph under one transform (the hot path for projectile / spread volleys)
+  function gFly(ctx, G, x, y, sz, rot, ang, col, ga, evo, lite) {
+    const L = sz * (evo ? 1.5 : 1.15), k = L / 100, gs = sz * (GK[G.id] || 1), c = defCanvas(glyphDef(G), gs * devScale(ctx)), full = gs * 1.1875;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.globalAlpha = ga;
+    ctx.drawImage(trailSprite(col, lite), -110 * k, -32 * k, 128 * k, 64 * k);
+    if (rot !== ang) ctx.rotate(rot - ang);
+    ctx.drawImage(c, -full / 2, -full / 2, full, full);
+    ctx.restore(); ctx.globalAlpha = ga;
+  }
+  // evolution sparkle: two twinkles circling the object
+  function gSparkle(ctx, x, y, sz, t, ga) {
+    for (let i = 0; i < 2; i++) {
+      const a = t * 5 + i * Math.PI, k = 0.75 + 0.25 * Math.sin(t * 7 + i * 2);
+      ctx.globalAlpha = ga * 0.95; drawDefK(ctx, TWINKLE_D, x + Math.cos(a) * sz * 0.62, y + Math.sin(a) * sz * 0.5, sz * 0.36, k, 0);
+    }
+    ctx.globalAlpha = ga;
+  }
+  function gZoneTex(G) { const l = G.land; return G.id === 'web' ? 'web' : l === 'fire' ? 'fire' : l === 'ice' ? 'ice' : l === 'zap' ? 'zap' : 'goo'; }
+
+  function drawGlyphShot(ctx, s, x, y, t, kind, w, G, G2, col, evo) {
+    const ga = ctx.globalAlpha, r = s.r || 8, pr = progress(s), ang = angleOf(s), st = spin(s, t);
+    const dir = ((s.i | 0) & 1) ? -1 : 1, E = evo ? 1.22 : 1;
+    switch (kind) {
+      case 'projectile': case 'spread': {
+        const sz = Math.min(38, Math.max(kind === 'spread' ? 20 : 22, r * 2.8)) * E;
+        if (evo) drawGlow(ctx, col, x, y, sz * 1.05, 0.85);
+        const lite = kind === 'spread';
+        gFly(ctx, G, x, y, sz, gRot(G, st, ang, s.vx < 0 ? -1 : 1), ang, col, ga, evo, lite);
+        if (evo && (!lite || (((s.vx * 7 + s.vy * 3) | 0) & 1) === 0)) gSparkle(ctx, x, y, sz, t + (s.i | 0), ga);
+        break;
+      }
+      case 'orbit': {
+        const sz = Math.min(40, Math.max(22, r * 2.25)) * E, L = s.len || 60, cx = x - Math.cos(ang) * L, cy = y - Math.sin(ang) * L;
+        drawGlow(ctx, col, x, y, sz * 0.95, evo ? 0.9 : 0.5);
+        ctx.fillStyle = col;
+        for (let i = 1; i <= 3; i++) { const a = ang - i * 0.16; ctx.globalAlpha = ga * (0.42 - i * 0.11); ctx.beginPath(); ctx.arc(cx + Math.cos(a) * L, cy + Math.sin(a) * L, sz * (0.26 - i * 0.04), 0, TAU); ctx.fill(); }
+        ctx.globalAlpha = ga;
+        gDraw(ctx, G, x, y, sz, G.m === 'point' ? ang + Math.PI / 2 : G.m === 'wob' ? Math.sin(st * 6 + s.i) * 0.25 : st * (G.m === 'spin' ? 9 : 3.5));
+        if (evo) gSparkle(ctx, x, y, sz, t + (s.i | 0) * 1.3, ga);
+        break;
+      }
+      case 'boomerang': {
+        const sz = Math.min(42, Math.max(26, r * 2.1)) * E, rot = G.m === 'wob' ? Math.sin(st * 10 + (s.i | 0)) * 0.35 : st * 14 * dir;
+        const va = (s.vx || s.vy) ? Math.atan2(s.vy, s.vx) : ang;
+        gTrail(ctx, x, y, va, sz * 0.9, col, ga, evo);
+        if (G.m !== 'wob') for (let i = 1, n = evo ? 2 : 1; i <= n; i++) { ctx.globalAlpha = ga * (0.24 - i * 0.07); gDraw(ctx, G, x, y, sz, rot - i * 0.5 * dir); }
+        ctx.globalAlpha = ga;
+        if (evo) drawGlow(ctx, col, x, y, sz * 0.9, 0.7);
+        gDraw(ctx, G, x, y, sz, rot);
+        break;
+      }
+      case 'lob': {
+        const sz = Math.max(24, Math.min(36, r * 0.6 + 16)) * E, H = 80;
+        const z = s.z != null ? s.z : Math.sin(Math.PI * pr) * H, ox = x - s.x, oy = y - s.y;
+        const sx = s.sx + ox, sy = s.sy + oy, dx = (s.tx + ox) - sx, dy = (s.ty + oy) - sy;
+        // landing marker
+        if (pr < 0.92 && (s.tx || s.ty)) {
+          ctx.globalAlpha = ga * (0.25 + 0.35 * pr); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash(DASH_RAIN);
+          ctx.beginPath(); ctx.ellipse(sx + dx, sy + dy, r * 0.55, r * 0.3, 0, 0, TAU); ctx.stroke(); ctx.setLineDash(NODASH);
+        }
+        ctx.globalAlpha = ga * 0.28; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y, sz * 0.42 / (1 + z / 110), sz * 0.16 / (1 + z / 110), 0, 0, TAU); ctx.fill();
+        // trail along the arc
+        ctx.fillStyle = col;
+        for (let i = 1; i <= 4; i++) {
+          const p = pr - i * 0.075; if (p <= 0) break;
+          ctx.globalAlpha = ga * (0.6 - i * 0.12);
+          ctx.beginPath(); ctx.arc(sx + dx * p, sy + dy * p - Math.sin(Math.PI * p) * H - sz * 0.2, sz * (0.3 - i * 0.05), 0, TAU); ctx.fill();
+        }
+        ctx.globalAlpha = ga;
+        const gy = y - z - sz * 0.2;
+        if (evo) drawGlow(ctx, col, x, gy, sz, 0.8);
+        const rot = G.m === 'point' ? Math.atan2(dy - Math.PI * H * Math.cos(Math.PI * pr), dx) : G.m === 'wob' ? Math.sin(st * 7) * 0.35 : st * (G.m === 'spin' ? 10 : 6) * (dx < 0 ? -1 : 1);
+        gDraw(ctx, G, x, gy, sz, rot);
+        if (evo) gSparkle(ctx, x, gy, sz, t, ga);
+        break;
+      }
+      case 'rain': {
+        const sz = Math.max(24, Math.min(38, r * 0.75 + 10)) * E, z = s.z != null ? s.z : Math.max(0, 1 - pr) * 240, k = 1 - Math.min(1, z / 240);
+        ctx.globalAlpha = ga * (0.12 + 0.25 * k); ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y, r * (0.4 + 0.6 * k), r * (0.4 + 0.6 * k) * 0.5, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = ga * 0.65; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash(DASH_RAIN); ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.stroke(); ctx.setLineDash(NODASH);
+        const gy = y - z;
+        gTrail(ctx, x, gy, Math.PI / 2, sz, col, ga, evo);
+        if (evo) drawGlow(ctx, col, x, gy, sz, 0.8);
+        gDraw(ctx, G, x, gy, sz, G.m === 'point' ? Math.PI / 2 : G.m === 'wob' ? Math.sin(st * 6) * 0.3 : st * 5 * dir);
+        if (evo) gSparkle(ctx, x, gy, sz, t, ga);
+        break;
+      }
+      case 'mine': {
+        const sz = Math.max(22, Math.min(34, r * 1.9)) * E;
+        const armed = typeof s.armed === 'boolean' ? s.armed : typeof s.armed === 'number' ? s.armed <= 0 : (s.t || 0) > 0.4;
+        const ph = (s.x || 0) * 0.37, bob = armed ? Math.sin(t * 3 + ph) * 1.6 : 0;
+        ctx.globalAlpha = ga * 0.26; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + sz * 0.36, sz * 0.36, sz * 0.12, 0, 0, TAU); ctx.fill();
+        if (armed) {
+          ctx.globalAlpha = ga * (0.22 + 0.12 * Math.sin(t * 5 + ph)); ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y + sz * 0.3, sz * 0.62, sz * 0.24, 0, 0, TAU); ctx.fill();
+          ctx.globalAlpha = ga * 0.55; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash(DASH_MINE); ctx.beginPath(); ctx.arc(x, y, Math.min(42, Math.max(r + 6, sz * 0.78)), 0, TAU); ctx.stroke(); ctx.setLineDash(NODASH);
+        }
+        ctx.globalAlpha = ga;
+        if (evo) drawGlow(ctx, col, x, y, sz * 0.95, 0.75);
+        gDraw(ctx, G, x, y - bob, sz, G.m === 'point' ? Math.sin(ph) * 0.8 - 0.4 : Math.sin(ph) * 0.35 + (armed && G.m === 'wob' ? Math.sin(t * 4 + ph) * 0.15 : 0));
+        if (armed && Math.sin(t * 6 + ph) > 0.2) { drawGlow(ctx, '#ff3b3b', x + sz * 0.3, y - sz * 0.42 - bob, 7, 1); ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(x + sz * 0.3, y - sz * 0.42 - bob, 2.4, 0, TAU); ctx.fill(); }
+        if (evo) gSparkle(ctx, x, y - bob, sz, t + ph, ga);
+        break;
+      }
+      case 'aura': {
+        const R0 = r, pulse = 1 + Math.sin(t * 5) * 0.025;
+        ctx.drawImage(fieldSprite('aura', w, col), x - R0 * pulse, y - R0 * pulse, 2 * R0 * pulse, 2 * R0 * pulse);
+        ctx.save(); ctx.globalAlpha = ga * 0.75; ctx.strokeStyle = lt3(col); ctx.lineWidth = evo ? 3 : 2.4; ctx.setLineDash(DASH_AURA); ctx.lineDashOffset = -t * 40;
+        ctx.beginPath(); ctx.arc(x, y, R0 * 0.94, 0, TAU); ctx.stroke(); ctx.restore();
+        const n = (R0 > 90 ? 6 : 4) + (evo ? 2 : 0), sz = evo ? 23 : 20;
+        for (let i = 0; i < n; i++) {
+          const a = t * 0.9 * (evo ? 1.3 : 1) + i * TAU / n, d = R0 * (0.62 + 0.12 * Math.sin(t * 2 + i)), Gi = G2 && (i & 1) ? G2 : G;
+          const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+          if (evo) drawGlow(ctx, col, px, py, sz * 0.7, 0.6);
+          gDraw(ctx, Gi, px, py, sz, Gi.m === 'point' ? a + Math.PI / 2 : Gi.m === 'spin' ? t * 3 + i : Math.sin(t * 3 + i) * 0.25);
+        }
+        break;
+      }
+      case 'nova': {
+        const maxR = s.maxR || s.radius || 120;
+        const rad = s.maxR ? s.r : (pr ? maxR * (0.15 + 0.85 * Math.sqrt(pr)) : r);
+        if (rad < 3) break;
+        const a = s.maxR ? Math.max(0, 1 - rad / maxR) * 0.85 + 0.15 : (pr ? 1 - pr : 1);
+        for (let ri = 0, rn = evo ? 3 : 1; ri < rn; ri++) {
+          const rc = ri === 0 ? col : ri === 1 ? lt3(col) : '#ffffff', rr0 = rad * NOVA_OFF[ri];
+          ctx.globalAlpha = ga * a * 0.22; ctx.fillStyle = rc; ctx.beginPath(); ctx.arc(x, y, rr0, 0, TAU); ctx.fill();
+          ctx.globalAlpha = ga * a; ctx.lineWidth = 10 * a + 4; ctx.strokeStyle = OL; ctx.stroke();
+          ctx.lineWidth = 10 * a + 1.6; ctx.strokeStyle = rc; ctx.stroke();
+          ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, Math.max(1, rr0 - 2), 0, TAU); ctx.stroke();
+        }
+        const q = s.maxR ? rad / maxR : pr, n = evo ? 10 : 8, sz = evo ? 21 : 18;
+        ctx.globalAlpha = ga * a;
+        for (let i = 0; i < n; i++) {
+          const an = i / n * TAU + q * 1.5, Gi = G2 && (i & 1) ? G2 : G;
+          gDraw(ctx, Gi, x + Math.cos(an) * rad, y + Math.sin(an) * rad, sz, Gi.m === 'point' ? an : Gi.m === 'wob' ? Math.sin(q * 12 + i) * 0.3 : an + q * 6);
+        }
+        if (q < 0.4) { const k = q / 0.4; ctx.globalAlpha = ga * (1 - k); drawDefK(ctx, glyphDef(G), x, y - 26 - k * 10, (evo ? 34 : 28) * (GK[G.id] || 1), 0.7 + 0.5 * Math.sin(Math.min(1, k * 2.5) * Math.PI / 2), Math.sin(t * 9) * 0.15); }
+        ctx.globalAlpha = ga;
+        break;
+      }
+      case 'zone': {
+        if (s.fire && (G2 || G).land === 'fire') { drawFire(ctx, x, y, r, pr, t, s.t || 0); if (G2) { ctx.globalAlpha = ga * 0.9; gDraw(ctx, G2, x, y - r * 0.15 + Math.sin(t * 4) * 2, Math.max(16, r * 0.4), Math.sin(t * 3) * 0.2); } break; }
+        const Gz = s.fire && G2 ? G2 : G;
+        if (Gz !== G) col = Gz.c;   // a non-fire glyph2 puddle (water, potion...) takes the glyph's own colour
+        const fade = pr > 0.85 ? (1 - pr) / 0.15 : Math.min(1, (s.t || 0) / 0.15 + 0.2);
+        const wob = 1 + Math.sin(t * 4 + x * 0.05) * 0.03;
+        ctx.globalAlpha = ga * Math.max(0, fade);
+        ctx.drawImage(fieldSprite(s.fire ? 'zonef' : 'zone', w, col, gZoneTex(Gz)), x - r * wob, y - r * 0.95 / wob, 2 * r * wob, 1.9 * r / wob);
+        if (evo) drawGlow(ctx, col, x, y, r * 0.8, 0.5);
+        const n = (r > 70 ? 4 : 3) + (evo ? 1 : 0), sz = Math.max(16, Math.min(30, r * 0.4)) * (evo ? 1.12 : 1);
+        for (let i = 0; i < n; i++) {
+          const a = i * 2.1 + 0.6 + (evo ? t * 0.6 : 0), d = r * 0.45;
+          gDraw(ctx, Gz, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 + Math.sin(t * 3 + i) * 1.6, sz, Gz.m === 'spin' ? t * 2 + i : Math.sin(t * 2 + i * 1.7) * 0.3);
+        }
+        ctx.globalAlpha = ga;
+        break;
+      }
+      case 'chain': {
+        const pts = chainPoints(s, x, y), a = 1 - pr * pr;
+        lightning(ctx, pts, evo ? lt3(col) : col, evo ? 4.4 : 3.2, (Math.floor(t * 24) * 7919 + (s.id | 0)) >>> 0, a);
+        for (let i = 2; i < pts.length; i += 2) {
+          const last = i === pts.length - 2;
+          ctx.globalAlpha = ga * a; drawGlow(ctx, col, pts[i], pts[i + 1], 14, 0.9);
+          gDraw(ctx, G, pts[i], pts[i + 1] - 4, (last ? 24 : 17) * E, G.m === 'point' ? Math.atan2(pts[i + 1] - pts[i - 1], pts[i] - pts[i - 2]) : Math.sin(t * 10 + i) * 0.3);
+        }
+        ctx.globalAlpha = ga;
+        break;
+      }
+      case 'beam': {
+        const L = s.len || s.length || 250, W = s.wid || s.width || 12, a = pr ? Math.max(0, 1 - pr * pr) : 1;
+        const c = Math.cos(ang), sn = Math.sin(ang), ex = x + c * L, ey = y + sn * L;
+        ctx.save(); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey);
+        ctx.globalAlpha = ga * a * (evo ? 0.3 : 0.22); ctx.strokeStyle = col; ctx.lineWidth = W * (evo ? 2 : 1.6); ctx.stroke();
+        ctx.globalAlpha = ga * a; ctx.strokeStyle = OL; ctx.lineWidth = W * 0.8 + 2.4; ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = W * 0.8; ctx.stroke();
+        ctx.strokeStyle = evo ? lt3(col) : '#ffffff'; ctx.lineWidth = Math.max(1.4, W * 0.3); ctx.stroke();
+        ctx.restore();
+        const n = evo ? 4 : 3, sz = Math.max(16, Math.min(28, W * 0.9 + 10)) * E;
+        for (let i = 0; i < n; i++) {
+          const f = (t * 1.3 + i / n) % 1, d = 18 + f * (L - 30);
+          ctx.globalAlpha = ga * a * Math.min(1, f * 5, (1 - f) * 5);
+          gDraw(ctx, G, x + c * d, y + sn * d, sz, G.m === 'point' ? ang : G.m === 'wob' ? Math.sin(t * 8 + i) * 0.3 : t * 8 + i);
+        }
+        ctx.globalAlpha = ga * a;
+        drawGlow(ctx, col, ex, ey, W * 2.4 + 8, 1);
+        gDraw(ctx, G2 || G, ex, ey, (W * 1.4 + 16) * E, (G2 || G).m === 'point' ? ang : t * 6);
+        drawGlow(ctx, '#ffffff', x, y, W * 1.3, 0.8);
+        ctx.globalAlpha = ga;
+        break;
+      }
+      case 'whip': {
+        const L = s.len || s.length || 115, W = s.wid || s.width || 34, a = Math.max(0, 1 - pr);
+        const dirAng = (s.dir != null && s.ang == null && s.angle == null) ? (s.dir < 0 ? Math.PI : 0) : ang;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(dirAng);
+        const sweep = 0.25 + 0.75 * Math.min(1, pr * 2.2);
+        ctx.globalAlpha = ga * a * 0.9;
+        ctx.beginPath(); ctx.moveTo(8, -W * 0.5 * (1 - sweep)); ctx.quadraticCurveTo(L * 0.55, -W * 1.05, L, -W * 0.15); ctx.quadraticCurveTo(L * 0.6, W * 0.1, 8, W * 0.35); ctx.closePath();
+        ctx.fillStyle = lt3(col); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = OL; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(16, -W * 0.05); ctx.quadraticCurveTo(L * 0.55, -W * 0.7, L * 0.92, -W * 0.18);
+        ctx.strokeStyle = evo ? dk3(col) : col; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.restore();
+        const sz = (evo ? 32 : 27), cd = Math.cos(dirAng), sd = Math.sin(dirAng);
+        // little copies of the glyph along the swoosh, then the big one at the tip
+        for (let i = 1; i <= 2; i++) {
+          const f = 0.25 + i * 0.22, u = 1 - f;   // along the swoosh's centre curve
+          const lx = u * u * 16 + 2 * u * f * L * 0.55 + f * f * L * 0.92, ly = u * u * -W * 0.05 + 2 * u * f * -W * 0.7 + f * f * -W * 0.18;
+          ctx.globalAlpha = ga * Math.min(1, a * 1.3) * 0.8; gDraw(ctx, G, x + cd * lx - sd * ly, y + sd * lx + cd * ly, sz * (0.5 + i * 0.08), dirAng + (G.m === 'point' ? -0.4 : st * 10));
+        }
+        const tx = x + cd * L * 0.98 - sd * -W * 0.2, ty = y + sd * L * 0.98 + cd * -W * 0.2;
+        ctx.globalAlpha = ga * Math.min(1, a * 1.6);
+        if (evo) drawGlow(ctx, col, tx, ty, sz, 0.9);
+        gDraw(ctx, G, tx, ty, sz, G.m === 'point' ? dirAng + 0.3 : dirAng + st * 8);
+        if (evo) gSparkle(ctx, tx, ty, sz, t, ga * a);
+        ctx.globalAlpha = ga;
+        break;
+      }
+      case 'summon': {
+        const sz = Math.min(44, Math.max(26, r * 3)) * (evo ? 1.15 : 1), hop = Math.abs(Math.sin(st * 9 + (s.i | 0))) * 5;
+        const flip = (s.vx || Math.cos(ang)) < 0;
+        ctx.globalAlpha = ga * 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + sz * 0.42, sz * 0.32 * (1 - hop * 0.03), sz * 0.1, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = ga;
+        if (evo) drawGlow(ctx, col, x, y - hop, sz * 0.85, 0.75);
+        const rot = G.m === 'point' ? 0 : Math.sin(st * 9 + (s.i | 0)) * 0.14;
+        if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); gDraw(ctx, G, 0, y - hop, sz, rot); ctx.restore(); }
+        else gDraw(ctx, G, x, y - hop, sz, rot);
+        if (evo) gSparkle(ctx, x, y - hop, sz, t + (s.i | 0), ga);
+        break;
+      }
+      default:
+        drawGlow(ctx, col, x, y, r * 2.2, 0.8);
+        gDraw(ctx, G, x, y, Math.max(20, r * 2.6), st * 4);
+    }
+    ctx.globalAlpha = ga;
+  }
+
+  // landing / explosion flavour (glyph2, or the glyph's own style): q = 0..1. Used by the run screen for lob/rain/mine booms.
+  function drawLanding(ctx, glyph, x, y, r, q, col, evo, t) {
+    const G = GL[glyph] || GL.star, ga = ctx.globalAlpha, land = G.land, a = Math.max(0, 1 - q);
+    col = col || G.c; r = Math.max(22, Math.min(64, r || 50)) * (evo ? 1.12 : 1); t = t || 0;
+    const e = 1 - (1 - Math.min(1, q * 1.8)) * (1 - Math.min(1, q * 1.8));   // ease-out
+    if (land === 'fire') {
+      ctx.globalAlpha = ga * a; ctx.drawImage(fieldSprite('fire', 'fire', '#ff6a00'), x - r * (0.6 + 0.4 * e), y - r * 0.55 * (0.6 + 0.4 * e), 2 * r * (0.6 + 0.4 * e), 1.1 * r * (0.6 + 0.4 * e));
+      for (let i = 0; i < 5; i++) { const an = i * 1.26 + 0.3, d = r * (0.18 + 0.4 * e) * (0.6 + 0.4 * ((i * 7) % 3) / 2), k = (0.7 + 0.3 * Math.sin(t * 12 + i)) * (1 - q * 0.6); drawDefK(ctx, FLAME_D, x + Math.cos(an) * d, y + Math.sin(an) * d * 0.55 - 10 * k, 24, k, Math.sin(t * 9 + i) * 0.15); }
+    } else if (land === 'boom') {
+      ctx.globalAlpha = ga * 0.85; drawBoom(ctx, x, y, r * 0.72, q, col); ctx.globalAlpha = ga;
+    } else if (land === 'splat' || land === 'goo') {
+      ctx.globalAlpha = ga * a * 0.9; ctx.fillStyle = land === 'goo' ? col : lt3(col);
+      ctx.beginPath();
+      for (let i = 0; i <= 16; i++) { const an = i / 16 * TAU, rr0 = r * (0.35 + 0.45 * e) * (0.78 + 0.22 * ((i * 5) % 3) / 2); ctx.lineTo(x + Math.cos(an) * rr0, y + Math.sin(an) * rr0 * 0.6); }
+      ctx.closePath(); ctx.fill(); ctx.lineWidth = 2.4; ctx.strokeStyle = OL; ctx.stroke();
+      ctx.globalAlpha = ga * a * 0.6; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(x - r * 0.15 * e, y - r * 0.1 * e, r * 0.18 * e + 1, r * 0.08 * e + 1, -0.3, 0, TAU); ctx.fill();
+      ctx.fillStyle = land === 'goo' ? col : lt3(col);
+      for (let i = 0; i < 6; i++) { const an = i * 1.05 + 0.4, d = r * (0.3 + 0.75 * e); ctx.globalAlpha = ga * a; ctx.beginPath(); ctx.arc(x + Math.cos(an) * d, y + Math.sin(an) * d * 0.6 - Math.sin(e * Math.PI) * 14, 4 + (i % 3), 0, TAU); ctx.fill(); ctx.lineWidth = 1.6; ctx.stroke(); }
+    } else if (land === 'ice') {
+      ctx.globalAlpha = ga * a * 0.5; ctx.strokeStyle = '#bdf2ff'; ctx.lineWidth = 6 * a + 1; ctx.beginPath(); ctx.ellipse(x, y, r * e, r * e * 0.65, 0, 0, TAU); ctx.stroke();
+      for (let i = 0; i < 6; i++) { const an = i / 6 * TAU + 0.3, d = r * 0.75 * e; ctx.globalAlpha = ga * a; drawDef(ctx, FXS.shard, x + Math.cos(an) * d, y + Math.sin(an) * d * 0.65, 16, an + Math.PI / 2); }
+    } else if (land === 'zap') {
+      ctx.globalAlpha = ga * a; ctx.lineCap = 'round';
+      for (let i = 0; i < 6; i++) {
+        const an = i / 6 * TAU + Math.floor(t * 20) * 0.37, d = r * (0.3 + 0.6 * e);
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(an + 0.3) * d * 0.5, y + Math.sin(an + 0.3) * d * 0.35); ctx.lineTo(x + Math.cos(an) * d, y + Math.sin(an) * d * 0.65);
+        ctx.strokeStyle = OL; ctx.lineWidth = 5.4; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+      }
+      drawGlow(ctx, col, x, y, r * 0.7, 1);
+    } else { // poof, sparkle
+      ctx.globalAlpha = ga * a * 0.6; ctx.strokeStyle = land === 'sparkle' ? col : '#ffffff'; ctx.lineWidth = 7 * a + 1; ctx.beginPath(); ctx.ellipse(x, y, r * (0.3 + 0.7 * e), r * (0.3 + 0.7 * e) * 0.65, 0, 0, TAU); ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const an = i / 6 * TAU + 0.5, d = r * (0.2 + 0.6 * e);
+        ctx.globalAlpha = ga * a;
+        if (land === 'sparkle') drawDefK(ctx, TWINKLE_D, x + Math.cos(an) * d, y + Math.sin(an) * d * 0.65, 14, 1 - q * 0.5, 0);
+        else drawDefK(ctx, FXS.cloud, x + Math.cos(an) * d, y + Math.sin(an) * d * 0.65 - 6, 20, 1 - q * 0.4, 0);
+      }
+    }
+    // the glyph itself pops at the centre, and small copies fly out
+    const pk = q < 0.25 ? q / 0.25 : 1;
+    ctx.globalAlpha = ga * Math.min(1, a * 1.6);
+    drawDefK(ctx, glyphDef(G), x, y - 8 - e * 16, evo ? 36 : 30, (0.5 + 0.6 * pk) * (1 - q * 0.3), Math.sin(q * 8) * 0.3);
+    for (let i = 0; i < (evo ? 5 : 3); i++) {
+      const an = -Math.PI / 2 + (i - (evo ? 2 : 1)) * 0.9, d = r * 0.75 * e;
+      ctx.globalAlpha = ga * a;
+      drawDef(ctx, glyphDef(G), x + Math.cos(an) * d, y - 10 + Math.sin(an) * d * 0.6 + q * q * 30, 15, q * 9 * (i & 1 ? 1 : -1));
+    }
+    ctx.globalAlpha = ga;
+  }
+
   // draw shot `s` with its world position already mapped to screen point (x, y); t = run time (seconds)
   function drawShot(ctx, s, x, y, t) {
     if (!s) return;
     t = t || 0;
     const w = s.weapon || s.id || '', kind = s.kind || (w && findDef(w) && findDef(w).kind) || 'projectile';
+    if (s.glyph && kind !== 'eshot') {
+      const G = GL[s.glyph] || GL.star, G2 = (s.glyph2 && GL[s.glyph2]) || null;
+      drawGlyphShot(ctx, s, x, y, t, kind, w, G, G2, (typeof s.color === 'string' && s.color) || G.c, isSigEvo(s, w));
+      return;
+    }
     const base = w ? resolve(w).base : '', evo = s.evo != null ? !!s.evo : isEvo(w), col = (typeof s.color === 'string' && s.color) || shotColor(w, kind);
     const r = s.r || 8, pr = progress(s), ang = angleOf(s), st = spin(s, t);
     const ga = ctx.globalAlpha;
@@ -1935,6 +2894,7 @@
     drawGround, prewarm, clearCache, groundColor, groundStats,
     iconSVG, drawIcon, iconShapes, resolveIcon: resolve,
     drawShot, drawGem, drawPickup, drawFx, drawBoom, shotColor, drawFxSprite, drawGlow, FX_SPRITES: Object.keys(FXS),
+    drawGlyph, glyphSVG, drawLanding, GLYPHS: GLYPH_IDS, glyphInfo: glyphOf,
     CHUNK: CS, TILE: T
   };
   HK.worldart = api;

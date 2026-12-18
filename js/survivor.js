@@ -1,4 +1,5 @@
-/* Mashup Mayhem: Survivors - headless, deterministic run engine (no DOM, no sound). See docs/SURVIVOR_SPEC.md and docs/V2_SPEC.md.
+/* Mashup Mayhem: Survivors - headless, deterministic run engine (no DOM, no sound). See docs/SURVIVOR_SPEC.md, docs/V2_SPEC.md
+   and docs/V3_SPEC.md (signature weapons).
    Hot loops avoid allocations: enemies, shots and gems are pooled constructor objects, collisions use a uniform grid
    (cell 64) centred on the hero.
 
@@ -18,17 +19,24 @@
    R.superInfo: { type, name, desc, power, color, icon } (HK.weapons.heroSuper). R.supersUsed. R.rageT (> 0 during rage).
    R.combo (kills with no gap > 1.6 s), R.comboBest, R.comboAt (R.t of the last kill; the combo breaks when R.t - R.comboAt > 1.6).
    R.piggy: the live Piggy Bandit E or null (E.piggy = true, E.life = seconds left before it escapes).
-   R.weapons[]: { id (evolution id once evolved), base (original weapon id), level, evo, kind, dmgDealt }.
+   R.weapons[]: { id (evolution id once evolved), base (original weapon id), level, evo, kind, dmgDealt, color, glyph, glyph2 }.
+     Signature weapons (v3): every hero starts with 'sig_<heroId>' (HK.weapons.heroKit). A sig fires exactly like its base weapon
+     (w.kind is the base's kind); its slot's base is the sig id, so R.stats.dmgByWeapon / result.weapons key off 'sig_<heroId>'.
+     Level-ups offer a hero its own sig (never other heroes' sigs) next to the 15 generic weapons. At level 5 with the base's
+     evolvesWith passive, a chest evolves it into 'sigevo_<heroId>' (w.id changes, w.base stays the sig id).
+     color/glyph/glyph2 are the slot's look (from the weapon definition; glyph '' for generic weapons), copied onto every shot.
    R.passives[]: { id, level }.   R.boss: the current boss/mini-boss E (null when none), E.name for the HP bar.
    E: id (char/token id), x, y, hp, max, r, size (draw height), speed, dmg, elite, boss, mini, final, tint, hurtT, slowT,
      stunT, knock (knockback timer), shoots, ev (event swarm), straight (>0 = stampede runner), frozen (> 0: frozen solid by a
      super, draw icy; it cannot move or hurt), piggy.
-   S (R.shots) by kind; all have kind, x, y, vx, vy, r, t, life, weapon (id), evo, color, delay (skip drawing while > 0), sup:
+   S (R.shots) by kind; all have kind, x, y, vx, vy, r, t, life, weapon (id), evo, color, glyph, glyph2, delay (skip drawing while > 0), sup.
+   color/glyph/glyph2 are strings ('' = none). Weapon shots copy them from their slot, so a sig or sigevo shot says which glyph to
+   draw (see the glyph list and per-kind use in docs/V3_SPEC.md); generic weapons have glyph ''. Hostile and super shots set only color.
      projectile  ball / paper plane (weapon tells which), ang = heading
      spread      confetti shard, ang
      orbit       ramen bowl circling the hero, ang
      aura        field centred on the hero, r = radius
-     zone        puddle at x,y with radius r; fire = true for burning barrel puddles
+     zone        puddle at x,y with radius r; fire = true for burning lob puddles (color '#ff6a00'; a sig's glyph2 says the flavour)
      chain       lightning: pts (Float32Array) holds n points x0,y0,x1,y1..., fades over life
      boomerang   wrench, ang spins
      lob         barrel: x,y on the ground track, z = height above it, sx,sy -> tx,ty
@@ -69,8 +77,8 @@
      kill{x,y,id,elite,boss}, levelup{level}, pickup{kind,x,y,v}, chest, bosswarn{name,final}, bossspawn{name,id,final},
      herohit{dmg,x,y}, revive{x,y}, evolve{id,from}, swarm{text,kind,id}, boom{x,y,r,weapon}, over{won},
      superReady, super{super (type), x, y, name, color}, superEnd{super}, combo{n, gold} (at 100/250/500/1000 in every streak;
-     gold 5/15/40/100 is paid once per run per milestone, repeats say gold 0), comboEnd{n}, piggy{x,y} (spawned),
-     piggyEscape{x,y}, piggyLoot{x,y,coins,gold} (killed: coins pickups of value 2 + a chest burst out around x,y).
+     gold 3/8/20/50 is paid once per run per milestone, repeats say gold 0), comboEnd{n}, piggy{x,y} (spawned),
+     piggyEscape{x,y}, piggyLoot{x,y,coins,gold} (killed: 22-30 coin pickups of value 1 + a chest burst out around x,y).
    Supers: damage is a multiple of D = 50 * enemy HP scale at the current minute * rarity power * hero level * (1 + might), so a
      super one-shots ordinary foes at any minute; bosses take half, and at most 8% of their max HP per super.
      Charge: +1/160 per second, + a little per kill (less as the kill rate climbs), elites 5%, mini-boss 35%, boss 50%,
@@ -152,7 +160,11 @@
   const DASH_N = 3, DASH_LEN = 200, DASH_SPEED = 1300, DASH_GAP = 0.07, DASH_W = 58, DASH_BURST = 130;
   const FREEZE_T = 3.5, BARRAGE_N = 40, BARRAGE_T = 2, ARMY_N = 6, ARMY_T = 8, PULL_T = 1.2, BLAST_R = 190;
   const BUBBLE_T = 5, BUBBLE_R = 74, HEAL_SHIELD = 2.5, RING_T = 0.35;
-  const COMBO_GAP = 1.6, COMBO_N = [100, 250, 500, 1000], COMBO_GOLD = [5, 15, 40, 100];
+  const COMBO_GAP = 1.6, COMBO_N = [100, 250, 500, 1000], COMBO_GOLD = [3, 8, 20, 50];
+  // in-run gold (v3 economy: a stage-1 win pays ~250-350, a 5-minute death ~100-150). Coins are pickups worth v gold.
+  // COIN_P: ordinary-kill coin chance (x luck), worth 1. ELITE_COIN_P / ELITE_COIN: elite coin chance and value.
+  // BOSS_COINS x BOSS_COIN: the coin ring a (mini-)boss drops. PIGGY_COINS + rnd * PIGGY_COINS_RND coins of 1 gold burst from a piggy.
+  const COIN_P = 0.003, ELITE_COIN_P = 0.25, ELITE_COIN = 4, BOSS_COINS = 6, BOSS_COIN = 2, PIGGY_COINS = 22, PIGGY_COINS_RND = 9;
   const PIGGY_T = [90, 270, 450], PIGGY_LIFE = 20, PIGGY_HP = 35, PIGGY_SWARM = 0.15;
 
   const poolCache = {};
@@ -221,7 +233,7 @@
       _uid: 1, _spawnAcc: 3, _bossIdx: 0, _evIdx: 0, _warned: 0, _finalSpawned: false, _finalDead: false, _mergeT: 0,
       _sup: null, _stamp: 0, _supD: 0, _supBoss: 0, _comboIdx: 0, _comboPaid: 0, _pigIdx: 0,
       // pseudo weapon slot for super damage (hit events say weapon 'super'; stats.dmgByWeapon.super)
-      _supW: { id: 'super', base: 'super', level: 1, dmgDealt: 0, kind: 'super', evo: false, slot: SUP_SLOT, cdT: 0, tickT: 0, gen: 0, ang: 0, e: null },
+      _supW: { id: 'super', base: 'super', level: 1, dmgDealt: 0, kind: 'super', evo: false, slot: SUP_SLOT, cdT: 0, tickT: 0, gen: 0, ang: 0, e: null, color: '', glyph: '', glyph2: '' },
       _epool: [], _spool: [], _gpool: [], _bigs: [],
       _head: new Int32Array(GSIZE), _next: new Int32Array(1024), _ox: 0, _oy: 0,
       _q: new Int32Array(1024), _q2: new Int32Array(1024), _qd: new Float32Array(1024), _hit: new Int32Array(32)
@@ -272,11 +284,16 @@
 
   function addWeapon(R, id) {
     const d = WD().get(id);
-    const w = { id, base: d.from || id, level: 1, dmgDealt: 0, kind: d.kind, evo: !!d.evo, slot: R.weapons.length, cdT: 0.4, tickT: 0, gen: 0, ang: 0, e: null };
+    const w = { id, base: d.from || id, level: 1, dmgDealt: 0, kind: d.kind, evo: !!d.evo, slot: R.weapons.length, cdT: 0.4, tickT: 0, gen: 0, ang: 0, e: null,
+      color: '', glyph: '', glyph2: '' };
+    slotLook(w, d);
     R.weapons.push(w);
     slotEff(R, w);
     return w;
   }
+
+  // cache the look every shot of this slot carries (generic weapons have no glyph)
+  function slotLook(w, d) { w.color = d.color || ''; w.glyph = d.glyph || ''; w.glyph2 = d.glyph2 || ''; }
 
   // ---------------------------------------------------------------- pools
   // Constructors declare every field up front; numeric fields are seeded with doubles (0.5) so V8 keeps them unboxed
@@ -293,9 +310,9 @@
     this.hits = []; this.pts = new Float32Array(40); this.kind = ''; this.w = null; this.weapon = null; this.slot = -1; this.gen = 0;
     this.x = 0.5; this.y = 0.5; this.vx = 0.5; this.vy = 0.5; this.r = 0.5; this.t = 0.5; this.life = 0.5; this.dmg = 0.5; this.pierce = 0.5; this.knock = 0.5;
     this.ang = 0.5; this.len = 0.5; this.wid = 0.5; this.z = 0.5; this.sx = 0.5; this.sy = 0.5; this.tx = 0.5; this.ty = 0.5; this.n = 0; this.i = 0;
-    this.target = null; this.tu = 0; this.rt = 0.5; this.tickT = 0.5; this.delay = 0.5; this.armed = 0.5; this.hostile = false; this.color = null;
+    this.target = null; this.tu = 0; this.rt = 0.5; this.tickT = 0.5; this.delay = 0.5; this.armed = 0.5; this.hostile = false; this.color = '';
     this.evo = false; this.boss = false; this.id = null; this.fire = false; this.done = false; this.phase = 0; this.rPrev = 0.5; this.maxR = 0.5; this.vang = 0.5;
-    this.sup = false;
+    this.sup = false; this.glyph = ''; this.glyph2 = '';
   }
   function Pickup() { this.kind = ''; this.x = 0.5; this.y = 0.5; this.v = 0.5; this.t = 0.5; }
   function Gem() { this.x = 0.5; this.y = 0.5; this.v = 0.5; this.size = 1; this.fly = 0.5; this.merged = 0; this.t = 0.5; }
@@ -314,7 +331,7 @@
     S.kind = kind; S.w = w || null; S.weapon = w ? w.id : null; S.slot = w ? w.slot : -1; S.gen = w ? w.gen : 0;
     S.x = R.hero.x; S.y = R.hero.y; S.vx = 0; S.vy = 0; S.r = 8; S.t = 0; S.life = 1; S.dmg = 0; S.pierce = 1; S.knock = 0;
     S.ang = 0; S.len = 0; S.wid = 0; S.z = 0; S.sx = 0; S.sy = 0; S.tx = 0; S.ty = 0; S.n = 0; S.i = 0; S.target = null; S.tu = 0;
-    S.rt = 0; S.tickT = 0; S.delay = 0; S.armed = 0; S.hostile = false; S.color = w && w.e ? (WD().get(w.id).color || null) : null;
+    S.rt = 0; S.tickT = 0; S.delay = 0; S.armed = 0; S.hostile = false; S.color = w ? w.color : ''; S.glyph = w ? w.glyph : ''; S.glyph2 = w ? w.glyph2 : '';
     S.evo = w ? w.evo : false; S.boss = false; S.id = null; S.fire = false; S.done = false; S.phase = 0; S.rPrev = 0; S.maxR = 0; S.vang = 0;
     S.sup = false; S.hits.length = 0;
     if (R.shots.length >= MAXS) { S.life = 0; S.w = null; }
@@ -460,7 +477,7 @@
     if (E.boss) {
       if (E.mini) R.stats.minibossKills++;
       addPickup(R, 'chest', E.x, E.y);
-      for (let i = 0; i < 6; i++) addPickup(R, 'coin', E.x + (rnd(R) - 0.5) * 80, E.y + (rnd(R) - 0.5) * 80, 5);
+      for (let i = 0; i < BOSS_COINS; i++) addPickup(R, 'coin', E.x + (rnd(R) - 0.5) * 80, E.y + (rnd(R) - 0.5) * 80, BOSS_COIN);
       dropGem(R, E.x + 30, E.y, E.xp); dropGem(R, E.x - 30, E.y, E.xp);
       if (R.boss === E) R.boss = null;
       if (E.final) R._finalDead = true;
@@ -470,8 +487,8 @@
     if (E.elite) {
       const r = rnd(R);
       if (r < 0.03 * luck) addPickup(R, 'chest', E.x, E.y);
-      else if (r < 0.55) addPickup(R, 'coin', E.x, E.y, 10);
-      else if (r < 0.7) addPickup(R, H.hp < H.max * 0.6 ? 'heal' : 'magnet', E.x, E.y);
+      else if (r < 0.03 * luck + ELITE_COIN_P) addPickup(R, 'coin', E.x, E.y, ELITE_COIN);
+      else if (r < 0.03 * luck + ELITE_COIN_P + 0.15) addPickup(R, H.hp < H.max * 0.6 ? 'heal' : 'magnet', E.x, E.y);
       return;
     }
     const r = rnd(R);
@@ -479,7 +496,7 @@
     if (r < healP * luck) addPickup(R, 'heal', E.x, E.y);
     else if (r < healP * luck + 0.0022 * luck) addPickup(R, 'magnet', E.x, E.y);
     else if (r < healP * luck + 0.0036 * luck) addPickup(R, 'bomb', E.x, E.y);
-    else if (r < healP * luck + 0.0036 * luck + 0.03 * luck) addPickup(R, 'coin', E.x, E.y, 1);
+    else if (r < healP * luck + 0.0036 * luck + COIN_P * luck) addPickup(R, 'coin', E.x, E.y, 1);
   }
   function dropGem(R, x, y, v) {
     if (!(v > 0)) v = 1;
@@ -1066,6 +1083,7 @@
             S.hits.push(E.uid);
             const sp = Math.sqrt(S.vx * S.vx + S.vy * S.vy) || 1;
             hitEnemy(R, E, S.dmg, w, S.vx / sp, S.vy / sp, S.knock, 0);
+            if (w && w.e.slow) slowEnemy(E, w.e.slow, 1.2);
             if (S.n > 0) { // ricochet
               S.n--;
               const T = nearest(R, E.x, E.y, 260, E.uid);
@@ -1381,13 +1399,13 @@
   function piggyLoot(R, E) {
     if (R.piggy === E) R.piggy = null;
     R.stats.piggies++;
-    const n = 25 + ((rnd(R) * 16) | 0);
+    const n = PIGGY_COINS + ((rnd(R) * PIGGY_COINS_RND) | 0);
     for (let i = 0; i < n; i++) {
       const a = rnd(R) * TAU, d = 20 + rnd(R) * 100;
-      addPickup(R, 'coin', E.x + Math.cos(a) * d, E.y + Math.sin(a) * d, 2, true);
+      addPickup(R, 'coin', E.x + Math.cos(a) * d, E.y + Math.sin(a) * d, 1, true);
     }
     addPickup(R, 'chest', E.x, E.y);
-    ev(R, { type: 'piggyLoot', x: E.x, y: E.y, coins: n, gold: n * 2 }, 1);
+    ev(R, { type: 'piggyLoot', x: E.x, y: E.y, coins: n, gold: n }, 1);
   }
 
   // ---------------------------------------------------------------- supers
@@ -1747,12 +1765,16 @@
     const nW = Object.keys(sim.w).length, nP = Object.keys(sim.p).length;
     const wantPassive = {};
     Object.keys(sim.w).forEach(id => { const d = WP.get(id); if (d && !d.evo) wantPassive[d.evolvesWith] = 1; });
-    WP.WEAPONS.forEach(d => {
+    const addW = d => {
       const l = wl(d.id), evoed = sim.evo[d.id];
       if (evoed) return;
       if (l > 0 && l < 5) out.push({ cat: 'up', type: 'weapon', id: d.id, level: l + 1, wt: 3 + l * 0.4 });
       else if (l === 0 && nW < WP.MAX_WEAPONS) out.push({ cat: 'new', type: 'weapon', id: d.id, level: 1, wt: nW < 3 ? 2.2 : 1.2 });
-    });
+    };
+    WP.WEAPONS.forEach(addW);
+    // the hero's own signature weapon: offered to this hero only (other heroes' sigs never appear)
+    const sig = WP.sigOf(R.heroId);
+    if (sig) addW(sig);
     WP.PASSIVES.forEach(d => {
       const l = pl(d.id);
       const pair = wantPassive[d.id] ? 1.5 + luck * 3 : 0;
@@ -1827,7 +1849,7 @@
       recompute(R);
     } else if (c.type === 'evolve') {
       const d = WD().get(c.id), w = slotOf(R, d.from);
-      if (w && !w.evo) { w.id = d.id; w.evo = true; w.kind = d.kind; slotEff(R, w); R.stats.evolutions++; ev(R, { type: 'evolve', id: d.id, from: d.from }, 1); }
+      if (w && !w.evo) { w.id = d.id; w.evo = true; w.kind = d.kind; slotLook(w, d); slotEff(R, w); R.stats.evolutions++; ev(R, { type: 'evolve', id: d.id, from: d.from }, 1); }
     } else if (c.type === 'heal') healHero(R, H.max * 0.3);
     else if (c.type === 'gold') H.gold += c.amount || 25;
   }
@@ -1931,7 +1953,8 @@
     xpFor, STAGES, STAGE_IDS, WAVES, EVENTS, BOSSES, FODDER, RUN_LEN,
     stagePool, nearest: (R, x, y, r) => { gridBuild(R); return nearest(R, x, y, r, -1); },
     _rnd: rnd,
-    _test: { addWeapon, spawnOne, makeEnemy, applyChoice, mkChoice, newShot, recompute, evolvable, spawnPiggy, superDmg, killCharge, addCharge, killEnemy }
+    _test: { addWeapon, spawnOne, makeEnemy, applyChoice, mkChoice, newShot, recompute, evolvable, spawnPiggy, superDmg, killCharge, addCharge, killEnemy,
+      candidates, simState, chestChoices, levelChoices }
   };
   HK.run = api;
   if (typeof module !== 'undefined') module.exports = api;

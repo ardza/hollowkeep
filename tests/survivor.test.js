@@ -1,5 +1,5 @@
 /* Plain node test for js/weapons.js + js/survivor.js.   Run: node tests/survivor.test.js
-   Env: RUNS1 (stage-1 runs, default 200), RUNSN (runs per later stage, default 50), WORKERS (default: cpu count), QUICK=1 (fewer runs).
+   Env: RUNS1 (stage-1 runs, default 200), RUNSN (runs per later stage, default 104: every hero once), WORKERS (default: cpu count), QUICK=1 (fewer runs).
    Bots: 'smart' kites, chases piggies and fires its super the moment it is ready; 'nosuper' is the same bot that never does
    (same seeds: all of stage 1, half of each later stage); 'idle'/'idleX' stand still. */
 'use strict';
@@ -157,6 +157,79 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
 const pct = v => (v * 100).toFixed(1) + '%';
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
+// ---------- 1b. signature weapons: data contract (docs/V3_SPEC.md) ----------
+const GLYPHS = ('molotov grenade shuriken kunai dagger axe spear arrow boomerang frisbee wrench hammer pan anvil ' +
+  'fireball iceball lightning plasma laser wind water poison rock lava leaf star moon sun ' +
+  'pie donut pizza burger taco cake cereal carrot banana fish egg candy coffee ' +
+  'baseball football basketball bowling dice yoyo rubberduck balloon bone skull ghost bat web slime eye tooth ' +
+  'note mic book card coin gem heart rose sock paw potion rocket bomb saw chain feather bubble magnet').split(' ');
+function sigData() {
+  const num = v => typeof v === 'number' && isFinite(v);
+  ok(W.SIGS.length === 104 && W.SIG_EVOS.length === 104, '104 sigs + 104 sig evolutions (' + W.SIGS.length + ', ' + W.SIG_EVOS.length + ')');
+  const names = {}, ids = {};
+  [].concat(W.WEAPONS, W.EVOLUTIONS, W.PASSIVES).forEach(d => { names[d.name] = d.id; ids[d.id] = 1; });
+  C.CHARACTERS.forEach(c => names[W.heroSuper(c.id).name] = 'super ' + c.id);
+  const TWEAK = /^(dmg|cd|area|speed|dur|knock|radius|range|length|width|homing|spread|hitCd|tick|max|stun|slow|crit|splash|\+count|\+pierce|\+bounce|\+slow|\+stun|\+crit|\+fire)$/;
+  const paper = (r, kind) => r.dmg * r.count / (kind === 'orbit' ? 1 : r.cd);
+  let lo = 9, hi = 0, loId = '', hiId = '';
+  W.SIGS.forEach(g => {
+    const c = C.byId(g.hero), B = W.get(g.base), E = W.get(g.evolution);
+    ok(c && g.id === 'sig_' + c.id, g.id + ' belongs to a hero');
+    ok(B && !B.sig && W.WEAPONS.includes(B), g.id + ' base ' + g.base + ' is a generic weapon');
+    if (!B || !c) return;
+    ok(!ids[g.id] && !names[g.name], g.id + ' id and name "' + g.name + '" unique');
+    ids[g.id] = 1; names[g.name] = g.id;
+    ok(g.sig === true && g.kind === B.kind && g.evolvesWith === B.evolvesWith && g.maxLevel === 5 && g.icon === g.id && g.evolution === 'sigevo_' + c.id, g.id + ' shape');
+    ok(typeof g.desc === 'string' && g.desc.length > 20 && g.name.length >= 5, g.id + ' name/desc');
+    ok(/^#[0-9a-f]{6}$/i.test(g.color), g.id + ' color ' + g.color);
+    ok(GLYPHS.includes(g.glyph), g.id + ' glyph ' + g.glyph);
+    ok(g.glyph2 === '' || GLYPHS.includes(g.glyph2), g.id + ' glyph2 ' + g.glyph2);
+    Object.keys(g.tweak).forEach(k => ok(TWEAK.test(k) && num(g.tweak[k]), g.id + ' tweak key ' + k));
+    ok(W.isWeapon(g.id) && W.isSig(g.id) && !W.isPassive(g.id) && W.sigOf(c.id) === g, g.id + ' lookups');
+    ok(g.levels.length === 5, g.id + ' 5 levels');
+    g.levels.forEach((l, i) => {
+      ['dmg', 'cd', 'count', 'area', 'speed', 'pierce', 'dur', 'knock'].forEach(k => ok(num(l[k]), g.id + ' L' + (i + 1) + ' ' + k));
+      ok(l.dmg > 0 && l.cd > 0 && l.count >= 1, g.id + ' L' + (i + 1) + ' positive');
+      ok(W.stats(g.id, i + 1) === l, g.id + ' stats() L' + (i + 1));
+      ok(typeof W.levelText(g.id, i + 1) === 'string' && W.levelText(g.id, i + 1).length > 3, g.id + ' levelText L' + (i + 1));
+      if (i) ok(paper(l, g.kind) >= paper(g.levels[i - 1], g.kind) * 0.999, g.id + ' L' + (i + 1) + ' not weaker');
+      // the tweak keeps power close to the base weapon (damage x count / cooldown within ~15%); the per-base balance trim comes on top
+      const ratio = paper(l, g.kind) / paper(B.levels[i], B.kind) / (W.SIG_BASE_TRIM[g.base] || 1);
+      if (ratio < lo) { lo = ratio; loId = g.id; } if (ratio > hi) { hi = ratio; hiId = g.id; }
+      ok(ratio >= 0.74 && ratio <= 1.12, g.id + ' L' + (i + 1) + ' paper power vs ' + B.id + ' ' + ratio.toFixed(2));
+    });
+    ok(E && E.evo && E.sigevo && E.from === g.id && E.needs === B.evolvesWith && E.kind === g.kind && E.icon === E.id && E.hero === c.id, g.id + ' evolution ' + g.evolution + ' shape');
+    if (!E) return;
+    const BE = W.get(B.evolution);
+    ok(E.base === BE.id && !ids[E.id] && !names[E.name] && E.desc && E.desc.length > 20, E.id + ' base/id/name/desc');
+    ids[E.id] = 1; names[E.name] = E.id;
+    ok(E.glyph === g.glyph && E.glyph2 === g.glyph2 && /^#[0-9a-f]{6}$/i.test(E.color), E.id + ' glyph/color');
+    ok(W.isWeapon(E.id) && W.isSig(E.id) && W.stats(E.id, 1) === E.stats && W.levelText(E.id, 1) === E.desc, E.id + ' lookups');
+    ok(E.stats.dmg * E.stats.count >= g.levels[4].dmg * g.levels[4].count, E.id + ' hits harder than ' + g.id + ' L5');
+    const er = paper(E.stats, E.kind) / paper(BE.stats, BE.kind) / (W.SIG_BASE_TRIM[g.base] || 1);
+    ok(er >= 0.74 && er <= 1.12, E.id + ' paper power vs ' + BE.id + ' ' + er.toFixed(2));
+  });
+  console.log('[sigs] ' + W.SIGS.length + ' signature weapons, ' + W.SIG_EVOS.length + ' signature evolutions; tweak power vs base ' + lo.toFixed(2) + ' (' + loId + ') .. ' + hi.toFixed(2) + ' (' + hiId + ')');
+  console.log('  per-base balance trim (sig damage): ' + W.WEAPONS.map(w => w.id + ' ' + (W.SIG_BASE_TRIM[w.id] || 1)).join(', '));
+  W.WEAPONS.forEach(w => ok((W.SIG_BASE_TRIM[w.id] || 1) >= 0.75 && (W.SIG_BASE_TRIM[w.id] || 1) <= 1.25, w.id + ' trim within 0.75-1.25'));
+  const gl = {}; W.SIGS.forEach(g => { gl[g.glyph] = 1; if (g.glyph2) gl[g.glyph2] = 1; });
+  console.log('  glyphs used: ' + Object.keys(gl).length + ' of ' + GLYPHS.length);
+  // level-up pool: a hero's own sig, never anyone else's
+  const T = RUN._test;
+  C.CHARACTERS.forEach((c, ci) => {
+    const R = RUN.create({ seed: 5 + ci, heroId: c.id });
+    let L = T.candidates(R, T.simState(R)).filter(x => x.type === 'weapon' && /^sig_/.test(x.id));
+    ok(L.length === 1 && L[0].id === 'sig_' + c.id && L[0].cat === 'up' && L[0].level === 2, c.id + ' level-ups offer only its own sig (as an upgrade)');
+    R.weapons.length = 0;
+    L = T.candidates(R, T.simState(R)).filter(x => x.type === 'weapon' && /^sig_/.test(x.id));
+    ok(L.length === 1 && L[0].id === 'sig_' + c.id && L[0].cat === 'new', c.id + ' sig re-offered when not held');
+  });
+  { // a real level-up can pick the sig, and it levels the existing slot
+    const R = RUN.create({ seed: 9, heroId: 'b_jack_swallow' });
+    T.applyChoice(R, T.mkChoice(R, 'weapon', 'sig_b_jack_swallow', 2));
+    ok(R.weapons.length === 1 && R.weapons[0].level === 2 && R.weapons[0].e.fire === 3, 'picking your sig levels it up (molotov keeps its fire)'); }
+}
+
 // ---------- 1. data ----------
 (function data() {
   console.log('[data] weapons ' + W.WEAPONS.length + ', passives ' + W.PASSIVES.length + ', evolutions ' + W.EVOLUTIONS.length + ', characters ' + C.CHARACTERS.length);
@@ -190,15 +263,19 @@ const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart
   C.CHARACTERS.forEach(c => {
     const k = W.heroKit(c.id), k2 = W.heroKit(c.id);
     ok(k === k2 || JSON.stringify(k) === JSON.stringify(k2), c.id + ' kit deterministic');
-    ok(W.WEAPONS.some(w => w.id === k.startWeapon), c.id + ' start weapon ' + k.startWeapon);
+    ok(k.startWeapon === 'sig_' + c.id && W.get(k.startWeapon) && W.get(k.startWeapon).hero === c.id, c.id + ' starts with its signature weapon (' + k.startWeapon + ')');
     ok(num(k.hp) && k.hp >= 60 && k.hp <= 250, c.id + ' kit hp ' + k.hp);
     ok(num(k.speed) && k.speed >= 80 && k.speed <= 170, c.id + ' kit speed ' + k.speed);
     Object.keys(k.bonus).forEach(s => ok(STATS.concat(['duration', 'revive']).includes(s) && num(k.bonus[s]), c.id + ' bonus ' + s));
-    starts[k.startWeapon] = (starts[k.startWeapon] || 0) + 1;
+    const sd = W.get(k.startWeapon);
+    if (sd) starts[sd.base] = (starts[sd.base] || 0) + 1;
   });
   ok(C.CHARACTERS.length === 104, '104 heroes');
-  console.log('  start weapons: ' + Object.keys(starts).map(k => k + ' ' + starts[k]).join(', '));
-  ok(Object.keys(starts).length === W.WEAPONS.length, 'every weapon is someone\'s start weapon');
+  console.log('  signature weapon bases (heroes per base):');
+  W.WEAPONS.slice().sort((a, b) => (starts[b.id] || 0) - (starts[a.id] || 0)).forEach(w =>
+    console.log('    ' + w.id.padEnd(16) + ' ' + w.kind.padEnd(11) + String(starts[w.id] || 0).padStart(3) + '  ' + W.SIGS.filter(g => g.base === w.id).map(g => g.glyph).join(' ')));
+  W.WEAPONS.forEach(w => ok((starts[w.id] || 0) >= 3 && (starts[w.id] || 0) <= 12, 'base ' + w.id + ' used by 3-12 heroes (' + (starts[w.id] || 0) + ')'));
+  sigData();
   // determinism
   const a = playRun({ seed: 7, heroId: 'a_plumbo', stage: 'cul_de_sac' }, 'smart'), b = playRun({ seed: 7, heroId: 'a_plumbo', stage: 'cul_de_sac' }, 'smart');
   ok(a.time === b.time && a.kills === b.kills && a.level === b.level, 'same seed -> same run');
@@ -226,6 +303,108 @@ const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart
     ok(dmg > 0, id + ' deals damage');
   });
   console.log('[kinds] solo DPS at 0:40 (lv5 / evolved, early fodder): ' + rows.join(', '));
+})();
+
+// ---------- 2b. every signature weapon fires and deals damage, every sig evolution is reachable from a chest ----------
+// solo arena (lv5 / evolved, early fodder, 24 s): a sig should land within a loose band of its base weapon's damage
+function soloArena(heroId, setup) {
+  const T = RUN._test;
+  const R = RUN.create({ seed: 3, heroId, stage: 'cul_de_sac' });
+  setup(R, T);
+  R.hero.hp = R.hero.max = 1e9; R._pigIdx = 9;
+  let seen = null;
+  const id0 = R.weapons[0].id;
+  for (let i = 0; i < 30 * 24; i++) {
+    RUN.setMove(R, Math.cos(i / 90), Math.sin(i / 90));
+    RUN.step(R, 1 / 30);
+    if (R.pending) RUN.choose(R, 0);
+    R.levelQueue = 0; R.chestQueue = 0; R.hero.hp = R.hero.max;
+    if (R.t > 6 && R.t < 7 && R.enemies.length < 60) for (let k = 0; k < 40; k++) T.spawnOne(R, 2);
+    if (!seen) for (const S of R.shots) if (S.weapon === id0 && !S.fire) { seen = { glyph: S.glyph, glyph2: S.glyph2, color: S.color, kind: S.kind }; break; }
+  }
+  return { dmg: R.weapons[0].dmgDealt, seen, R };
+}
+(function sigKinds() {
+  const t0 = Date.now(), baseDps = {};
+  W.WEAPONS.concat(W.EVOLUTIONS).forEach(d => {
+    baseDps[d.id] = soloArena('a_plumbo', (R, T) => { R.weapons.length = 0; const w = T.addWeapon(R, d.id); w.level = 5; T.recompute(R); }).dmg / 24;
+  });
+  const ratios = [];
+  let fired = 0, evolved = 0;
+  W.SIGS.forEach(g => {
+    // the sig at level 5, held by its own hero
+    const a = soloArena(g.hero, (R, T) => { const w = R.weapons[0]; ok(w.id === g.id && w.kind === g.kind, g.id + ' is the start slot'); w.level = 5; T.recompute(R); });
+    ok(a.dmg > 0, g.id + ' deals damage');
+    if (a.dmg > 0) fired++;
+    ok(a.seen && a.seen.glyph === g.glyph && a.seen.glyph2 === g.glyph2 && a.seen.color === g.color, g.id + ' shots carry glyph/glyph2/color (' + JSON.stringify(a.seen) + ')');
+    ok(a.R.stats.dmgByWeapon[g.id] === a.dmg, g.id + ' damage stats keyed by the sig id');
+    const trim = W.SIG_BASE_TRIM[g.base] || 1, r = a.dmg / 24 / baseDps[g.base] / trim;
+    ratios.push([r, g.id]);
+    // evolve it the real way: level 5 + its base's passive -> a chest offers the sig evolution
+    const b = soloArena(g.hero, (R, T) => {
+      const w = R.weapons[0]; w.level = 5; R.passives.push({ id: g.evolvesWith, level: 1 }); T.recompute(R);
+      const ch = T.chestChoices(R);
+      ok(ch[0] && ch[0].type === 'evolve' && ch[0].id === g.evolution && ch[0].from === g.id, g.id + ' chest offers ' + g.evolution);
+      R.recordEvents = true;
+      T.applyChoice(R, ch[0]);
+      ok(w.id === g.evolution && w.evo && w.base === g.id && w.kind === W.get(g.evolution).kind && R.events.some(e => e.type === 'evolve' && e.id === g.evolution && e.from === g.id), g.id + ' evolves into ' + g.evolution);
+      R.recordEvents = false; R.events.length = 0;
+    });
+    const E = W.get(g.evolution);
+    ok(b.dmg > 0, E.id + ' deals damage');
+    if (b.dmg > 0 && b.R.weapons[0].id === E.id) evolved++;
+    ok(b.seen && b.seen.glyph === E.glyph && b.seen.color === E.color, E.id + ' shots carry glyph/color');
+    ratios.push([b.dmg / 24 / baseDps[E.base] / trim, E.id]);
+  });
+  ratios.sort((x, y) => x[0] - y[0]);
+  const med = ratios[ratios.length >> 1][0];
+  console.log('[sigs] ' + fired + '/104 sigs fired and dealt damage, ' + evolved + '/104 evolved from a chest and dealt damage (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+  console.log('  solo DPS vs base, balance trim factored out (lv5 and evolved): median ' + med.toFixed(2) + ', lowest ' + ratios.slice(0, 3).map(x => x[1] + ' ' + x[0].toFixed(2)).join(', ') +
+    '; highest ' + ratios.slice(-3).map(x => x[1] + ' ' + x[0].toFixed(2)).join(', '));
+  ratios.forEach(([r, id]) => ok(r > 0.5 && r < 2, id + ' solo DPS vs base ' + r.toFixed(2)));
+  ok(med > 0.8 && med < 1.2, 'sigs are about as strong as their bases (median ' + med.toFixed(2) + ')');
+})();
+
+// ---------- 2c. no new per-step allocation from signature weapons ----------
+(function sigAlloc() {
+  const v8 = require('v8'); v8.setFlagsFromString('--expose_gc');
+  const gc = require('vm').runInNewContext('gc');
+  const T = RUN._test;
+  // 1: newShot for a sig slot (copies glyph/glyph2/color) allocates no more than for a generic slot (same harness, pool warm)
+  const shotBytes = (heroId, id) => {
+    const R = RUN.create({ seed: 4, heroId }); R.weapons.length = 0; const w = T.addWeapon(R, id);
+    const cycle = () => { for (let i = 0; i < 200; i++) T.newShot(R, 'lob', w); while (R.shots.length) R._spool.push(R.shots.pop()); };
+    for (let k = 0; k < 200; k++) cycle();
+    let best = Infinity;
+    for (let rep = 0; rep < 9; rep++) { gc(); const h0 = process.memoryUsage().heapUsed; for (let k = 0; k < 50; k++) cycle(); best = Math.min(best, (process.memoryUsage().heapUsed - h0) / 10000); }
+    return best;
+  };
+  { let g = shotBytes('b_jack_swallow', 'barrel_toss'), sg = shotBytes('b_jack_swallow', 'sig_b_jack_swallow');
+    // a JIT (re)compile landing inside every sample shows up as ~20 bytes/shot once in a while: measure again, sig first
+    if (sg > g + 2) { sg = shotBytes('b_jack_swallow', 'sig_b_jack_swallow'); g = shotBytes('b_jack_swallow', 'barrel_toss'); }
+    console.log('[alloc] newShot: generic slot ' + g.toFixed(2) + ', sig slot ' + sg.toFixed(2) + ' bytes/shot (harness included)');
+    ok(sg <= g + 2, 'newShot for a sig slot allocates nothing extra (' + sg.toFixed(2) + ' vs ' + g.toFixed(2) + ' bytes/shot)'); }
+  // 2: a full step with six sig evolutions vs the six generic evolutions they are built on
+  const perStep = ids => {
+    const R = RUN.create({ seed: 11, heroId: 'a_plumbo', stage: 'cul_de_sac' }); RUN.setView(R, 390, 780);
+    R.weapons.length = 0; ids.forEach(id => { T.addWeapon(R, id).level = 5; }); T.recompute(R);
+    R.t = 200; R._bossIdx = 3; R._evIdx = 99; R._warned = 3; R._pigIdx = 9; R.hero.hp = R.hero.max = 1e12;
+    const rnd = () => RUN._rnd(R);
+    const tick = i => {
+      RUN.setMove(R, Math.cos(i / 50), Math.sin(i / 50));
+      while (R.enemies.length < 300) { const E = T.spawnOne(R, 4); const a = rnd() * Math.PI * 2, d = 40 + rnd() * 400; E.x = R.hero.x + Math.cos(a) * d; E.y = R.hero.y + Math.sin(a) * d; E.hp = E.max = 1e6; }
+      R.pending = null; R.levelQueue = 0; R.chestQueue = 0; R.hero.xpNext = 1e12; RUN.step(R, 1 / 60);
+    };
+    for (let i = 0; i < 600; i++) tick(i);
+    let best = Infinity;
+    for (let rep = 0; rep < 5; rep++) { gc(); const h0 = process.memoryUsage().heapUsed; for (let i = 0; i < 200; i++) tick(i); best = Math.min(best, (process.memoryUsage().heapUsed - h0) / 200); }
+    return best;
+  };
+  const gen = ['world_champ', 'bottomless_noodles', 'reply_all_storm', 'pipe_dream', 'toxic_positivity', 'banana_republic'];
+  const sig = gen.map(id => W.SIG_EVOS.find(e => e.base === id && !Object.keys(W.get(e.from).tweak).some(k => k === '+count' || k === '+bounce' || k === '+pierce')).id);
+  const a = perStep(gen), b = perStep(sig);
+  console.log('[alloc] step with 300 foes: 6 generic evolutions ' + a.toFixed(0) + ' bytes/step, 6 sig evolutions on the same bases (' + sig.join(', ') + ') ' + b.toFixed(0) + ' bytes/step');
+  ok(b <= a * 1.25 + 64, 'sig weapons add no per-step allocation (' + b.toFixed(0) + ' vs ' + a.toFixed(0) + ' bytes/step)');
 })();
 
 // ---------- 3. performance: 400 enemies + 600 shots ----------
@@ -424,19 +603,21 @@ function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.ab
   { const R = arena('a_plumbo', { crowd: 0 }); const P = T_.spawnPiggy(R); P.x = R.hero.x + 300; P.y = R.hero.y; const n0 = R.pickups.length;
     T_.killEnemy(R, P, true);
     const loot = R.events.find(e => e.type === 'piggyLoot'), coins = R.pickups.filter(p => p.kind === 'coin').length, chests = R.pickups.filter(p => p.kind === 'chest').length;
-    ok(loot && loot.coins >= 25 && loot.coins <= 40 && coins === loot.coins && chests === 1 && n0 === 0, 'piggy bursts into 25-40 coins + 1 chest (' + coins + ' coins, ' + chests + ' chest)');
+    ok(loot && loot.coins >= 22 && loot.coins <= 30 && coins === loot.coins && chests === 1 && n0 === 0 && loot.gold === loot.coins &&
+      R.pickups.every(p => p.kind !== 'coin' || p.v === 1), 'piggy bursts into 22-30 one-gold coins + 1 chest (' + coins + ' coins, ' + chests + ' chest)');
     ok(!R.piggy && R.stats.piggies === 1, 'piggy counted as caught'); }
   // piggy schedule: 1:30, 4:30, 7:30
   { const R = RUN.create({ seed: 5, heroId: 'a_plumbo', recordEvents: true }); RUN.setView(R, 390, 780); R.hero.hp = R.hero.max = 1e9; const at = [];
     while (R.t < 460) { RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0); R.hero.hp = R.hero.max; for (const e of R.events) if (e.type === 'piggy') at.push(Math.round(R.t)); R.events.length = 0; }
-    ok([90, 270, 450].every(t => at.includes(t)), 'piggies at 1:30, 4:30, 7:30 (got ' + at.join(', ') + ')'); }
+    // a scheduled piggy is skipped only while a swarm-event piggy (spawned < 20 s earlier) is still running around
+    ok([90, 270, 450].every(t => at.includes(t) || at.some(a => a < t && t - a < 20)), 'piggies at 1:30, 4:30, 7:30 (got ' + at.join(', ') + ')'); }
 
   // combo: streaks, milestones, gold once per run
   { const R = arena('a_plumbo', { crowd: 0 }); const g0 = R.hero.gold, mk = () => { const E = T_.makeEnemy(R, 'pip', R.hero.x + 900, R.hero.y, 1); T_.killEnemy(R, E, true); };
     for (let i = 0; i < 260; i++) { mk(); R.t += 0.05; }
     ok(R.combo === 260 && R.comboBest === 260, 'combo counts kills');
     const ce = R.events.filter(e => e.type === 'combo');
-    ok(ce.length === 2 && ce[0].n === 100 && ce[0].gold === 5 && ce[1].n === 250 && ce[1].gold === 15 && R.hero.gold - g0 === 20, 'combo milestones 100/250 pay 5/15 gold');
+    ok(ce.length === 2 && ce[0].n === 100 && ce[0].gold === 3 && ce[1].n === 250 && ce[1].gold === 8 && R.hero.gold - g0 === 11, 'combo milestones 100/250 pay 3/8 gold');
     R.t += 2; RUN.step(R, 1 / 30);
     ok(R.combo === 0 && R.events.some(e => e.type === 'comboEnd' && e.n === 260), 'combo breaks after 1.6 s');
     R.events.length = 0; for (let i = 0; i < 120; i++) { mk(); R.t += 0.05; }
@@ -476,17 +657,21 @@ function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.ab
 
 // ---------- 4. bot runs (parallel) ----------
 const QUICK = !!process.env.QUICK;
-const RUNS1 = +(process.env.RUNS1 || (QUICK ? 40 : 200)), RUNSN = +(process.env.RUNSN || (QUICK ? 12 : 50));
-// one hero per starting weapon (first by id), so every start weapon is covered
-const HEROES = W.WEAPONS.map(w => (C.CHARACTERS.filter(c => W.heroKit(c.id).startWeapon === w.id).sort((a, b) => (a.id < b.id ? -1 : 1))[0] || {}).id).filter(Boolean);
+const RUNS1 = +(process.env.RUNS1 || (QUICK ? 40 : 200)), RUNSN = +(process.env.RUNSN || (QUICK ? 12 : 104));
+// one hero per signature-weapon base (first by id), so every base behaviour is covered by a hero's real start weapon
+const HEROES = W.WEAPONS.map(w => (C.CHARACTERS.filter(c => W.get(W.heroKit(c.id).startWeapon).base === w.id).sort((a, b) => (a.id < b.id ? -1 : 1))[0] || {}).id).filter(Boolean);
+// smart / nosuper bots rotate through ALL heroes (each has its own start weapon now): stage 1 covers all 104 about twice,
+// each later stage every hero once (the same heroes on every stage, so stages compare like for like). Idle bots keep the per-base list.
+const ALL = C.CHARACTERS.map(c => c.id);
+const botHero = (si, i) => ALL[i % ALL.length];
 const jobs = [];
 RUN.STAGE_IDS.forEach((st, si) => {
   const n = si === 0 ? RUNS1 : RUNSN;
-  for (let i = 0; i < n; i++) jobs.push({ opts: { seed: 1000 + si * 7919 + i * 31, heroId: HEROES[i % HEROES.length], stage: st }, mode: 'smart' });
+  for (let i = 0; i < n; i++) jobs.push({ opts: { seed: 1000 + si * 7919 + i * 31, heroId: botHero(si, i), stage: st }, mode: 'smart' });
 });
 RUN.STAGE_IDS.forEach((st, si) => {
   const n = si === 0 ? RUNS1 : Math.ceil(RUNSN / 2);
-  for (let i = 0; i < n; i++) jobs.push({ opts: { seed: 1000 + si * 7919 + i * 31, heroId: HEROES[i % HEROES.length], stage: st }, mode: 'nosuper' });
+  for (let i = 0; i < n; i++) jobs.push({ opts: { seed: 1000 + si * 7919 + i * 31, heroId: botHero(si, i), stage: st }, mode: 'nosuper' });
 });
 const IDLE = QUICK ? 10 : 30;
 for (let i = 0; i < IDLE; i++) jobs.push({ opts: { seed: 500 + i, heroId: HEROES[i % HEROES.length], stage: 'cul_de_sac' }, mode: 'idle' });
@@ -572,11 +757,11 @@ Promise.all(chunks.map(ch => new Promise((res, rej) => {
     if (si === 0) {
       console.log('    first level-up at ' + mean('firstLvl').toFixed(1) + ' s, level at 2:00 ' + (rs.filter(r => r.levels2min).reduce((s, r) => s + r.levels2min, 0) / Math.max(1, rs.filter(r => r.levels2min).length)).toFixed(1));
       const byHero = {};
-      rs.forEach(r => { const b = (byHero[r.hero] = byHero[r.hero] || { n: 0, w: 0 }); b.n++; if (r.won) b.w++; });
+      rs.forEach(r => { const k = W.get(W.heroKit(r.hero).startWeapon).base, b = (byHero[k] = byHero[k] || { n: 0, w: 0 }); b.n++; if (r.won) b.w++; });
       const avgAt = (key, k) => { const v = rs.filter(r => r[key][k] != null); return v.length ? (v.reduce((a, r) => a + r[key][k], 0) / v.length).toFixed(0) + (v.length < rs.length ? '(' + v.length + ')' : '') : '-'; };
       console.log('    level at ' + MARKS.map((m, k) => mmss(m) + ' ' + avgAt('lvAt', k)).join(', '));
       console.log('    enemies on screen (390x780) at ' + MARKS.map((m, k) => mmss(m) + ' ' + avgAt('onScr', k)).join(', '));
-      console.log('    by hero: ' + Object.keys(byHero).map(h => h + ' ' + pct(byHero[h].w / byHero[h].n)).join(', '));
+      console.log('    by start weapon base: ' + Object.keys(byHero).sort((a, b) => byHero[b].w / byHero[b].n - byHero[a].w / byHero[a].n).map(h => h + ' ' + pct(byHero[h].w / byHero[h].n) + ' (' + byHero[h].n + ')').join(', '));
     }
   });
   // weapon pick + damage share across smart runs
@@ -588,10 +773,12 @@ Promise.all(chunks.map(ch => new Promise((res, rej) => {
     Object.keys(r.dmg).forEach(k => { dmg[k] = (dmg[k] || 0) + r.dmg[k]; dtot += r.dmg[k]; });
   });
   console.log('  weapon pick share / damage share:');
+  const sigP = Object.keys(picks).filter(k => W.isSig(k)).reduce((a, k) => a + picks[k], 0), sigD = Object.keys(dmg).filter(k => W.isSig(k)).reduce((a, k) => a + dmg[k], 0);
+  console.log('    ' + 'signature (own)'.padEnd(16) + ' picks ' + pct(sigP / Math.max(1, pt)).padStart(6) + '   dmg ' + pct(sigD / Math.max(1, dtot)).padStart(6));
   W.WEAPONS.slice().sort((a, b) => (dmg[b.id] || 0) - (dmg[a.id] || 0)).forEach(w =>
     console.log('    ' + w.id.padEnd(16) + ' picks ' + pct((picks[w.id] || 0) / Math.max(1, pt)).padStart(6) + '   dmg ' + pct((dmg[w.id] || 0) / Math.max(1, dtot)).padStart(6)));
   const evo = {};
-  smart.forEach(r => r.evolved.forEach(e => { evo[e] = (evo[e] || 0) + 1; }));
+  smart.forEach(r => r.evolved.forEach(e => { const k = W.isSig(e) ? 'sigevo (' + W.get(e).base + ')' : e; evo[k] = (evo[k] || 0) + 1; }));
   console.log('  evolutions seen: ' + Object.keys(evo).map(k => k + ' ' + evo[k]).join(', '));
   const lt = smart.reduce((a, r) => { a.ms += r.lateMs; a.n += r.lateN; a.max = Math.max(a.max, r.lateMax); a.en += r.lateEn; a.sh += r.lateSh; return a; }, { ms: 0, n: 0, max: 0, en: 0, sh: 0 });
   if (lt.n) console.log('  step timing in real runs after 8:00 (dt 1/30, ' + lt.n + ' steps): avg ' + (lt.ms / lt.n).toFixed(3) + ' ms, worst ' + lt.max.toFixed(2) +

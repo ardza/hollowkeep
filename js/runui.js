@@ -256,14 +256,28 @@
   const SUP_LIFE = { nova: 1.25, dash: 1.15, freeze: 3.8, barrage: 2.3, heal: 1.9, rage: 6, army: 8, vortex: 1.8, bubble: 5 };
   const SUP_SHORT = { nova: 1, heal: 1 };   // purely visual lengths, shortened for reduced motion
   const ROCKS = ['rock1', 'rock2', 'rock3'];
+  // signature weapons ('sig_<hero>', 'sigevo_<hero>') may live outside the lists: fall back to HK.weapons.get
+  const isSig = id => typeof id === 'string' && id.lastIndexOf('sig', 0) === 0 && (id[3] === '_' || id.lastIndexOf('sigevo_', 0) === 0);
   function findDef(id) {
     const w = W();
     const lists = [w.WEAPONS, w.EVOLUTIONS, w.PASSIVES];
     for (const L of lists) if (L) for (const d of L) if (d.id === id) return d;
+    if (isSig(id) && typeof w.get === 'function') { try { return w.get(id) || null; } catch (e) { return null; } }
     return null;
   }
   function defKind(id) { const d = findDef(id); return d ? (d.kind || (d.stat ? 'p_' + d.stat : '')) : ''; }
-  function isEvo(id) { const w = W(); return !!(w.EVOLUTIONS && w.EVOLUTIONS.some(e => e.id === id)); }
+  function isEvo(id) { const w = W(); if (typeof id === 'string' && id.lastIndexOf('sigevo_', 0) === 0) return true; return !!(w.EVOLUTIONS && w.EVOLUTIONS.some(e => e.id === id)); }
+  // weapon id -> { glyph, glyph2, color, evo } for signature weapons (cached; null for plain weapons)
+  const GLYPH_OF = new Map();
+  function glyphOf(id) {
+    if (!id || !isSig(id)) return null;
+    let g = GLYPH_OF.get(id);
+    if (g !== undefined) return g;
+    const d = findDef(id);
+    g = d && d.glyph ? { glyph: d.glyph, glyph2: d.glyph2 || '', color: d.color || '', evo: id.lastIndexOf('sigevo_', 0) === 0 } : null;
+    if (d) GLYPH_OF.set(id, g);
+    return g;
+  }
   function maxLv(id) { const d = findDef(id); return (d && d.maxLevel) || 5; }
 
   // ------------------------------------------------------------------ fallback icons (sticker SVG)
@@ -606,6 +620,26 @@
     const px = new Float32Array(PMAX), py = new Float32Array(PMAX), pvx = new Float32Array(PMAX), pvy = new Float32Array(PMAX),
       pl = new Float32Array(PMAX), pm = new Float32Array(PMAX), ps = new Float32Array(PMAX), pk = new Uint8Array(PMAX), pc = new Array(PMAX).fill('#fff');
     let pn = 0;
+    // ---------------- signature-weapon landings (glyph2 splats, fire puddles, booms): fixed pool, drawn by HK.worldart.drawLanding
+    const LMAX = reduced ? 8 : 24, LLIFE = 0.45;
+    const lx = new Float32Array(LMAX), ly = new Float32Array(LMAX), lr = new Float32Array(LMAX), lt = new Float32Array(LMAX), lg = new Array(LMAX).fill(null);
+    let ln = 0;
+    function addLanding(x, y, r, g) {
+      let i = ln < LMAX ? ln++ : -1;
+      if (i < 0) { let best = 0; for (let j = 1; j < LMAX; j++) if (lt[j] > lt[best]) best = j; i = best; }
+      lx[i] = x; ly[i] = y; lr[i] = r; lt[i] = 0; lg[i] = g;
+    }
+    function drawLandings(dt) {
+      const W = HK.worldart; if (!ln) return;
+      for (let i = 0; i < ln; i++) {
+        const tt = lt[i] + dt;
+        if (tt >= LLIFE || !W || !W.drawLanding) { ln--; if (i !== ln) { lx[i] = lx[ln]; ly[i] = ly[ln]; lr[i] = lr[ln]; lt[i] = lt[ln]; lg[i] = lg[ln]; } lg[ln] = null; i--; continue; }
+        lt[i] = tt;
+        const g = lg[i];
+        try { W.drawLanding(ctx, g.glyph2 || g.glyph, lx[i], ly[i], lr[i], tt / LLIFE, g.color, g.evo, vt); } catch (e) { lt[i] = LLIFE; }
+      }
+      ctx.globalAlpha = 1;
+    }
     function addP(kind, x, y, vx, vy, life, size, col) {
       let i = pn < PMAX ? pn++ : -1;
       if (i < 0) { let best = 0, bl = 1e9; for (let j = 0; j < PMAX; j++) { const r = pl[j]; if (r < bl) { bl = r; best = j; } } i = best; }
@@ -713,7 +747,13 @@
           case 'pickup': onPickup(e); break;
           case 'bosswarn': showBanner('WARNING!', 'warn', (e.name || 'A boss') + ' is coming'); break;
           case 'bossspawn': showBanner(e.final ? 'FINAL BOSS!' : 'BOSS!', 'warn', e.name || ''); kick(5, 0.35); break;
-          case 'boom': if (e.weapon === 'super') superBoom(e.x, e.y, e.r || 120); else boom(e.x, e.y, e.r || 50); break;
+          case 'boom': {
+            if (e.weapon === 'super') { superBoom(e.x, e.y, e.r || 120); break; }
+            const g = glyphOf(e.weapon);
+            if (g && HK.worldart && HK.worldart.drawLanding) { addLanding(e.x, e.y, e.r || 50, g); addP(2, e.x, e.y, 0, 0, 0.3, (e.r || 50) * 1.05, '#fff6d8'); if ((e.r || 50) > 60) kick(2.5, 0.12); }
+            else boom(e.x, e.y, e.r || 50);
+            break;
+          }
           case 'herohit': hurtGlow = Math.min(1, hurtGlow + 0.55); kick(3.5, 0.16); if (e.dmg) addNum(R.hero.x, R.hero.y - 46, e.dmg, 2); if (e.dmg >= (R.hero.max || 100) * 0.08) punch(Math.min(9, 4 + 40 * e.dmg / (R.hero.max || 100))); break;
           case 'evolve': { const d = findDef(e.id); showBanner('EVOLVED!', 'evo', d ? d.name : ''); break; }
           case 'swarm': case 'wave': case 'event': case 'special': if (e.text || e.name) showBanner(e.text || e.name, '', e.sub || ''); break;
@@ -2038,6 +2078,7 @@
         drawShot(s, t);
       }
       drawSupersTop();
+      drawLandings(dt);
       drawParticles(dt);
       drawNumbers(dt);
       drawWords(dt);
