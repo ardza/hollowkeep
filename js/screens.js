@@ -36,6 +36,8 @@
   // ---------------------------------------------------------------- weapon / stat lookups (engine data is optional)
   function weaponById(id) {
     const w = W(); if (!w || !id) return null;
+    // signature weapons (sig_<hero>) and their evolutions live outside the generic lists; get() knows them all
+    if (w.get) { try { const g = w.get(id); if (g) return g; } catch (e) { /* fall through */ } }
     return (w.WEAPONS || []).find(x => x.id === id) || (w.EVOLUTIONS || []).find(x => x.id === id) || (w.PASSIVES || []).find(x => x.id === id) || null;
   }
   const ICON_COLS = ['#ff7a4c', '#4fa3ff', '#62d36f', '#c27bff', '#ffcf3d', '#ff5fa2', '#3fd2cc'];
@@ -490,6 +492,14 @@
 .ms-tface .ms-lv b{font-size:12px}
 .ms-tface .ms-lv.hi{background:var(--rc);color:#1a1206;border-color:#000a;text-shadow:none;font-size:10px}
 .ms-tface .ms-lv.hi b{font-size:14px}
+.ms-twpn{position:absolute;right:-5px;bottom:-6px;z-index:3;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 40% 35%,#fff3,#0000 60%),var(--wc);border:2.5px solid #16181d;box-shadow:0 2px 0 #0009}
+.ms-twpn svg{width:22px;height:22px;display:block}
+.ms-wpnbox{border-color:color-mix(in srgb,var(--wc) 55%,#2d3440)}
+.ms-wpnbox h4{display:flex;align-items:center;gap:6px}.ms-wpnbox h4 small{margin-left:auto;color:#cfd6ee;letter-spacing:.06em}
+.ms-evorow{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed #ffffff22;font-size:13.5px;color:#cfd6ee;line-height:1.3}
+.ms-evorow b{color:#ffcf5a}.ms-evorow small{display:block;color:#9aa3b8;font-size:12px}
+.ms-wbox.sm{width:40px;height:40px;flex:none}
 .ms-tup{position:absolute;left:-6px;top:-7px;z-index:3;width:26px;height:26px;filter:drop-shadow(0 2px 0 #0009)}
 .ms-tup .ms-ico{width:100%;height:100%}
 .ms-tsh{position:absolute;left:5px;right:5px;bottom:-1px;height:5px;border-radius:3px;background:#0009;overflow:hidden;z-index:2}
@@ -928,6 +938,15 @@
   // ---------------------------------------------------------------- HEROES
   const view = { filter: 'all' };
   const FILTERS = [['all', 'All'], ['owned', 'Unlocked'], ['tank', 'Tank'], ['melee', 'Brawler'], ['ranged', 'Shooter'], ['support', 'Support'], ['siege', 'Bomber'], ['assassin', 'Speedster'], ['swarm', 'Crowd']];
+  // the hero's starting weapon as a small badge on their tile
+  function tileWeapon(id) {
+    const k = kit(id), w = k && weaponById(k.startWeapon);
+    if (!w) return '';
+    let art = '';
+    try { if (w.glyph && HK.worldart && HK.worldart.glyphSVG) art = HK.worldart.glyphSVG(w.glyph, 22); } catch (e) { art = ''; }
+    if (!art) art = weaponIcon(w.id, 22);
+    return `<i class="ms-twpn" style="--wc:${esc(w.color || '#3a4250')}" title="${esc(w.name)}">${art}</i>`;
+  }
   function tileHTML(c) {
     const s = S(), own = s.unlocked.includes(c.id), sel = s.hero === c.id;
     const isNew = own && !(s.seen && s.seen[c.id]) && !M().starters().includes(c.id);
@@ -935,7 +954,7 @@
     const shN = own && M().heroShards ? M().heroShards(c.id) : 0, shT = own && M().levelShards ? M().levelShards(lv) : 0;
     return `<button class="ms-tile r-${c.rarity}${own ? '' : ' locked'}${sel ? ' sel' : ''}${up ? ' canlv' : ''}" data-id="${c.id}" aria-label="${esc(own ? c.name + ', level ' + lv + (up ? ', can level up' : '') : 'Locked ' + RNAME[c.rarity] + ' hero')}">
       ${sel ? '<i class="ms-inuse">IN USE</i>' : ''}${isNew ? '<i class="ms-new">NEW</i>' : ''}${up ? `<i class="ms-tup" aria-hidden="true">${ICON.up}</i>` : ''}
-      <div class="ms-tface">${framed(c.id, 80)}${own ? `<i class="ms-lv${lv > 1 ? ' hi' : ''}">Lv<b>${lv}</b></i>${shN && shT ? `<i class="ms-tsh"><b style="width:${Math.min(100, shN / shT * 100).toFixed(0)}%"></b></i>` : ''}` : '<div class="ms-q">?</div>'}</div>
+      <div class="ms-tface">${framed(c.id, 80)}${own ? `<i class="ms-lv${lv > 1 ? ' hi' : ''}">Lv<b>${lv}</b></i>${tileWeapon(c.id)}${shN && shT ? `<i class="ms-tsh"><b style="width:${Math.min(100, shN / shT * 100).toFixed(0)}%"></b></i>` : ''}` : '<div class="ms-q">?</div>'}</div>
       <div class="ms-tname">${own ? esc(c.name) : '???'}</div></button>`;
   }
   function showHeroes(mainEl, nav) {
@@ -986,6 +1005,14 @@
           <div class="ms-lvnext">${max ? `<b>${pct(now)}</b> damage &amp; HP` : `Next, Lv ${lv + 1}: <b>${pct(nxt)}</b> damage &amp; HP${lv > 1 ? ` <i>(now ${pct(now)})</i>` : ''}`}</div></div></div>
       ${btn}${why ? `<div class="ms-lvwhy">${why}</div>` : ''}</div>`;
   }
+  function weaponBoxHTML(w) {
+    const evo = w.evolution && weaponById(w.evolution), need = w.evolvesWith && weaponById(w.evolvesWith);
+    return `<div class="ms-box ms-wpnbox" style="--wc:${esc(w.color || '#ffd34d')}"><h4>Starting attack<small>${esc(KIND_NAME[w.kind] || '')}</small></h4>
+      <div class="ms-wrow"><span class="ms-wbox">${weaponIcon(w.id, 56)}</span><div><b>${esc(w.name)}</b><p>${esc(w.desc || '')}</p></div></div>
+      ${evo ? `<div class="ms-evorow"><span class="ms-wbox sm">${weaponIcon(evo.id, 34)}</span><div>Evolves into <b>${esc(evo.name)}</b><small>Max level + ${esc(need ? need.name : 'its partner item')}, then open a chest</small></div></div>` : ''}</div>`;
+  }
+  const KIND_NAME = { projectile: 'Shooter', spread: 'Spread shot', orbit: 'Orbiter', aura: 'Aura', zone: 'Puddles', chain: 'Chain zap', boomerang: 'Boomerang',
+    lob: 'Lobbed blast', beam: 'Beam', nova: 'Shockwave', summon: 'Helpers', whip: 'Melee swipe', rain: 'Sky drop', mine: 'Traps' };
   function superBoxHTML(id) {
     const sp = heroSuper(id);
     return `<div class="ms-box ms-superbox" style="--sc:${esc(sp.color)}"><h4>${ICON.bolt} Super move<small>${esc(sp.typeName || '')}</small></h4>
@@ -1008,8 +1035,8 @@
           <div class="ms-tags"><span class="ms-tag rar">${RNAME[c.rarity]}</span><span class="ms-tag">${esc(ROLE[c.role] || c.role || '')}</span></div></div></div>
       ${own && c.quip ? `<div class="ms-quip">&ldquo;${esc(c.quip)}&rdquo;</div>` : ''}
       ${own ? levelBoxHTML(id, c) : ''}
+      ${w ? weaponBoxHTML(w) : ''}
       ${superBoxHTML(id)}
-      ${w ? `<div class="ms-box"><h4>Starting weapon</h4><div class="ms-wrow"><span class="ms-wbox">${weaponIcon(w.id, 52)}</span><div><b>${esc(w.name)}</b><p>${esc(w.desc || '')}</p></div></div></div>` : ''}
       ${(k && (k.hp || spd)) || bon ? `<div class="ms-box"><h4>Stats${own && lv > 1 ? ` <span style="color:#9ff0a8;letter-spacing:.02em;text-transform:none">(Lv ${lv}: ${pct(M().levelBonus(lv))} dmg and HP)</span>` : ''}</h4>
         ${k && (k.hp || spd) ? `<div class="ms-bars">
         ${k.hp ? `<span>HP</span><i><b style="width:${(frac(k.hp, r.hp) * 100).toFixed(0)}%"></b></i><em>${Math.round(k.hp * (1 + (own ? M().levelBonus(lv) : 0)))}</em>` : ''}
