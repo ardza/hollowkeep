@@ -2469,7 +2469,7 @@
       if (evoed || lk[d.id]) return;
       // map weapons (v4) are a little likelier to show up as a new pick, so players meet them
       if (l > 0 && l < 5) out.push({ cat: 'up', type: 'weapon', id: d.id, level: l + 1, wt: 3 + l * 0.4 });
-      else if (l === 0 && nW < WP.MAX_WEAPONS) out.push({ cat: 'new', type: 'weapon', id: d.id, level: 1, wt: (nW < 3 ? 2.2 : 1.2) * (d.map ? 1.5 : 1) });
+      else if (l === 0 && nW < WP.MAX_WEAPONS) out.push({ cat: 'new', type: 'weapon', id: d.id, level: 1, wt: (nW < 3 ? 2.2 : 1.2) * (d.map ? 1.2 : 1) });
     };
     WP.WEAPONS.forEach(addW);
     // this stage's own map weapons and passive (never another stage's)
@@ -2483,7 +2483,7 @@
       const l = pl(d.id);
       const pair = wantPassive[d.id] ? 1.5 + luck * 3 : 0;
       if (l > 0 && l < 5) out.push({ cat: 'up', type: 'passive', id: d.id, level: l + 1, wt: 1.6 + pair });
-      else if (l === 0 && nP < WP.MAX_PASSIVES) out.push({ cat: 'new', type: 'passive', id: d.id, level: 1, wt: (0.9 + pair) * (d.map ? 1.5 : 1) });
+      else if (l === 0 && nP < WP.MAX_PASSIVES) out.push({ cat: 'new', type: 'passive', id: d.id, level: 1, wt: (0.9 + pair) * (d.map ? 1.2 : 1) });
     };
     WP.PASSIVES.forEach(addP);
     for (let i = 0; i < gear.passives.length; i++) addP(WP.get(gear.passives[i]));

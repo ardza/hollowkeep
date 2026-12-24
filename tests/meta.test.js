@@ -1,0 +1,107 @@
+/* Plain node test for js/meta.js: map challenges, Prize Tokens and the arcade.   Run: node tests/meta.test.js */
+'use strict';
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const store = {};
+globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+const HK = (globalThis.HK = globalThis.HK || {});
+['chars_a', 'chars_b', 'cards', 'weapons', 'survivor', 'meta'].forEach(f => require(path.join(ROOT, 'js', f + '.js')));
+const M = HK.meta, RUN = HK.run, W = HK.weapons;
+
+let fails = 0;
+function ok(c, msg) { if (!c) { fails++; console.log('FAIL ' + msg); } else console.log('ok   ' + msg); }
+
+// ------------------------------------------------------------------ challenges
+M.reset();
+ok(M.CHALLENGES.length === 36, '36 challenges (6 per stage)');
+M.STAGES.forEach((sg, i) => {
+  const P = RUN.stagePool(i), want = P.mini.concat([P.boss]).map(c => c.id);
+  const got = M.CHALLENGES.filter(c => c.stageIndex === i && c.reward.hero).map(c => c.reward.hero);
+  ok(JSON.stringify(got) === JSON.stringify(want), sg.id + ': recruit rewards are the stage bosses (' + got.join(', ') + ')');
+  const g = W.stageGear(sg.id);
+  ok(g.weapons.length === 2 && g.passives.length >= 1, sg.id + ': 2 map weapons + a map passive');
+  ok(JSON.stringify(M.lockedGear(sg.id)) === JSON.stringify([g.weapons[1]]), sg.id + ': 2nd map weapon starts locked');
+});
+ok(new Set(M.CHALLENGES.map(c => c.id)).size === 36, 'challenge ids unique');
+ok(M.CHALLENGES.every(c => c.text && !/\{b\d\}/.test(c.text)), 'challenge texts filled in');
+
+// runOpts carries the locked gear, and the engine honours it
+M.selectStage(0);
+const ro = M.runOpts();
+ok(Array.isArray(ro.locked) && ro.locked[0] === W.stageGear('cul_de_sac').weapons[1], 'runOpts.locked = locked map weapon');
+
+// a fake run that meets three stage-1 challenges
+const g0 = M.state.gold, b0 = 'b_minnowtaur';
+const had = M.isUnlocked(b0);
+const out = M.recordRun({ won: false, time: 250, kills: 5200, level: 20, gold: 10, dmgTaken: 500, noHitBest: 5, chests: 0,
+  bossFights: [{ id: b0, slot: 0, spawnT: 180, killT: 215 }], mapPicks: [], mapEvolved: [] }, ro);
+const names = out.challenges.map(c => c.name).sort();
+ok(JSON.stringify(names) === JSON.stringify(['Block Party', 'Mow Them Down', 'Take the Bull by the Horns']), 'challenges met: ' + names.join(', '));
+ok(!had && M.isUnlocked(b0), 'recruit challenge unlocks the boss hero');
+ok(M.lockedGear('cul_de_sac').length === 0, 'survive challenge unlocks the 2nd map weapon');
+ok(M.state.gold >= g0 + 250, 'gold reward paid');
+const again = M.recordRun({ won: false, time: 250, kills: 5200, level: 20, gold: 0, dmgTaken: 500, bossFights: [{ id: b0, slot: 0, spawnT: 180, killT: 215 }] }, M.runOpts());
+ok(again.challenges.length === 0, 'challenges pay out only once');
+const slow = M.recordRun({ won: false, time: 400, kills: 10, level: 5, gold: 0, bossFights: [{ id: 'a_speedhog', slot: 1, spawnT: 360, killT: 410 }] }, M.runOpts());
+ok(!slow.challenges.some(c => c.name === 'Slow Your Roll'), 'boss killed too slowly does not count');
+const quit = M.recordRun({ won: false, quit: true, time: 100, kills: 0, level: 1, gold: 0 }, M.runOpts());
+ok(quit.challenges.length === 0 && quit.tokens === 0, 'quitting early earns nothing');
+// a real engine result has every field the challenges read
+{
+  const R = RUN.create(Object.assign({}, M.runOpts(), { seed: 5 }));
+  for (let i = 0; i < 30 * 20; i++) { if (R.pending) RUN.choose(R, 0); RUN.step(R, 1 / 30); }
+  const r = RUN.giveUp(R);
+  ok(['dmgTaken', 'healed', 'noHitBest', 'chests'].every(k => typeof r[k] === 'number') && ['bossFights', 'mapPicks', 'mapEvolved'].every(k => Array.isArray(r[k])),
+    'engine result carries the challenge fields');
+}
+
+// ------------------------------------------------------------------ tokens
+ok(M.tokensForRun(100, 0, false) === 0 && M.tokensForRun(200, 1, false) === 2 && M.tokensForRun(600, 2, true) === 5 && M.tokensForRun(600, 5, true) === 5, 'tokensForRun');
+M.reset();
+ok(M.tokens() === 3, 'new account starts with 3 tokens');
+const t1 = M.recordRun({ won: true, time: 600, kills: 100, level: 20, gold: 0, minibossKills: 2 }, M.runOpts());
+ok(t1.tokens === 5 && M.tokens() === 8, 'a winning run with 2 mini-bosses earns 5 tokens');
+
+// ------------------------------------------------------------------ arcade
+const sum = a => a.reduce((x, o) => x + o.pct, 0);
+ok(Math.abs(sum(M.slotOdds()) - 100) < 1e-9 && Math.abs(sum(M.scratchOdds()) - 100) < 1e-9, 'odds tables add to 100%');
+ok(M.freeSpinReady(), 'free spin ready on a new day');
+const tk = M.tokens(), fs = M.spin({ free: true, seed: 1 });
+ok(fs && fs.free && M.tokens() === tk && !M.freeSpinReady() && M.spin({ free: true }) === null, 'free spin once per day, costs nothing');
+M.state.tokens = 0;
+ok(M.spin() === null && M.scratch() === null, 'no tokens: no spin, no card');
+// many seeded pulls: reels / cards always agree with the prize, and the payout rate matches the table
+M.state.tokens = 999; M.state.gold = 0;
+let spins = 0, gold = 0, crowns = 0, bad = 0;
+for (let i = 1; i <= 20000; i++) {
+  if (M.state.tokens < 1) M.state.tokens = 999;
+  const g = M.state.gold, r = M.spin({ seed: i }); spins++;
+  const u = new Set(r.reels).size, id = r.prize.id;
+  if ((id === 'none' && u !== 3) || (id === 'pair' && u !== 2) || (id !== 'none' && id !== 'pair' && (u !== 1 || r.reels[0] !== id))) bad++;
+  if (id === 'crown') crowns++;
+  if (!r.prize.hero) gold += M.state.gold - g;
+}
+ok(bad === 0, 'slot reels always match the prize');
+const ev = M.slotOdds().reduce((a, o) => a + o.pct / 100 * o.gold, 0);
+ok(Math.abs(gold / spins - ev) < 2.5, 'slot gold per spin ' + (gold / spins).toFixed(1) + ' ~ expected ' + ev.toFixed(1));
+ok(crowns > 40 && crowns < 130, 'jackpots about 0.4% (' + crowns + ' in 20000)');
+let badCard = 0;
+for (let i = 1; i <= 5000; i++) {
+  if (M.state.tokens < 3) M.state.tokens = 999;
+  const r = M.scratch({ seed: i }), k = {};
+  r.cells.forEach(x => { k[x] = (k[x] || 0) + 1; });
+  const triples = Object.keys(k).filter(x => k[x] >= 3);
+  if (r.cells.length !== 9 || (r.win ? triples.length !== 1 || triples[0] !== r.win || k[r.win] !== 3 : triples.length)) badCard++;
+}
+ok(badCard === 0, 'scratch cards: exactly one triple on a win, none on a loss');
+// jackpot always gives a hero you do not own while any are left
+M.reset(); M.state.tokens = 999;
+let jp = null; for (let i = 1; !jp && i < 1e5; i++) { const r = M.spin({ seed: i }); if (r.prize.hero) jp = r.prize.hero; }
+ok(jp && jp.isNew, 'jackpot hero is a new one (' + (jp && jp.name) + ')');
+
+// save round-trip keeps tokens and challenges
+M.state.tokens = 42; M.state.challenges['cul_de_sac.1'] = 1; M.save(); M.load();
+ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges survive save/load');
+
+console.log(fails ? '\n' + fails + ' FAILED' : '\nALL OK');
+process.exit(fails ? 1 : 0);

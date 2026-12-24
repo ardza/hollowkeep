@@ -95,3 +95,14 @@ Build about 16 telegraphed moves. Each one telegraphs first (fx record) and then
 - **Icons:** `iconSVG(id)` covers every new weapon, passive and evolution.
 - **Level-up cards:** map items carry a small "MAP" tag.
 - **Tests:** every map weapon fires and deals damage on its own stage, is never offered on other stages, and its evolution is reachable. Determinism holds, and the stage win rates stay in bounds.
+
+## 3. Added during v4 (lead)
+- **Map challenges** (`HK.meta.CHALLENGES`, 6 per stage): checked when a run on the stage ends; each pays once.
+  - Rewards: gold, summon tickets, recruiting a stage boss as a hero, or unlocking the stage's 2nd map weapon. Until then it is passed to the engine as `opts.locked`.
+  - The engine reports `dmgTaken, healed, noHitBest, chests, bossFights[{id,slot,spawnT,killT}], mapPicks, mapEvolved` in its result.
+- **Prize Arcade** tab, with **Prize Tokens**:
+  - Earning: 3 to start; +1 for surviving 3:00, +1 per mini-boss (max 2), +2 for a clear; one free spin a day.
+  - Slots cost 1 token, scratch cards 3. Prizes are rolled from published tables first (`slotOdds()`, `scratchOdds()`), then the reels or card are dressed to match.
+  - Jackpot = a hero you don't own (55% rare, 33% epic, 12% legendary), or 1,000 gold if you own them all.
+- **New heroes:** Mykl (b_mykl, legendary, bespoke art with a back view for the Booty Quake turn-and-shake), Drunk White Girl (b_becky, epic), Donald Rump (b_rump, legendary).
+  - All three are excluded from stage boss pools, so the boss table above is unchanged.

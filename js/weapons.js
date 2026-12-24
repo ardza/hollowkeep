@@ -647,19 +647,19 @@
   const MAP_WEAPONS = [
     MW('lawn_sprinkler', 'Lawn Sprinkler', 'cul_de_sac', 'sweep', 'sprinkler', 'water', '#4fc3ff', 'jet', 'neighbourhood_watch', 'hoa_monsoon',
       'A sprinkler jet spins around you, soaking and shoving everything. Watering ban? Never heard of it.', [
-        { dmg: 13, cd: 1, count: 1, area: 1, speed: 2.6, pierce: 99, dur: 0, knock: 1.3, length: 125, width: 18, hitCd: 0.45, permanent: 1 },
-        { dmg: 15, cd: 1, count: 2, area: 1, speed: 2.6, pierce: 99, dur: 0, knock: 1.3, length: 130, width: 18, hitCd: 0.45, permanent: 1 },
-        { dmg: 18, cd: 1, count: 2, area: 1.1, speed: 2.8, pierce: 99, dur: 0, knock: 1.4, length: 135, width: 19, hitCd: 0.42, permanent: 1 },
-        { dmg: 21, cd: 1, count: 3, area: 1.1, speed: 2.9, pierce: 99, dur: 0, knock: 1.4, length: 140, width: 20, hitCd: 0.4, permanent: 1 },
-        { dmg: 25, cd: 1, count: 3, area: 1.2, speed: 3.0, pierce: 99, dur: 0, knock: 1.6, length: 150, width: 22, hitCd: 0.38, permanent: 1 }
+        { dmg: 11.7, cd: 1, count: 1, area: 1, speed: 2.6, pierce: 99, dur: 0, knock: 1.3, length: 125, width: 18, hitCd: 0.45, permanent: 1 },
+        { dmg: 13.5, cd: 1, count: 2, area: 1, speed: 2.6, pierce: 99, dur: 0, knock: 1.3, length: 130, width: 18, hitCd: 0.45, permanent: 1 },
+        { dmg: 16.2, cd: 1, count: 2, area: 1.1, speed: 2.8, pierce: 99, dur: 0, knock: 1.4, length: 135, width: 19, hitCd: 0.42, permanent: 1 },
+        { dmg: 18.9, cd: 1, count: 3, area: 1.1, speed: 2.9, pierce: 99, dur: 0, knock: 1.4, length: 140, width: 20, hitCd: 0.4, permanent: 1 },
+        { dmg: 22.5, cd: 1, count: 3, area: 1.2, speed: 3.0, pierce: 99, dur: 0, knock: 1.6, length: 150, width: 22, hitCd: 0.38, permanent: 1 }
       ]),
     MW('gnome_sentry', 'Garden Gnome Sentry', 'cul_de_sac', 'turret', 'gnome', 'rock', '#e0453a', 'gnome', 'espresso', 'gnome_militia',
       'Plants a garden gnome that flicks pebbles at the nearest foe. It has seen things.', [
-        { dmg: 12, cd: 2.6, count: 1, area: 1, speed: 360, pierce: 1, dur: 7, knock: 0.8, tick: 0.75, range: 250, burst: 1 },
-        { dmg: 13, cd: 2.5, count: 2, area: 1, speed: 360, pierce: 1, dur: 7.5, knock: 0.8, tick: 0.72, range: 255, burst: 1 },
-        { dmg: 16, cd: 2.4, count: 2, area: 1.1, speed: 370, pierce: 2, dur: 8, knock: 0.9, tick: 0.68, range: 260, burst: 1 },
-        { dmg: 18, cd: 2.3, count: 3, area: 1.1, speed: 380, pierce: 2, dur: 8.5, knock: 0.9, tick: 0.64, range: 270, burst: 1 },
-        { dmg: 22, cd: 2.2, count: 3, area: 1.2, speed: 400, pierce: 3, dur: 9, knock: 1, tick: 0.6, range: 280, burst: 1 }
+        { dmg: 11, cd: 2.6, count: 1, area: 1, speed: 360, pierce: 1, dur: 7, knock: 0.8, tick: 0.75, range: 250, burst: 1 },
+        { dmg: 12, cd: 2.5, count: 2, area: 1, speed: 360, pierce: 1, dur: 7.5, knock: 0.8, tick: 0.72, range: 255, burst: 1 },
+        { dmg: 14.7, cd: 2.4, count: 2, area: 1.1, speed: 370, pierce: 2, dur: 8, knock: 0.9, tick: 0.68, range: 260, burst: 1 },
+        { dmg: 16.6, cd: 2.3, count: 3, area: 1.1, speed: 380, pierce: 2, dur: 8.5, knock: 0.9, tick: 0.64, range: 270, burst: 1 },
+        { dmg: 20.2, cd: 2.2, count: 3, area: 1.2, speed: 400, pierce: 3, dur: 9, knock: 1, tick: 0.6, range: 280, burst: 1 }
       ]),
     MW('soda_geyser', 'Soda Geyser', 'food_court', 'geyser', 'soda', 'bubble', '#b5651d', 'geyser', 'free_refills', 'mint_cola_eruption',
       'The ground fizzes under a foe, then a soda geyser launches it skyward. Shake well.', [
@@ -763,10 +763,10 @@
   const MAP_EVOLUTIONS = [
     ME('hoa_monsoon', 'HOA-Approved Monsoon', 'lawn_sprinkler', 'neighbourhood_watch', 'sweep', '#9be3ff',
       'Five high-pressure jets spin around you, blasting foes back and slowing them. Fully within code.',
-      { dmg: 33, cd: 1, count: 5, area: 1.45, speed: 3.2, pierce: 99, dur: 0, knock: 2, length: 155, width: 26, hitCd: 0.34, permanent: 1, slow: 0.25 }),
+      { dmg: 29.7, cd: 1, count: 5, area: 1.45, speed: 3.2, pierce: 99, dur: 0, knock: 2, length: 155, width: 26, hitCd: 0.34, permanent: 1, slow: 0.25 }),
     ME('gnome_militia', 'Gnome Home Defense League', 'gnome_sentry', 'espresso', 'turret', '#ff6b5e',
       'Five battle-hardened gnomes fire double pebble bursts that punch through. The lawn is theirs now.',
-      { dmg: 28, cd: 1.6, count: 5, area: 1.35, speed: 430, pierce: 3, dur: 10, knock: 1.1, tick: 0.45, range: 300, burst: 2, spread: 0.18 }),
+      { dmg: 25.8, cd: 1.6, count: 5, area: 1.35, speed: 430, pierce: 3, dur: 10, knock: 1.1, tick: 0.45, range: 300, burst: 2, spread: 0.18 }),
     ME('mint_cola_eruption', 'Mint-and-Cola Supereruption', 'soda_geyser', 'free_refills', 'geyser', '#e8a25a',
       'Six huge fizzing eruptions per burst that launch everything sky-high. Do not try this at home.',
       { dmg: 52, cd: 1.5, count: 6, area: 1.5, speed: 0, pierce: 99, dur: 0.6, knock: 1, radius: 52, arm: 0.38, lift: 0.9, range: 360 }),
