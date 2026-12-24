@@ -411,6 +411,97 @@
     return got;
   }
 
+  // ---------------------------------------------------------------- prize arcade (Prize Tokens: slots + scratch cards)
+  /* Tokens are earned in runs (tokensForRun) and from a free daily spin. Every prize is rolled from a weighted table first,
+     then the reels / card are dressed to match, so the odds shown in the Odds sheet are exactly the real odds. */
+  const SLOT_COST = 1, SCRATCH_COST = 3, START_TOKENS = 3;
+  const SLOT_SYMS = ['banana', 'pizza', 'coin', 'shard', 'ticket', 'crown'];
+  const SLOT_TABLE = [ // w out of 1000
+    { id: 'none', w: 562, label: 'No match' },
+    { id: 'pair', w: 220, gold: 10, label: 'Any pair' },
+    { id: 'banana', w: 90, gold: 40, label: '3 bananas' },
+    { id: 'pizza', w: 60, gold: 80, label: '3 pizzas' },
+    { id: 'coin', w: 36, gold: 200, label: '3 coins' },
+    { id: 'shard', w: 16, shards: 10, label: '3 shards' },
+    { id: 'ticket', w: 12, tickets: 1, label: '3 tickets' },
+    { id: 'crown', w: 4, hero: true, label: '3 crowns: JACKPOT' }
+  ];
+  const SCRATCH_SYMS = ['g50', 'g120', 'g300', 'shard', 'ticket', 'crown'];
+  const SCRATCH_TABLE = [
+    { id: 'none', w: 330, label: 'No three alike' },
+    { id: 'g50', w: 300, gold: 50, label: '3 × 50 gold' },
+    { id: 'g120', w: 200, gold: 120, label: '3 × 120 gold' },
+    { id: 'g300', w: 80, gold: 300, label: '3 × 300 gold' },
+    { id: 'shard', w: 50, shards: 20, label: '3 shards' },
+    { id: 'ticket', w: 32, tickets: 1, label: '3 tickets' },
+    { id: 'crown', w: 8, hero: true, label: '3 crowns: JACKPOT' }
+  ];
+  const JACKPOT_ODDS = { rare: 55, epic: 33, legendary: 12 };
+  let arcadeN = 0;
+  const arcadeRng = seed => rng(seed != null ? seed >>> 0 : (Date.now() ^ Math.imul(++arcadeN, 2654435761)) >>> 0);
+  function rollTable(t, r) { let x = r() * t.reduce((a, o) => a + o.w, 0); for (const o of t) { x -= o.w; if (x < 0) return o; } return t[0]; }
+  const tokens = () => st().tokens;
+  function tokensForRun(time, minibossKills, won) { return (time >= 180 ? 1 : 0) + Math.min(2, minibossKills || 0) + (won ? 2 : 0); }
+  const freeSpinReady = () => st().freeSpin !== todayKey();
+  function jackpotHero(r) {
+    const owned = new Set(S.unlocked);
+    let rar = 'rare', x = r() * 100;
+    for (const k of ['rare', 'epic', 'legendary']) { x -= JACKPOT_ODDS[k]; if (x < 0) { rar = k; break; } }
+    const order = [rar].concat(['legendary', 'epic', 'rare', 'common'].filter(k => k !== rar));
+    for (const k of order) { const pool = heroes().filter(c => c.rarity === k && !owned.has(c.id)); if (pool.length) return pool[Math.floor(r() * pool.length)]; }
+    return null;
+  }
+  function payPrize(o, r) {
+    const out = { id: o.id, label: o.label, gold: 0, shards: 0, tickets: 0, hero: null, win: o.id !== 'none' };
+    if (o.gold) { out.gold = o.gold; S.gold += o.gold; }
+    if (o.shards) { const h = S.hero; out.shards = o.shards; out.shardHero = h; S.shards[h] = (S.shards[h] || 0) + o.shards; }
+    if (o.tickets) { out.tickets = o.tickets; S.tickets = Math.min(99, S.tickets + o.tickets); }
+    if (o.hero) {
+      const c = jackpotHero(r);
+      if (c) out.hero = grant(c.id);
+      else { out.gold = 1000; S.gold += 1000; } // every hero owned: cash jackpot instead
+    }
+    S.stats.arcadeWon = (S.stats.arcadeWon || 0) + out.gold;
+    return out;
+  }
+  // one pull of the slot machine; opts.free uses today's free spin
+  function spin(opts) {
+    opts = opts || {}; const s = st();
+    const free = !!opts.free;
+    if (free) { if (!freeSpinReady()) return null; s.freeSpin = todayKey(); }
+    else { if (s.tokens < SLOT_COST) return null; s.tokens -= SLOT_COST; }
+    const r = arcadeRng(opts.seed), o = rollTable(SLOT_TABLE, r);
+    const pickOther = ex => { const l = SLOT_SYMS.filter(x => !ex.includes(x)); return l[Math.floor(r() * l.length)]; };
+    let reels;
+    if (o.id === 'none') { const a = pickOther([]), b = pickOther([a]); reels = [a, b, pickOther([a, b])]; }
+    else if (o.id === 'pair') { const a = pickOther(['crown']), b = pickOther([a]); reels = [a, a, b]; const k = Math.floor(r() * 3); [reels[k], reels[2]] = [reels[2], reels[k]]; }
+    else reels = [o.id, o.id, o.id];
+    const prize = payPrize(o, r);
+    s.stats.spins = (s.stats.spins || 0) + 1;
+    save();
+    return { reels, prize, free, tokens: s.tokens };
+  }
+  // one scratch card: 9 cells; exactly one symbol shows 3 times on a winning card, none does on a losing one
+  function scratch(opts) {
+    opts = opts || {}; const s = st();
+    if (s.tokens < SCRATCH_COST) return null;
+    s.tokens -= SCRATCH_COST;
+    const r = arcadeRng(opts.seed), o = rollTable(SCRATCH_TABLE, r);
+    const cells = [];
+    if (o.id !== 'none') cells.push(o.id, o.id, o.id);
+    const count = {}; cells.forEach(c => { count[c] = (count[c] || 0) + 1; });
+    while (cells.length < 9) {
+      const l = SCRATCH_SYMS.filter(x => x !== o.id && (count[x] || 0) < 2);
+      const c = l[Math.floor(r() * l.length)]; cells.push(c); count[c] = (count[c] || 0) + 1;
+    }
+    for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+    const prize = payPrize(o, r);
+    s.stats.scratches = (s.stats.scratches || 0) + 1;
+    save();
+    return { cells, win: o.id === 'none' ? null : o.id, prize, tokens: s.tokens };
+  }
+  const oddsOf = t => { const tot = t.reduce((a, o) => a + o.w, 0); return t.map(o => ({ id: o.id, label: o.label, pct: o.w / tot * 100, gold: o.gold || 0, shards: o.shards || 0, tickets: o.tickets || 0, hero: !!o.hero })); };
+
   // ---------------------------------------------------------------- state
   let S = null;
   function fresh() {
@@ -418,7 +509,7 @@
     return { v: 1, gold: 150, gems: 0, unlocked: sts.slice(), hero: sts[0] || (heroes()[0] || {}).id, stage: 0, sel: 0, best: {}, cleared: [],
       upgrades: { might: 0, maxhp: 0, speed: 0, magnet: 0, luck: 0, growth: 0, revive: 0 }, milestones: {}, seen: {},
       // v2 fields (added to old saves with these defaults; the save key and v stay the same so nothing is wiped)
-      levels: {}, shards: {}, tickets: 0, missions: null, challenges: {},
+      levels: {}, shards: {}, tickets: 0, missions: null, challenges: {}, tokens: START_TOKENS, freeSpin: '',
       stats: { runs: 0, wins: 0, kills: 0, bestLevel: 0, timePlayed: 0, summons: 0, goldEarned: 0, goldSpent: 0,
         bestCombo: 0, supersUsed: 0, piggies: 0, minibossKills: 0, evolutions: 0, missions: 0, heroLevelUps: 0 } };
   }
@@ -443,6 +534,8 @@
     s.levels = {}; Object.keys(obj(j.levels)).forEach(id => { const l = Math.floor(+j.levels[id] || 1); if (byId(id) && l > 1) s.levels[id] = clamp(l, 1, MAX_HERO_LEVEL); });
     s.shards = {}; Object.keys(obj(j.shards)).forEach(id => { const n = Math.floor(+j.shards[id] || 0); if (byId(id) && n > 0) s.shards[id] = n; });
     s.tickets = clamp(Math.floor(+j.tickets || 0), 0, 99);
+    s.tokens = j.tokens == null ? START_TOKENS : clamp(Math.floor(+j.tokens || 0), 0, 999);
+    s.freeSpin = typeof j.freeSpin === 'string' ? j.freeSpin : '';
     s.challenges = {}; Object.keys(obj(j.challenges)).forEach(id => { if (CHALLENGES.some(c => c.id === id)) s.challenges[id] = 1; });
     const ms = j.missions;
     s.missions = ms && typeof ms === 'object' && typeof ms.date === 'string' && Array.isArray(ms.list)
@@ -523,12 +616,14 @@
       rarity: hc ? RARITIES.indexOf(hc.rarity) : 0, dmgTaken: +r.dmgTaken >= 0 ? +r.dmgTaken : 1e9, healed: n0(r.healed), noHitBest: +r.noHitBest || 0,
       chests: n0(r.chests), bossFights: arr(r.bossFights), mapPicks: arr(r.mapPicks), mapEvolved: arr(r.mapEvolved) });
     const shardsGot = heroesGot.reduce((a, h) => a + (h.shards || 0), 0);
+    const tokensGot = quit && time < 180 ? 0 : tokensForRun(time, minibossKills, won);
+    s.tokens = Math.min(999, s.tokens + tokensGot);
     save();
     lastOpts = null;
     return { won, quit, time, kills, level, heroId: heroIdRun, stage: sg, stageIndex: sg.index,
       comboBest, newBestCombo: comboBest > prevCombo && comboBest >= 10, supersUsed, piggies, minibossKills, evolutions,
       heroLevel: opts.heroLevel || heroLevel(heroIdRun), missions: missionsMoved, missionsClaimable: missionsClaimable(), shards: shardsGot,
-      canLevel: canLevelUp(heroIdRun), challenges: challengesGot,
+      canLevel: canLevelUp(heroIdRun), challenges: challengesGot, tokens: tokensGot,
       gold: { run: runGold, time: timeBonus, kills: killBonus, clear: clearBonus, total }, totalGold: s.gold,
       best: Math.max(prevBest, Math.floor(time)), prevBest, newBest: newBest && time > 0, firstClear, unlockedStage, heroes: heroesGot,
       weapons: Array.isArray(r.weapons) ? r.weapons.slice() : [], passives: Array.isArray(r.passives) ? r.passives.slice() : [], result: r, opts };
@@ -543,7 +638,9 @@
     isUnlocked, selectHero, hero, stageUnlocked, selectStage, stage, bestTime, isCleared, fmtTime, milestoneDone,
     upgradeCost, upgradeValue, fmtUpgrade, buyUpgrade, refundUpgrades,
     summon, runOpts, recordRun, metaLevels, metaValues,
-    CHALLENGES, challengeList, challengeCount, challengeDone, lockedGear
+    CHALLENGES, challengeList, challengeCount, challengeDone, lockedGear,
+    SLOT_COST, SCRATCH_COST, SLOT_SYMS, SCRATCH_SYMS, JACKPOT_ODDS, tokens, tokensForRun, freeSpinReady, spin, scratch,
+    slotOdds: () => oddsOf(SLOT_TABLE), scratchOdds: () => oddsOf(SCRATCH_TABLE)
   };
   HK.meta = api;
   if (typeof module !== 'undefined') module.exports = api;

@@ -572,8 +572,8 @@
   ICON.extra_life_coin = b => {   // gold arcade token with a pixel heart
     b.add(circ(32, 32, 27), '#ffcf3d', { sd: '#d89a1e', so: 3 });
     b.add(circ(32, 32, 20), 'none', { lw: 2, sc: '#d89a1e' });
-    b.add(D`M22 24h6v-4h8v4h6v10h-4v4h-4v4h-4v-4h-4v-4h-4Z`, '#ff4a5a', { lw: 2.2 });
-    b.flat(rr(24, 24, 4, 4, 0), '#ffffff', { op: 0.85 });
+    b.add(D`M20 22h8v4h8v-4h8v4h4v8h-4v4h-4v4h-4v4h-8v-4h-4v-4h-4v-4h-4v-8h4Z`, '#ff4a5a', { lw: 2.2 });
+    b.flat(rr(21, 27, 4, 4, 0), '#ffffff', { op: 0.85 });
     shine(b, 20, 16, 5, 3);
   };
   // map gear: a rounded-square tile in the weapon colour (round badges are the hero signatures), its glyph,
@@ -2716,12 +2716,14 @@
         if (L === 1) break;
         const r = s.r || 20, fade = life - st < 0.4 ? clamp01((life - st) / 0.4) : 1, grow = Math.min(1, st / 0.12), rr0 = r * (0.55 + 0.45 * grow) * (0.7 + 0.3 * fade);
         if (G.id === 'pixel') {
-          const bs = rr0 * 1.6, px = Math.round(x / 8) * 8, py = Math.round(y / 8) * 8, h = bs / 2;
-          if (L === 2) { ctx.globalAlpha = ga * fade; ctx.fillStyle = OL; ctx.fillRect(px - h - 2.6, py - h - 2.6, bs + 5.2, bs + 5.2); break; }
+          // snapped to a grid one block wide, so the drops line up into a proper arcade snake
+          const G0 = 16 * E, bs = G0 * (0.55 + 0.45 * grow) * (fade < 1 ? 0.6 + 0.4 * fade : 1), px = (Math.round(x / G0) + 0.5) * G0, py = (Math.round(y / G0) + 0.5) * G0, h = bs / 2;
+          if (L === 2) { ctx.globalAlpha = ga * fade; ctx.fillStyle = OL; ctx.fillRect(px - h - 2.4, py - h - 2.4, bs + 4.8, bs + 4.8); break; }
           const odd = ((s.n | 0) & 1) === 1;
-          ctx.globalAlpha = ga * fade; ctx.fillStyle = odd ? dk3(col) : col; ctx.fillRect(px - h, py - h, bs, bs);
-          ctx.fillStyle = lt3(col); ctx.fillRect(px - h, py - h, bs, bs * 0.22); ctx.fillRect(px - h, py - h, bs * 0.22, bs);
-          ctx.fillStyle = BW; ctx.globalAlpha = ga * fade * 0.8; ctx.fillRect(px - h + bs * 0.3, py - h + bs * 0.3, bs * 0.18, bs * 0.18);
+          ctx.globalAlpha = ga * fade; ctx.fillStyle = dk3(col); ctx.fillRect(px - h, py - h, bs, bs);
+          ctx.fillStyle = odd ? dk(col, 0.12) : col; ctx.fillRect(px - h + 1.5, py - h + 1.5, bs - 3, bs - 3);
+          ctx.fillStyle = lt3(col); ctx.fillRect(px - h + 1.5, py - h + 1.5, bs - 3, bs * 0.2); ctx.fillRect(px - h + 1.5, py - h + 1.5, bs * 0.2, bs - 3);
+          ctx.fillStyle = BW; ctx.globalAlpha = ga * fade * 0.8; ctx.fillRect(px - h + bs * 0.3, py - h + bs * 0.3, bs * 0.16, bs * 0.16);
           if (st < 0.13) {   // the newest block is the head: two square eyes looking where the hero runs
             const a = s.ang || 0, ex = Math.cos(a) * bs * 0.18, ey = Math.sin(a) * bs * 0.18, e = bs * 0.2;
             ctx.globalAlpha = ga; ctx.fillStyle = BW; ctx.fillRect(px - bs * 0.32 + ex, py - bs * 0.22 + ey, e * 1.4, e * 1.4); ctx.fillRect(px + bs * 0.08 + ex, py - bs * 0.22 + ey, e * 1.4, e * 1.4);
@@ -2785,7 +2787,7 @@
         if (s.fire) { drawGlow(ctx, '#ff7a3d', x, y, sz * 1.05, 1); for (let i = 1; i <= 2; i++) drawDefK(ctx, FLAME_D, x - Math.cos(va) * sz * 0.45 * i, y - Math.sin(va) * sz * 0.45 * i, 20, 0.8 - i * 0.2, va - Math.PI / 2); }
         else if (evo) drawGlow(ctx, col, x, y, sz, 0.8);
         gFly(ctx, G, x, y, sz, s.ang != null ? s.ang : st * 6, va, s.fire ? '#ff7a3d' : col, ga * out, evo, false);
-        if (s.fire) { ctx.globalAlpha = ga * out * 0.55; ctx.beginPath(); ctx.arc(x, y, sz * 0.36, 0, TAU); ctx.fillStyle = '#ff6a2b'; ctx.fill(); }
+        if (s.fire) { ctx.globalAlpha = ga * out * (0.85 + (REDUCED ? 0 : 0.15 * Math.sin(t * 10 + (s.i | 0)))); drawDef(ctx, HOTCRACK_D, x, y, sz * 0.92, s.ang != null ? s.ang : st * 6); }
         if (evo) gSparkle(ctx, x, y, sz, t + (s.i | 0), ga * out);
         break;
       }
@@ -2803,7 +2805,7 @@
           break;
         }
         if (z > 0.5) {
-          const hgt = z, cw = r * 0.62 * E;
+          const hgt = Math.min(z, 110), cw = Math.min(24, r * 0.4) * E;
           if (L !== 1 && L !== 2) {   // wet ring on the ground
             ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.62, 0, 0, TAU); ctx.globalAlpha = ga * 0.4; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = ga * 0.8; ctx.lineWidth = 3; ctx.strokeStyle = OL; ctx.stroke();
           }
@@ -2814,7 +2816,7 @@
           ctx.beginPath(); ctx.moveTo(x - cw * 0.3, y - 4); ctx.lineTo(x - cw * 0.35, y - hgt * 0.95); ctx.globalAlpha = ga * 0.6; ctx.lineWidth = cw * 0.25; ctx.strokeStyle = BW; ctx.stroke();
           for (let i = 0; i < 3; i++) { const p = ((REDUCED ? 0.5 : t * 3) + i / 3) % 1; ctx.globalAlpha = ga * 0.9; drawDefK(ctx, glyphDef(G2b), x + (hf(i, 3) - 0.5) * cw, y - hgt * p, 12, 0.8, 0); }
           ctx.globalAlpha = ga;
-          drawDefK(ctx, steam ? FXS.cloud : FOAM_D, x, y - hgt - 6, 40, (cw * 2.4) / 40 * (0.9 + (REDUCED ? 0 : 0.08 * Math.sin(t * 14))), 0);
+          drawDefK(ctx, steam ? FXS.cloud : FOAM_D, x, y - hgt - 6, 40, (cw * 2.6) / 40 * (0.9 + (REDUCED ? 0 : 0.08 * Math.sin(t * 14))), 0);
           gDraw(ctx, G, x + 2, y - hgt - 26 - (REDUCED ? 0 : Math.sin(t * 9) * 3), 24 * E, REDUCED ? 0 : st * 9);
           if (evo) gSparkle(ctx, x, y - hgt - 10, cw * 2, t, ga);
           break;
@@ -2859,6 +2861,8 @@
     }
     ctx.globalAlpha = ga;
   }
+  // glowing lava seams laid over a hot stone
+  const HOTCRACK_D = bldDef(1.2, b => { const d = D`M14 26L26 30L32 20M26 30L30 42L22 50M30 42L44 40L50 30M44 40L48 50`; b.line(d, '#7a1e08', 6); b.line(d, '#ff8a1e', 3.6); b.line(d, '#ffe14d', 1.6); });
   const FOAM_D = bldDef(1.3, b => { b.add(D`M10 46Q0 44 4 34Q4 24 16 26Q18 12 32 14Q46 10 48 24Q62 24 60 36Q60 48 48 46Q40 54 30 48Q20 54 10 46Z`, '#fff8ec', { sd: '#e8d8c0', so: 3 }); b.flat(circ(24, 28, 4), '#ffffff'); });
   // hostile boss shots: a dark "danger coin" with a red rim under the kit glyph, so they never read as your own shots
   const EH_D = new Map();
@@ -2913,13 +2917,12 @@
       ctx.lineWidth = i ? 4 : 9 * a + 4; ctx.strokeStyle = i & 1 ? lt3(col) : col; ctx.stroke();
       if (!i) { ctx.lineWidth = 2; ctx.strokeStyle = BW; ctx.stroke(); }
     }
-    const n = REDUCED ? 6 : 10;
+    const n = rad < 44 ? 0 : REDUCED ? 6 : 10;   // dust only once the ring is clear of the hero's feet
     for (let i = 0; i < n; i++) {
       const an = i / n * TAU + hf(i, 3) * 0.4, px = x + Math.cos(an) * rad, py = y + Math.sin(an) * rad;
       ctx.globalAlpha = ga * a * 0.85; drawDefK(ctx, FXS.cloud, px, py - 6 - q * 10, 22, 0.55 + 0.5 * q, 0);
       if (i & 1) { ctx.globalAlpha = ga * a; drawDef(ctx, FXS['rock' + (1 + i % 3)], px + Math.cos(an) * 8, py - 10 - Math.sin(q * Math.PI) * 18, 9, q * 8 + i); }
     }
-    if (q < 0.45) { const k = q / 0.45; ctx.globalAlpha = ga * (1 - k); drawDefK(ctx, glyphDef(G), x, y - 30 - k * 8, evo ? 34 : 30, 0.8 + 0.25 * Math.sin(Math.min(1, k * 2.5) * Math.PI / 2), REDUCED ? 0 : Math.sin(t * 22) * 0.22); }
     ctx.globalAlpha = ga;
   }
   // landing / explosion flavour (glyph2, or the glyph's own style): q = 0..1. Used by the run screen for lob/rain/mine booms.
@@ -3671,11 +3674,11 @@
           ctx.globalAlpha = ga * 0.8 * fade; ctx.lineWidth = 4.4; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 2.4; ctx.strokeStyle = inn; ctx.stroke();
           break;
         }
-        const m = REDUCED ? 8 : 16;
-        drawGlow(ctx, inn, x + Math.cos(ang) * 22, y + Math.sin(ang) * 22 - 14, 34, fade);
+        const m = REDUCED ? 10 : 20;
+        drawGlow(ctx, inn, x + Math.cos(ang) * 22, y + Math.sin(ang) * 22 - 14, 44, fade);
         for (let i = 0; i < m; i++) {
           const p = (t * (el === 'gas' ? 0.7 : 1.5) + i / m + hf(i, 9) * 0.3) % 1, a = ang + (hf(i, 3) - 0.5) * 2 * half * (0.35 + 0.6 * p), d = 20 + p * (len - 26);
-          const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d - 14 * (1 - p), sz = 14 + 26 * p * Math.min(1, half * 2.2);
+          const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d - 14 * (1 - p), sz = 22 + 46 * p * Math.min(1, half * 2.4);
           ctx.globalAlpha = ga * fade * Math.min(1, (1 - p) * 3, p * 8);
           if (el === 'ice') { if (i & 1) drawDefK(ctx, FXS.shard, px, py, 18, sz / 30, a + Math.PI / 2); else drawDefK(ctx, ICEPUFF_D, px, py, 26, sz / 26, 0); }
           else if (el === 'gas') drawDefK(ctx, GAS_D, px, py, 28, sz / 24, 0);
@@ -3684,9 +3687,16 @@
         break;
       }
       case 'trail': {
-        if (top) break;
+        if (top) {   // tell: goo/flame bubbling up round its feet; hit: drips flicking off as it stomps along
+          if (!tell) break;
+          const col = ELEM_COL[f.elem] || kc;
+          for (let i = 0; i < 5; i++) { const p = ((REDUCED ? 0.4 : t * 1.6) + i / 5) % 1, an = i / 5 * TAU + 0.5, d = 30 + 16 * q;
+            ctx.globalAlpha = ga * q * Math.min(1, (1 - p) * 3); drawGlow(ctx, col, x + Math.cos(an) * d, y + Math.sin(an) * d * 0.4 - p * 26, 9 + 5 * q, 1); }
+          break;
+        }
         const a = tell ? q : (q < 0.85 ? 1 : (1 - q) / 0.15), col = ELEM_COL[f.elem] || kc;
-        ctx.beginPath(); ctx.ellipse(x, y + 4, 44, 16, 0, 0, TAU); ctx.globalAlpha = ga * 0.45 * a; ctx.fillStyle = col; ctx.fill();
+        if (tell) tgCircle(ctx, x, y, (f.r || 40) * 1.2, q, t, ga, BR, col);
+        ctx.beginPath(); ctx.ellipse(x, y + 4, 44 + 14 * (tell ? q : 1), 16 + 5 * (tell ? q : 1), 0, 0, TAU); ctx.globalAlpha = ga * 0.45 * a; ctx.fillStyle = col; ctx.fill();
         ctx.globalAlpha = ga * 0.8 * a; ctx.lineWidth = 3; ctx.strokeStyle = OL; ctx.stroke();
         ctx.fillStyle = lt3(col);
         for (let i = 0; i < 4; i++) { const p = ((REDUCED ? 0.5 : t * 1.3) + i / 4) % 1, bx = x + (hf(i, 2) - 0.5) * 60; ctx.globalAlpha = ga * a * (1 - p); ctx.beginPath(); ctx.arc(bx, y + 2 - p * 14, 3 + 3 * p, 0, TAU); ctx.fill(); ctx.lineWidth = 1.6; ctx.stroke(); }

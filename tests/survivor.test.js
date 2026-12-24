@@ -666,6 +666,329 @@ function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.ab
   ok(avg < 1, 'avg step with supers under 1 ms (got ' + avg.toFixed(3) + ')');
 })();
 
+// ---------- 3e. v4: unique boss moves (docs/V4_SPEC.md) ----------
+const V4_BOSSES = [ // the spec's table: meta.js hardcodes it for challenges, so it must never drift
+  ['b_minnowtaur', 'a_speedhog', 'b_fairy_godmum'], ['a_subpar_zero', 'b_robocopier', 'a_gokoo'], ['b_jawsome', 'a_vegetable_prince', 'b_xeno_queen'],
+  ['a_king_browser', 'b_captain_smirk', 'a_seffy_roast'], ['b_prey_dator', 'a_incredible_bulk', 'b_yodel'], ['b_medusa', 'b_spook_sweepers', 'b_doc_flux']];
+const MOVE_IDS = 'charge leap slam ring spiral fan homing summon blink breath trail shield pull sweep meteor clone'.split(' ');
+// an arena with one boss (slot 0/1/2 of the stage) and nothing else: no spawns, no weapons, hero topped up
+function bossArena(stage, slot, heroId, opts) {
+  opts = opts || {};
+  const R = RUN.create({ seed: opts.seed || 31, heroId: heroId || 'a_plumbo', stage, recordEvents: true });
+  RUN.setView(R, 390, 780);
+  if (!opts.keepWeapons) { R.weapons.length = 0; T_.recompute(R); }
+  R.t = T_.BOSSES[slot].t; R._spawnAcc = -1e9; R._evIdx = 99; R._pigIdx = 9; R._warned = 3; R.hero.xpNext = 1e12;
+  R.hero.hp = R.hero.max = opts.hp || 1e6;
+  R._bossIdx = slot; T_.spawnBoss(R, T_.BOSSES[slot]); R._bossIdx = 3;
+  const E = R.boss; E.x = R.hero.x + (opts.dist || 200); E.y = R.hero.y; E.hp = E.max = opts.bossHp || 1e9;
+  R.events.length = 0;
+  return { R, E };
+}
+// predictive dodge bot: tries 16 directions (and standing still) and walks toward the least dangerous spot, judging boss
+// telegraphs by HK.run.zoneDepth, bullets / orbs by their path over the next 0.8 s, puddles, and the bodies of foes
+function dangerAt(R, x, y) {
+  let s = 0;
+  for (const f of R.fx) if (f.kind === 'boss') { const d = RUN.zoneDepth(f, x, y) + 14 + 18; if (d > 0) s += 1000 + d * 60; }
+  for (const S of R.shots) {
+    if (!S.hostile) continue;
+    if (S.kind === 'puddle') { const d = S.r + 8 + 14 + 14 - Math.hypot(x - S.x, y - S.y); if (d > 0) s += 1000 + d * 60; continue; }
+    const ex = S.vx * 0.8, ey = S.vy * 0.8, L2 = ex * ex + ey * ey || 1;
+    let u = ((x - S.x) * ex + (y - S.y) * ey) / L2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+    const d = S.r + 14 + 16 - Math.hypot(x - S.x - ex * u, y - S.y - ey * u);
+    if (d > 0) s += 600 + d * 40;
+  }
+  for (const E of R.enemies) if (!E.dead) { const d = E.r + 14 + 46 - Math.hypot(x - E.x, y - E.y); if (d > 0) s += 200 + d * 25; }
+  return s;
+}
+function dodgeStep(R) {
+  const H = R.hero, B = R.boss, reach = H.speed * 0.3;
+  let best = 0, bx = 0, by = 0;
+  const score = (x, y) => dangerAt(R, x, y) + (B ? Math.abs(Math.hypot(x - B.x, y - B.y) - 240) * 0.3 : 0);
+  best = score(H.x, H.y) - 1; // standing still wins ties
+  for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    for (const m of [0.5, 1]) { const v = score(H.x + c * reach * m, H.y + s * reach * m); if (v < best) { best = v; bx = c * m; by = s * m; } }
+  }
+  RUN.setMove(R, bx, by);
+}
+function hitsBy(R, src) { let n = 0; for (const e of R.events) if (e.type === 'herohit' && e.src === src) n++; return n; }
+(function v4bosses() {
+  const KITS = RUN.BOSS_KITS, MV = RUN.BOSS_MOVES;
+  ok(MOVE_IDS.every(id => MV[id] && MV[id].tell >= 0.6 && MV[id].tell <= 1.2 && MV[id].dmg > 0 && MV[id].src === 'boss:' + id) && Object.keys(MV).length === 16,
+    '16 boss moves, each with a 0.6-1.2 s telegraph');
+  const used = {};
+  V4_BOSSES.forEach((ids, si) => {
+    const P = RUN.stagePool(si);
+    ok(P.mini[0].id === ids[0] && P.mini[1].id === ids[1] && P.boss.id === ids[2], 'stage ' + (si + 1) + ' bosses match the V4 table (' + [P.mini[0].id, P.mini[1].id, P.boss.id].join(', ') + ')');
+    ids.forEach((id, slot) => {
+      const K = KITS[id];
+      ok(K, id + ' has a boss kit');
+      if (!K) return;
+      K.moves.forEach(m => { used[m] = 1; });
+      ok(K.moves.every(m => MV[m]) && new Set(K.moves).size === K.moves.length, id + ' kit moves are known and distinct');
+      ok(K.moves.every(m => typeof K.names[m] === 'string' && K.names[m].length >= 4), id + ' names every move');
+      ok(K.moves.includes(K.sig) && K.sig !== K.p2, id + ' signature ' + K.sig + ' is one of its base moves');
+      if (slot < 2) ok(K.moves.length >= 2 && K.moves.length <= 3 && !K.p2, id + ' mini-boss uses 2-3 moves');
+      else ok(K.moves.length === 4 && K.p2 === K.moves[3], id + ' final boss: 3 moves + a phase-2 move');
+      ok(typeof K.color === 'string' && /^#[0-9a-f]{6}$/i.test(K.color) && (K.glyph === '' || GLYPHS.includes(K.glyph)) && ['fire', 'ice', 'gas'].includes(K.elem), id + ' kit look');
+    });
+    const sigs = ids.map(id => KITS[id] && KITS[id].sig);
+    ok(new Set(sigs).size === 3, 'stage ' + (si + 1) + ': no two bosses share a signature (' + sigs.join(', ') + ')');
+    for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) {
+      const sh = KITS[ids[a]].moves.filter(m => KITS[ids[b]].moves.includes(m));
+      ok(sh.length <= 1, 'stage ' + (si + 1) + ': ' + ids[a] + ' and ' + ids[b] + ' share at most one move (' + sh.join(', ') + ')');
+    }
+  });
+  ok(MOVE_IDS.every(m => used[m]), 'every one of the 16 moves is in some kit');
+  console.log('[bosses] kits:');
+  V4_BOSSES.forEach((ids, si) => ids.forEach((id, slot) => { const K = KITS[id];
+    console.log('  ' + RUN.STAGE_IDS[si].padEnd(13) + ' ' + ['mini1', 'mini2', 'final'][slot] + ' ' + id.padEnd(18) + K.moves.map(m => (m === K.sig ? '*' : '') + (m === K.p2 ? 'P2 ' : '') + m + ' "' + K.names[m] + '"').join(', ')); }));
+
+  // every boss plays all its moves (signature first, never the same twice in a row; finals unlock phase 2 below 50%)
+  const t0 = Date.now();
+  V4_BOSSES.forEach((ids, si) => ids.forEach((id, slot) => {
+    const { R, E } = bossArena(RUN.STAGE_IDS[si], slot);
+    const seq = [], fxSeen = {};
+    let phase = 0;
+    for (let i = 0; i < 30 * 70; i++) {
+      dodgeStep(R); R.hero.hp = R.hero.max;
+      if (slot === 2 && R.t - T_.BOSSES[slot].t > 30 && E.hp > E.max * 0.45) E.hp = E.max * 0.45;
+      RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0);
+      for (const e of R.events) {
+        if (e.type === 'bossmove') { seq.push(e.id); ok(e.boss === E.uid && e.charId === id && e.name === KITS[id].names[e.id] && isFinite(e.x) && e.sig === (e.id === KITS[id].sig), id + ' bossmove event shape'); }
+        if (e.type === 'bossphase') { phase++; ok(e.boss === E.uid && e.name === E.name && e.move === KITS[id].p2, id + ' bossphase event'); }
+      }
+      R.events.length = 0;
+      for (const f of R.fx) if (f.kind === 'boss') {
+        fxSeen[f.move + f.phase] = 1;
+        ok(f.e === E.uid && f.id === id && f.tell > 0 && f.life >= f.tell && isFinite(f.x) && isFinite(f.y) && f.name === KITS[id].names[f.move] &&
+          (f.phase === 'tell' ? f.t <= f.tell + 1e-6 : f.phase === 'hit' && f.t >= f.tell - 1e-6), id + ' fx record ' + f.move + ' ' + f.phase + ' t ' + f.t);
+      }
+    }
+    const K = KITS[id];
+    ok(seq[0] === K.sig, id + ' opens with its signature (' + seq[0] + ')');
+    ok(K.moves.every(m => seq.includes(m)), id + ' uses all its moves in 70 s (' + seq.join(' ') + ')');
+    ok(seq.every((m, k) => !k || m !== seq[k - 1]), id + ' never repeats a move back to back');
+    ok(K.moves.every(m => fxSeen[m + 'tell'] && fxSeen[m + 'hit']), id + ' every move telegraphs then resolves');
+    if (slot === 2) { ok(phase === 1 && E.p2, id + ' phase 2 once below 50% HP'); ok(seq.indexOf(K.p2) > 0 && seq.slice(0, seq.indexOf(K.p2)).length >= 3, id + ' phase-2 move only after phase 2'); }
+    else ok(phase === 0, id + ' (mini-boss) has no phase 2');
+  }));
+  console.log('[bosses] all 18 bosses play their full rotation (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+
+  // each move can hit a hero who stands still, and a hero who steps out of the telegraph takes nothing from it.
+  // The dodge test uses the slowest hero in the game.
+  const slow = C.CHARACTERS.map(c => [c.id, RUN.create({ seed: 1, heroId: c.id }).hero.speed]).sort((a, b) => a[1] - b[1])[0];
+  const NEAR = { slam: 60, shield: 60 };
+  const rows = [];
+  let pairs = 0, hitOk = 0, dodgeOk = 0;
+  V4_BOSSES.forEach((ids, si) => ids.forEach((id, slot) => KITS[id].moves.forEach(m => {
+    pairs++;
+    const src = MV[m].src, run = (R, E, sec, each) => { for (let i = 0; i < Math.round(sec * 30); i++) { if (each) each(); RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0); if (!E.mv) E.mvT = 99; } };
+    // a: standing still
+    const a = bossArena(RUN.STAGE_IDS[si], slot, 'a_plumbo', { dist: NEAR[m] || 150 });
+    RUN.setMove(a.R, 0, 0); T_.forceMove(a.R, a.E, m);
+    const life = a.E.fxr.life;
+    let hits = 0;
+    // (no invulnerability frames in these two tests, so a body bump can not hide the move's own hit)
+    run(a.R, a.E, life + 6, () => { hits += hitsBy(a.R, src); a.R.events.length = 0; a.R.hero.hp = a.R.hero.max; a.R.hero.inv.t = 0; });
+    ok(hits > 0, id + ' ' + m + ' hits a hero who stands still');
+    if (hits > 0) hitOk++;
+    // b: dodging (slowest hero, sensible starting distances)
+    let worst = 0, worstAt = 0;
+    [90, 160, 240].forEach(dist => {
+      const b = bossArena(RUN.STAGE_IDS[si], slot, slow[0], { dist });
+      T_.forceMove(b.R, b.E, m);
+      let got = 0;
+      run(b.R, b.E, b.E.fxr.life + 6, () => { dodgeStep(b.R); got += hitsBy(b.R, src); b.R.events.length = 0; b.R.hero.hp = b.R.hero.max; b.R.hero.inv.t = 0; });
+      if (got > worst) { worst = got; worstAt = dist; }
+    });
+    ok(worst === 0, id + ' ' + m + ': a hero who steps out of the telegraph takes no damage (hit ' + worst + 'x starting ' + worstAt + ' px away)');
+    if (!worst) dodgeOk++;
+  })));
+  console.log('[bosses] ' + hitOk + '/' + pairs + ' boss moves hit a hero standing still; ' + dodgeOk + '/' + pairs + ' fully dodged by the slowest hero (' + slow[0] + ', ' + slow[1] + ' px/s)');
+
+  // damage taken from bosses: the fight is harder to read, not much deadlier (one hit per move ~ 1-1.6x contact)
+  { const { R, E } = bossArena('cul_de_sac', 0, 'a_plumbo', { dist: 100 }); T_.forceMove(R, E, 'slam'); RUN.setMove(R, 0, 0);
+    const hp0 = R.hero.hp; for (let i = 0; i < 40; i++) RUN.step(R, 1 / 30);
+    const d = hp0 - R.hero.hp; ok(d > 0 && d < E.dmg * 1.6 + 1, 'Maze Quake hits for ~1.4x the boss damage (' + d + ')'); }
+  // the shield move: 80% less damage taken
+  { const { R, E } = bossArena('space_dump', 0); T_.forceMove(R, E, 'shield'); for (let i = 0; i < 30; i++) RUN.step(R, 1 / 30);
+    ok(E.shieldT > 0, 'shield move raises E.shieldT');
+    const h0 = E.hp; T_.hitEnemy(R, E, 100, null, 0, 0, 0, -1); const d = h0 - E.hp;
+    ok(d >= 17 && d <= 23, 'a shielded boss takes 80% less damage (100 -> ' + d + ')'); }
+  // decoys: 8% HP, not the boss, expire
+  { const { R, E } = bossArena('food_court', 1); T_.forceMove(R, E, 'clone'); for (let i = 0; i < 40; i++) RUN.step(R, 1 / 30);
+    const D = R.enemies.filter(x => x.decoy);
+    ok(D.length === 2 && D.every(x => !x.boss && x.id === E.id && Math.abs(x.max - E.max * 0.08) < 1 && R.boss === E), 'clone: 2 decoys at 8% HP, same look, not R.boss');
+    for (let i = 0; i < 30 * 13; i++) { RUN.step(R, 1 / 30); if (!E.mv) E.mvT = 99; }
+    ok(!R.enemies.some(x => x.decoy && !x.dead), 'decoys expire'); }
+  // a dead boss's telegraph goes away; bossFights records the kill
+  { const { R, E } = bossArena('cul_de_sac', 2); T_.forceMove(R, E, 'meteor'); RUN.step(R, 1 / 30);
+    T_.killEnemy(R, E, true); RUN.step(R, 1 / 30); RUN.step(R, 1 / 30);
+    ok(!R.fx.some(f => f.kind === 'boss'), 'killing a boss clears its telegraph');
+    const bf = R.stats.bossFights[0]; ok(bf && bf.id === 'b_fairy_godmum' && bf.slot === 2 && bf.killT > 0, 'bossFights records spawn and kill'); }
+})();
+
+// ---------- 3f. v4: map gear ----------
+(function v4map() {
+  const MWs = W.MAP_WEAPONS, MPs = W.MAP_PASSIVES, MEs = W.MAP_EVOLUTIONS, KINDS = ['turret', 'trail', 'sweep', 'ricochet', 'geyser', 'tether'];
+  ok(MWs.length === 12 && MPs.length === 6 && MEs.length === 12, '12 map weapons, 6 map passives, 12 map evolutions');
+  const ids = {};
+  [].concat(W.WEAPONS, W.PASSIVES, W.EVOLUTIONS, W.SIGS, W.SIG_EVOS).forEach(d => { ids[d.id] = 1; });
+  const num = v => typeof v === 'number' && isFinite(v);
+  KINDS.forEach(k => ok(MWs.filter(w => w.kind === k).length === 2, 'two map weapons of kind ' + k));
+  RUN.STAGE_IDS.forEach(st => {
+    const g = W.stageGear(st);
+    ok(g.weapons.length === 2 && g.passives.length === 1 && g.weapons.every(id => W.get(id).stage === st) && W.get(g.passives[0]).stage === st, st + ': stageGear has 2 weapons + 1 passive of that stage');
+    ok(W.get(g.weapons[0]).kind !== W.get(g.weapons[1]).kind, st + ': its two map weapons are different kinds');
+  });
+  ok(W.stageGear('nowhere').weapons.length === 0, 'stageGear of an unknown stage is empty');
+  MWs.forEach(w => {
+    ok(!ids[w.id] && w.map === true && RUN.STAGE_IDS.includes(w.stage) && w.name && w.desc.length > 20 && w.icon === w.id, w.id + ' map weapon shape');
+    ids[w.id] = 1;
+    ok(GLYPHS.includes(w.glyph) && (w.glyph2 === '' || GLYPHS.includes(w.glyph2)) && /^#[0-9a-f]{6}$/i.test(w.color), w.id + ' glyph/glyph2/color');
+    ok(w.levels.length === 5 && w.maxLevel === 5, w.id + ' 5 levels');
+    w.levels.forEach((l, i) => {
+      ['dmg', 'cd', 'count', 'area', 'speed', 'pierce', 'dur', 'knock'].forEach(k => ok(num(l[k]), w.id + ' L' + (i + 1) + ' ' + k));
+      if (i) ok(l.dmg >= w.levels[i - 1].dmg && l.cd <= w.levels[i - 1].cd && JSON.stringify(l) !== JSON.stringify(w.levels[i - 1]), w.id + ' L' + (i + 1) + ' stronger');
+      ok(W.levelText(w.id, i + 1).length > 3, w.id + ' levelText');
+    });
+    const E = W.get(w.evolution), P = W.get(w.evolvesWith);
+    ok(E && E.evo && E.map && E.from === w.id && E.needs === w.evolvesWith && E.kind === w.kind && E.stage === w.stage && E.glyph === w.glyph, w.id + ' evolution ' + w.evolution);
+    ok(P && W.isPassive(P.id) && (!P.map || P.stage === w.stage), w.id + ' evolves with ' + w.evolvesWith + ' (its stage passive or a generic one)');
+    if (E) ok(E.stats.dmg >= w.levels[4].dmg && !ids[E.id], E.id + ' hits harder, unique id');
+    ids[E.id] = 1;
+  });
+  MPs.forEach(p => ok(!ids[p.id] && p.map && W.isPassive(p.id) && p.stat && p.stat2 && p.stat !== p.stat2 && p.perLevel > 0 && p.perLevel2 > 0 && p.maxLevel === 5, p.id + ' map passive (two smaller stats)'));
+  ok(RUN.STAGE_IDS.every(st => MWs.some(w => w.stage === st && w.evolvesWith === W.stageGear(st).passives[0])), 'every stage passive evolves one of its stage weapons');
+  { const R = RUN.create({ seed: 1, heroId: 'a_plumbo', stage: 'food_court' }); const m0 = R.st.haste, r0 = R.st.regen;
+    T_.applyChoice(R, T_.mkChoice(R, 'passive', 'free_refills', 1)); T_.applyChoice(R, T_.mkChoice(R, 'passive', 'free_refills', 2));
+    ok(Math.abs(R.st.haste - m0 - 0.08) < 1e-9 && Math.abs(R.st.regen - r0 - 0.3) < 1e-9, 'a map passive raises both its stats per level'); }
+
+  // offered only on their own stage, through real level-up and chest rolls over many seeded states
+  const otherSeen = {}, ownSeen = {};
+  RUN.STAGE_IDS.forEach((st, si) => {
+    const mine = W.stageGear(st);
+    for (let s = 0; s < 60; s++) {
+      const R = RUN.create({ seed: 100 + s, heroId: C.CHARACTERS[(s * 7 + si) % C.CHARACTERS.length].id, stage: st });
+      for (let k = 0; k < 14; k++) {
+        const cs = (k % 4 === 3) ? T_.chestChoices(R) : T_.levelChoices(R);
+        cs.forEach(c => {
+          const d = W.get(c.id);
+          if (d && d.map) { if (d.stage !== st) otherSeen[c.id + '@' + st] = 1; else ownSeen[c.id] = 1; }
+        });
+        const c = cs[(RUN._rnd(R) * cs.length) | 0]; if (c && c.type !== 'evolve') T_.applyChoice(R, c);
+      }
+    }
+    ok(mine.weapons.concat(mine.passives).every(id => ownSeen[id]), st + ': its map weapons and passive are offered (' + mine.weapons.concat(mine.passives).filter(id => !ownSeen[id]).join(',') + ' missing)');
+  });
+  ok(Object.keys(otherSeen).length === 0, 'map gear is never offered on another stage (' + Object.keys(otherSeen).slice(0, 5).join(', ') + ')');
+
+  // opts.locked: never offered in level-ups or chests (the lead locks each stage's second map weapon)
+  { let seen = 0, offers = 0;
+    RUN.STAGE_IDS.forEach((st, si) => {
+      const lock = [W.stageGear(st).weapons[1]];
+      for (let s = 0; s < 40; s++) {
+        const R = RUN.create({ seed: 700 + s, heroId: C.CHARACTERS[(s * 11 + si) % C.CHARACTERS.length].id, stage: st, locked: lock });
+        for (let k = 0; k < 16; k++) {
+          const cs = (k % 4 === 3) ? T_.chestChoices(R) : T_.levelChoices(R);
+          cs.forEach(c => { offers++; if (lock.includes(c.id) || (W.get(lock[0]).evolution === c.id)) seen++; });
+          const c = cs[(RUN._rnd(R) * cs.length) | 0]; if (c && c.type !== 'evolve') T_.applyChoice(R, c);
+        }
+      }
+    });
+    ok(seen === 0 && offers > 5000, 'a locked map weapon is never offered (' + seen + ' of ' + offers + ' offers)');
+    const R = RUN.create({ seed: 1, heroId: 'a_plumbo', stage: 'cul_de_sac', locked: ['sig_a_plumbo', 'protein_shake'] });
+    ok(R.weapons[0].id === 'sig_a_plumbo' && !R.locked.sig_a_plumbo && R.locked.protein_shake, 'the start weapon can not be locked; passives can'); }
+
+  // every map weapon fires and deals damage on its own stage, and every map evolution is reachable from a chest
+  const rows = [];
+  MWs.forEach(w => {
+    const a = (function () {
+      const R = RUN.create({ seed: 3, heroId: 'a_plumbo', stage: w.stage });
+      R.weapons.length = 0; T_.addWeapon(R, w.id).level = 5; T_.recompute(R);
+      return soloArenaR(R, w.id);
+    })();
+    ok(a.dmg > 0, w.id + ' fires and deals damage on ' + w.stage);
+    ok(a.seen && a.seen.glyph === w.glyph && a.seen.glyph2 === w.glyph2 && a.seen.color === w.color && a.seen.kind === w.kind, w.id + ' shots are kind ' + w.kind + ' and carry glyph/glyph2/color (' + JSON.stringify(a.seen) + ')');
+    // evolve the real way: level 5 + its passive -> chest
+    const R = RUN.create({ seed: 4, heroId: 'a_plumbo', stage: w.stage, recordEvents: true });
+    R.weapons.length = 0; const s = T_.addWeapon(R, w.id); s.level = 5; R.passives.push({ id: w.evolvesWith, level: 1 }); T_.recompute(R);
+    const ch = T_.chestChoices(R);
+    ok(ch[0] && ch[0].type === 'evolve' && ch[0].id === w.evolution, w.id + ' chest offers ' + w.evolution);
+    if (ch[0]) T_.applyChoice(R, ch[0]);
+    ok(s.id === w.evolution && s.evo && R.stats.mapEvolved.includes(w.evolution), w.id + ' evolves into ' + w.evolution);
+    R.recordEvents = false; R.events.length = 0;
+    const b = soloArenaR(R, w.evolution);
+    ok(b.dmg > 0, w.evolution + ' deals damage');
+    rows.push(w.stage + ' ' + w.id + ' (' + w.kind + ') ' + Math.round(a.dmg / 24) + '/s -> ' + w.evolution + ' ' + Math.round(b.dmg / 24) + '/s');
+  });
+  console.log('[map] solo DPS at 0:40 (lv5 -> evolved):\n  ' + rows.join('\n  '));
+
+  // result fields (map challenges)
+  { const R = RUN.create({ seed: 5, heroId: 'a_plumbo', stage: 'food_court', recordEvents: true }); RUN.setView(R, 390, 780);
+    T_.applyChoice(R, T_.mkChoice(R, 'weapon', 'soda_geyser', 1)); T_.applyChoice(R, T_.mkChoice(R, 'weapon', 'soda_geyser', 2)); T_.applyChoice(R, T_.mkChoice(R, 'passive', 'free_refills', 1));
+    for (let i = 0; i < 30 * 200 && !R.over; i++) { RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0); R.events.length = 0; }
+    const r = R.over ? R.result : RUN.giveUp(R);
+    ok(['dmgTaken', 'healed', 'noHitBest', 'chests'].every(k => typeof r[k] === 'number' && isFinite(r[k]) && r[k] >= 0) && r.dmgTaken === Math.round(r.dmgTaken), 'result: dmgTaken, healed, noHitBest, chests are numbers');
+    ok(r.noHitBest > 0 && r.noHitBest <= r.time + 0.05, 'result.noHitBest within the run (' + r.noHitBest + ' of ' + r.time + ')');
+    ok(JSON.stringify(r.mapPicks.slice(0, 2)) === '["soda_geyser","free_refills"]' && new Set(r.mapPicks).size === r.mapPicks.length && r.mapPicks.every(id => W.get(id).map && W.get(id).stage === 'food_court'), 'result.mapPicks lists map items once (' + r.mapPicks + ')');
+    ok(Array.isArray(r.mapEvolved) && Array.isArray(r.bossFights), 'result.mapEvolved / bossFights are arrays');
+    ok(r.bossFights.length === (r.time >= 360 ? 2 : r.time >= 180 ? 1 : 0) && r.bossFights.every((b, i) => b.slot === i && b.id === RUN.stagePool(1)[i < 2 ? 'mini' : 'boss'][i < 2 ? i : 0].id && b.spawnT >= 180 && (b.killT === -1 || b.killT >= b.spawnT)),
+      'result.bossFights: one per boss that spawned (' + JSON.stringify(r.bossFights) + ')'); }
+})();
+
+// solo arena for a weapon slot already set up in R (24 s, early fodder): damage and the look of its first shot
+function soloArenaR(R, id) {
+  const T = RUN._test;
+  R.hero.hp = R.hero.max = 1e9; R._pigIdx = 9;
+  let seen = null;
+  for (let i = 0; i < 30 * 24; i++) {
+    RUN.setMove(R, Math.cos(i / 90), Math.sin(i / 90));
+    RUN.step(R, 1 / 30);
+    if (R.pending) RUN.choose(R, 0);
+    R.levelQueue = 0; R.chestQueue = 0; R.hero.hp = R.hero.max;
+    if (R.t > 6 && R.t < 7 && R.enemies.length < 60) for (let k = 0; k < 40; k++) T.spawnOne(R, 2);
+    if (!seen) for (const S of R.shots) if (S.weapon === id && S.kind === W.get(id).kind) { seen = { glyph: S.glyph, glyph2: S.glyph2, color: S.color, kind: S.kind }; break; }
+  }
+  return { dmg: R.weapons[0].dmgDealt, seen };
+}
+
+// ---------- 3g. v4: performance and allocation with bosses and map weapons ----------
+(function v4perf() {
+  const v8 = require('v8'); v8.setFlagsFromString('--expose_gc');
+  const gc = require('vm').runInNewContext('gc');
+  const { performance } = require('perf_hooks');
+  const mapEvos = ['hoa_monsoon', 'gnome_militia', 'mint_cola_eruption', 'ghost_pepper_highway', 'clearance_sale_uprising', 'poltergeist_conga'];
+  const mapEvos2 = ['kessler_pinball', 'alien_abduction', 'deep_tissue_eruption', 'sauna_apocalypse', 'high_score_serpent', 'rigged_claw'];
+  const bench = (ids, bossMoves) => {
+    const R = RUN.create({ seed: 13, heroId: 'a_plumbo', stage: 'retro_arcade' }); RUN.setView(R, 390, 780);
+    R.weapons.length = 0; ids.forEach(id => { T_.addWeapon(R, id); }); T_.recompute(R);
+    R.t = 500; R._bossIdx = 3; R._evIdx = 99; R._warned = 3; R._pigIdx = 9; R.hero.hp = R.hero.max = 1e12; R.hero.xpNext = 1e12;
+    let B = null;
+    if (bossMoves) { R._bossIdx = 2; T_.spawnBoss(R, T_.BOSSES[2]); R._bossIdx = 3; B = R.boss; B.hp = B.max = 1e12; }
+    const rnd = () => RUN._rnd(R);
+    const fill = () => { while (R.enemies.length < 400) { const E = T_.spawnOne(R, 8); const a = rnd() * Math.PI * 2, d = 40 + rnd() * 460; E.x = R.hero.x + Math.cos(a) * d; E.y = R.hero.y + Math.sin(a) * d; E.hp = E.max = 1e6; } };
+    const tick = i => { RUN.setMove(R, Math.cos(i / 50), Math.sin(i / 50)); fill(); R.pending = null; R.levelQueue = 0; R.chestQueue = 0; R.hero.hp = R.hero.max;
+      if (B && B.dead) { R._bossIdx = 2; T_.spawnBoss(R, T_.BOSSES[2]); R._bossIdx = 3; B = R.boss; B.hp = B.max = 1e12; }
+      if (B && !B.mv) B.mvT = Math.min(B.mvT, 0.3); RUN.step(R, 1 / 60); };
+    for (let i = 0; i < 600; i++) tick(i);
+    let tot = 0, n = 0, worst = 0;
+    for (let i = 0; i < 1200; i++) { const t0 = performance.now(); tick(i); const d = performance.now() - t0; tot += d; n++; if (d > worst) worst = d; }
+    let bytes = Infinity;
+    for (let rep = 0; rep < 5; rep++) { gc(); const h0 = process.memoryUsage().heapUsed; for (let i = 0; i < 200; i++) tick(i); bytes = Math.min(bytes, (process.memoryUsage().heapUsed - h0) / 200); }
+    return { avg: tot / n, worst, bytes, en: R.enemies.length, sh: R.shots.length };
+  };
+  const gen = bench(['world_champ', 'bottomless_noodles', 'reply_all_storm', 'pipe_dream', 'toxic_positivity', 'banana_republic'], true);
+  const m1 = bench(mapEvos, true), m2 = bench(mapEvos2, true);
+  console.log('[perf v4] 400 foes @ dt 1/60, a final boss always mid-move: generic evolutions ' + gen.avg.toFixed(3) + ' ms (' + gen.bytes.toFixed(0) + ' B/step); map evolutions ' +
+    m1.avg.toFixed(3) + ' ms / ' + m2.avg.toFixed(3) + ' ms (worst ' + Math.max(m1.worst, m2.worst).toFixed(2) + ' ms; ' + m1.bytes.toFixed(0) + ' / ' + m2.bytes.toFixed(0) + ' B/step; ' + m1.sh + ' / ' + m2.sh + ' shots)');
+  ok(m1.avg < 1 && m2.avg < 1, 'step with map evolutions and a boss under 1 ms at 400 foes (' + m1.avg.toFixed(3) + ', ' + m2.avg.toFixed(3) + ')');
+  // no objects are made per step; what heapUsed still shows is V8 boxing the doubles handed to hitEnemy (the same for every
+  // weapon, so it scales with hits per step: the bouncing map weapons hit the dense 400-foe pack the most)
+  ok(m1.bytes <= gen.bytes * 2.2 + 500 && m2.bytes <= gen.bytes * 2.2 + 500, 'map weapons and boss moves allocate about as little as generic evolutions (' + m1.bytes.toFixed(0) + ', ' + m2.bytes.toFixed(0) + ' vs ' + gen.bytes.toFixed(0) + ' B/step)');
+})();
+
 // ---------- 4. bot runs (parallel) ----------
 const QUICK = !!process.env.QUICK;
 const RUNS1 = +(process.env.RUNS1 || (QUICK ? 40 : 200)), RUNSN = +(process.env.RUNSN || (QUICK ? 12 : 105));

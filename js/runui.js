@@ -823,7 +823,7 @@
     }
     // ---------------- v4 boss moves: name tag over the boss, PHASE 2 banner, impact juice when a telegraph resolves
     const TAG_LIFE = 1.9;
-    let tagCv = null, tagX = null, tagW = 0, tagH = 0, tagT = -1, tagE = null, tagUid = -1, tagPX = 0, tagPY = 0, camYNow = 0;
+    let tagCv = null, tagX = null, tagW = 0, tagH = 0, tagT = -1, tagE = null, tagUid = -1, tagPX = 0, tagPY = 0, camYNow = 0, camXNow = 0;
     const angry = [];   // uids of bosses in phase 2 (a handful per run)
     function bossByUid(uid) {
       const en = R.enemies;
@@ -874,7 +874,8 @@
       const s = reduced ? 1 : tt < 0.1 ? 0.55 + tt * 6.5 : tt < 0.2 ? 1.2 - (tt - 0.1) * 2 : 1;
       ctx.globalAlpha = reduced ? Math.min(1, tt / 0.15, (TAG_LIFE - tt) / 0.35) : Math.min(1, (TAG_LIFE - tt) / 0.35);
       const w = tagW * s, h = tagH * s, rise = reduced ? 0 : Math.min(1, tt * 5) * 6;
-      ctx.drawImage(tagCv, tagPX - w / 2, y - h - rise, w, h);
+      const px = Math.max(camXNow + w / 2 + 6, Math.min(camXNow + ww - w / 2 - 6, tagPX));   // never off the screen edge
+      ctx.drawImage(tagCv, px - w / 2, y - h - rise, w, h);
       ctx.globalAlpha = 1;
     }
     function onBossPhase(e) {
@@ -2014,9 +2015,80 @@
       if (e.elite) { const c = atlasCrown(k); ctx.drawImage(c.c, c.sx, c.sy, c.sw, c.sh, ex - 10, ey - sq * 0.95 - 8, c.w, c.h); }
     }
 
-    // Mykl's Booty Quake: he turns his back on the crowd and does a quick hip wiggle whenever a quake ring leaves him
-    let wiggleT = 0, wiggleShot = null;
-    function isQuake(s) { const w = s.weapon; return w === 'sig_b_mykl' || w === 'sigevo_b_mykl'; }
+    // Turn-and-shake (Mykl's Booty Quake; any hero with a from-behind look): when its signature fires the hero turns
+    // round (back sprite), does 3 punchy hip shakes in time with little shockwave rings, then turns back. 0.55 s.
+    const SHAKE_T = 0.55, BEAT0 = 0.08, BEAT = 0.13;
+    const heroBack = (HK.art && HK.art.backLook && heroId) ? (function () { try { return HK.art.backLook(heroId); } catch (e) { return null; } })() : null;
+    const sigId = 'sig_' + heroId, sigEvoId = 'sigevo_' + heroId;
+    let bootyT = 0, shakeShot = null, shakeBeat = -1;
+    const beatAge = new Float32Array([-1, -1, -1]);
+    // one squashed quake ring per beat, on the ground (drawn before the hero so the shake itself stays clear)
+    function drawBeatRings(dt) {
+      const h = R.hero;
+      for (let k = 0; k < 3; k++) {
+        if (beatAge[k] < 0) continue;
+        beatAge[k] += dt; const a = beatAge[k] / 0.42;
+        if (a >= 1) { beatAge[k] = -1; continue; }
+        const e = 1 - (1 - a) * (1 - a), rx = 22 + (70 + k * 16) * e;
+        ctx.globalAlpha = 1 - a; ctx.beginPath(); ctx.ellipse(h.x, h.y + 6, rx, rx * 0.36, 0, 0, TAU);
+        ctx.lineWidth = 7 * (1 - a) + 3.4; ctx.strokeStyle = OL; ctx.stroke();
+        ctx.lineWidth = 7 * (1 - a) + 1; ctx.strokeStyle = '#3fd28a'; ctx.stroke();
+        ctx.lineWidth = 1.4; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    function watchSig(shots) {
+      if (bootyT > 0) return;
+      for (let i = 0; i < shots.length; i++) {
+        const s = shots[i], w = s.weapon;
+        if ((w === sigId || w === sigEvoId) && s.t < 0.1 && s !== shakeShot) { shakeShot = s; bootyT = SHAKE_T; shakeBeat = -1; return; }
+      }
+    }
+    // a beat landed: a small quake ring at his feet, dust, and comic motion lines beside the hips
+    function shakeBeatFx(k, dir) {
+      const h = R.hero;
+      beatAge[k] = 0;
+      if (reduced) return;
+      addP(0, h.x + dir * 24, h.y + 8, dir * 60, -18, 0.32, 5, '#e8dcc8');
+      addP(0, h.x - dir * 22, h.y + 9, -dir * 40, -12, 0.28, 4, '#e8dcc8');
+    }
+    function drawLook(look, size, hu, fc) { if (HASFAST) HK.art.drawCharFast(ctx, look, 0, 0, size, 'p', 0, hu, fc, ST_IDLE, dpr * Z); else HK.art.drawChar(ctx, look, 0, 0, size, { side: 'p', t: 0, face: fc, hurt: hu }); }
+    // where the waist is on a 58 px hero (drawCore puts box y=38 here): the lower half is shaken on its own
+    function drawShake(h, x, y, size, hu, fc) {
+      const p = SHAKE_T - bootyT, look = heroBack;
+      let off = 0, tilt = 0, sq = 0, dir = 1;
+      if (!reduced && p >= BEAT0 && p < BEAT0 + 3 * BEAT) {
+        const k = Math.floor((p - BEAT0) / BEAT), f = (p - BEAT0) / BEAT - k;
+        dir = (k & 1) ? 1 : -1;
+        const e = Math.sin(Math.min(1, f * 1.6) * Math.PI);   // snaps out fast, settles back
+        off = dir * 2.5 * e; tilt = dir * 0.105 * e; sq = e;
+        if (k !== shakeBeat) { shakeBeat = k; shakeBeatFx(k, dir); }
+      }
+      const turnK = reduced ? 1 : Math.min(1, p / BEAT0, bootyT / BEAT0), sxk = 0.75 + 0.25 * turnK;   // quick squash-turn in and out
+      const u = size / 64, cutY = y + size * 0.1 - 60 * u + 38 * u;
+      ctx.save(); ctx.translate(x, y); ctx.scale(sxk * (1 + 0.04 * sq), 1 - 0.05 * sq); ctx.translate(-x, -y);
+      try {
+        if (off === 0 && tilt === 0) { ctx.translate(x, y); drawLook(look, size, hu, fc); }
+        else {
+          // upper body: barely moves
+          ctx.save(); ctx.beginPath(); ctx.rect(x - size, y - size * 1.4, size * 2, cutY - (y - size * 1.4) + 0.5); ctx.clip();
+          ctx.translate(x + off * 0.25, y); ctx.rotate(tilt * 0.2); drawLook(look, size, hu, fc); ctx.restore();
+          // hips and legs: the shake, pivoting on the waist
+          ctx.save(); ctx.beginPath(); ctx.rect(x - size, cutY - 0.5, size * 2, size); ctx.clip();
+          ctx.translate(x + off, cutY); ctx.rotate(tilt); ctx.translate(0, y - cutY); drawLook(look, size, hu, fc); ctx.restore();
+        }
+      } finally { ctx.restore(); }
+      if (!reduced && sq > 0.3) {
+        // comic motion lines on the side the hips swing toward
+        const W = 2.4, mx = x + dir * (size * 0.3 + off), my = cutY + 6;
+        ctx.globalAlpha = Math.min(1, (sq - 0.3) * 2.5); ctx.lineCap = 'round';
+        for (let j = 0; j < 2; j++) {
+          ctx.beginPath(); ctx.moveTo(mx + dir * j * 6, my - 8 + j * 9); ctx.quadraticCurveTo(mx + dir * (6 + j * 6), my - 4 + j * 9, mx + dir * j * 6, my + j * 9);
+          ctx.lineWidth = W + 2.4; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = W; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
     function drawHero(t, moving) {
       const h = R.hero, x = h.x, y = h.y, size = 58;
       // ring
@@ -2030,16 +2102,8 @@
       try {
         const hu = dead ? 0.6 : inv * 0.8;
         let fc = h.face || 1;
-        if (wiggleT > 0 && !dead) {
-          // 0.35 s: three hip swings that die down, a slight tilt, facing away from the foes
-          const p = 1 - wiggleT / 0.35, sw = Math.sin(p * Math.PI * 6) * (1 - p * 0.6);
-          fc = -fc;
-          ctx.save(); ctx.translate(x + sw * 5, y); ctx.rotate(sw * 0.09);
-          try {
-            if (HASFAST) HK.art.drawCharFast(ctx, heroId, 0, 0, size, 'p', t, hu, fc, ST_IDLE, dpr * Z);
-            else HK.art.drawChar(ctx, heroId, 0, 0, size, { side: 'p', t, moving: false, face: fc, hurt: hu });
-          } finally { ctx.restore(); }
-        } else if (HASFAST) HK.art.drawCharFast(ctx, heroId, x, y, size, 'p', t, hu, fc, dead ? ST_STUN : moving ? ST_MOVE : ST_IDLE, dpr * Z);
+        if (bootyT > 0 && heroBack && !dead) drawShake(h, x, y, size, hu, fc);
+        else if (HASFAST) HK.art.drawCharFast(ctx, heroId, x, y, size, 'p', t, hu, fc, dead ? ST_STUN : moving ? ST_MOVE : ST_IDLE, dpr * Z);
         else HK.art.drawChar(ctx, heroId, x, y, size, { side: 'p', t, moving: moving && !dead, face: fc, hurt: hu, stunned: dead });
       } catch (err) { /* art error */ }
       if (h.slowT > 0) {
@@ -2213,10 +2277,10 @@
       const shots = R.shots;
       // trails get a shared outline underlay first so consecutive blobs merge into one ribbon
       for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (s.kind !== 'trail') continue; const r = (s.r || 10) + 20; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 || s.y - r > y1) continue; drawShot(s, t, 2); }
-      if (wiggleT > 0) wiggleT -= dt;
-      for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (!GROUND_KINDS[s.kind]) continue; if (s.kind === 'nova' && s.t < 0.12 && s !== wiggleShot && !reduced && isQuake(s)) { wiggleShot = s; if (wiggleT < 0.1) wiggleT = 0.35; } const r = (s.r || 10) + (s.maxR || 0) + 20; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 || s.y - r > y1) continue; drawShot(s, t, 0); }
+      if (heroBack) { if (bootyT > 0) bootyT = Math.max(0, bootyT - dt); watchSig(shots); }
+      for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (!GROUND_KINDS[s.kind]) continue; const r = (s.r || 10) + (s.maxR || 0) + 20; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 || s.y - r > y1) continue; drawShot(s, t, 0); }
       // engine fx (boss dash telegraphs)
-      camYNow = camY;
+      camYNow = camY; camXNow = camX;
       if (R.fx && R.fx.length) for (let i = 0; i < R.fx.length; i++) { const f = R.fx[i]; if (f.kind === 'boss' && f._ph !== f.phase) onBossFx(f); drawFx(f); }
       // gems + pickups
       const gems = R.gems;
@@ -2232,6 +2296,7 @@
       vis.sort(byY);
       // the hero is always drawn above the crowd so the player never loses track of themselves
       drawGroundMarks(k);
+      if (heroBack) drawBeatRings(dt);
       drawSupersGround();
       for (let i = 0; i < vis.length; i++) drawEnemy(vis[i], t, k);
       drawSupersMid(t, k);

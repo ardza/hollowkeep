@@ -79,6 +79,8 @@
 
   // ---------------------------------------------------------------- icons
   const ICON = {
+    token: '<svg viewBox="0 0 24 24" class="ms-ico"><circle cx="12" cy="12" r="9.6" fill="#b06cff" stroke="#2a0f4a" stroke-width="1.6"/><circle cx="12" cy="12" r="6.4" fill="#8a45e6" stroke="#e6ccff" stroke-width="1.2"/><path d="M12 8.2l1.2 2.5 2.7.3-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.3z" fill="#ffe36b"/><path d="M6.4 9.4a6.4 6.4 0 0 1 3-3" stroke="#fff9" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+    slots: '<svg viewBox="0 0 24 24" class="ms-ico"><rect x="3" y="5" width="15" height="15" rx="3" fill="#ff5a6e" stroke="#3a0a14" stroke-width="1.6"/><rect x="5.4" y="8.6" width="10.2" height="6.4" rx="1.4" fill="#fff" stroke="#3a0a14" stroke-width="1.2"/><path d="M8.8 8.6v6.4M12.2 8.6v6.4" stroke="#3a0a14" stroke-width="1"/><circle cx="7.1" cy="11.8" r="1" fill="#ffb800"/><circle cx="10.5" cy="11.8" r="1" fill="#ffb800"/><circle cx="13.9" cy="11.8" r="1" fill="#ffb800"/><path d="M18 13h2.2V6.6" stroke="#3a0a14" stroke-width="1.6" fill="none"/><circle cx="20.2" cy="5.6" r="2" fill="#ffd34d" stroke="#3a0a14" stroke-width="1.4"/></svg>',
     trophy: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M7 3.5h10v5a5 5 0 0 1-10 0z" fill="#ffcf3d" stroke="#5a3a00" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 5H4.2v1.6A3.4 3.4 0 0 0 7.6 10M17 5h2.8v1.6A3.4 3.4 0 0 1 16.4 10" fill="none" stroke="#5a3a00" stroke-width="1.6"/><path d="M10.4 13.2h3.2l.6 3.8h-4.4z" fill="#e0a000" stroke="#5a3a00" stroke-width="1.4"/><rect x="7" y="17" width="10" height="3.6" rx="1.2" fill="#ffcf3d" stroke="#5a3a00" stroke-width="1.6"/><path d="M9.4 5.6v2.6" stroke="#fff8" stroke-width="1.6" stroke-linecap="round"/></svg>',
     gear: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M10.2 2.5h3.6l.5 2.6 1.9.8 2.2-1.5 2.5 2.5-1.5 2.2.8 1.9 2.6.5v3.6l-2.6.5-.8 1.9 1.5 2.2-2.5 2.5-2.2-1.5-1.9.8-.5 2.6h-3.6l-.5-2.6-1.9-.8-2.2 1.5-2.5-2.5 1.5-2.2-.8-1.9-2.6-.5v-3.6l2.6-.5.8-1.9-1.5-2.2 2.5-2.5 2.2 1.5 1.9-.8z" fill="#b8c0d4" stroke="#16181d" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.4" fill="#3a414e" stroke="#16181d" stroke-width="1.5"/></svg>',
     coin: '<svg viewBox="0 0 24 24" class="ms-ico"><circle cx="12" cy="12" r="9.5" fill="#ffcf3d" stroke="#7a4f00" stroke-width="1.6"/><circle cx="12" cy="12" r="6" fill="none" stroke="#e0a000" stroke-width="1.6"/><path d="M10 9.5h3.2M10 12h3.6M10 14.5h3.2" stroke="#a06a00" stroke-width="1.5" stroke-linecap="round"/></svg>',
@@ -465,6 +467,54 @@
 .ms-sxc .ms-ico{width:18px;height:18px}
 .ms-sxc.all{background:#46c35a;border-color:#1b6e2a;color:#fff}
 .ms-stagebox.locked .ms-sxb .ms-fr-in svg{filter:brightness(0) opacity(.7)}
+.ms-arhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ms-pill.tok{color:#e6ccff}
+.ms-slot,.ms-scr{position:relative;border-radius:22px;border:4px solid #0b0d11;box-shadow:0 5px 0 #0009;padding:12px;background:linear-gradient(#e2364f,#a3162e);display:flex;flex-direction:column;gap:10px}
+.ms-scr{background:linear-gradient(#2d8a5a,#17583a)}
+.ms-slot.won,.ms-scr .ms-card.won{box-shadow:0 0 0 4px #ffd34d88,0 5px 0 #0009}
+.ms-slot.jp{box-shadow:0 0 0 5px #ffd34d,0 0 24px #ffd34d88,0 5px 0 #0009}
+.ms-slottop{display:flex;align-items:baseline;justify-content:space-between;gap:8px;color:#fff;text-shadow:0 2px 0 #0008}
+.ms-slottop b{font-size:clamp(16px,4.8vw,20px);letter-spacing:.04em;white-space:nowrap}
+.ms-slottop span{font-size:10.5px;text-align:right;font-weight:900;color:#ffe08a;text-transform:uppercase;letter-spacing:.06em}
+.ms-reels{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:#0b0d11;border-radius:14px;padding:8px}
+.ms-reel{height:86px;overflow:hidden;border-radius:10px;background:linear-gradient(#d8dde8,#fff 30%,#fff 70%,#d8dde8)}
+.ms-strip{will-change:transform}
+.ms-sym{height:86px;display:flex;align-items:center;justify-content:center}
+.ms-sym svg,.ms-sym .ms-ico{width:56px;height:56px}
+.ms-payline{position:absolute;left:4px;right:4px;top:50%;height:3px;margin-top:-1.5px;background:#ff4f6d66;pointer-events:none;border-radius:2px}
+.ms-slotmsg{min-height:20px;text-align:center;font-weight:900;font-size:15px;color:#fff;text-shadow:0 2px 0 #0008}
+.ms-slotbtns{display:flex;gap:8px}
+.ms-slotbtns .ms-btn[hidden]{display:none}
+.ms-slotbtns .ms-btn{flex:1;min-height:52px;white-space:nowrap;padding-left:10px;padding-right:10px;display:flex;align-items:center;justify-content:center;gap:6px}
+.ms-slotbtns .ms-btn .ms-ico{width:22px;height:22px}
+.ms-btn:disabled{opacity:.5;filter:grayscale(.6);cursor:default}
+.ms-card{border-radius:16px;background:#fff4d6;border:3px solid #0b0d11;padding:8px;min-height:120px}
+.ms-card.jp{box-shadow:0 0 0 4px #ffd34d,0 0 20px #ffd34d88}
+.ms-cardempty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:110px;color:#5b4a2a;font-weight:800;text-align:center;font-size:14px}
+.ms-cardempty .ms-ico{width:40px;height:40px}
+.ms-cells{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ms-cell{position:relative;height:72px;border-radius:10px;background:#fff;border:2px solid #e0cfa0;overflow:hidden}
+.ms-cell.hit{background:#ffe27a;border-color:#e0a000}
+.ms-cellin{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.ms-cellin svg,.ms-cellin .ms-ico{width:40px;height:40px}
+.ms-cell canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+.ms-scg{display:flex;align-items:center;gap:2px;font-weight:900;font-size:18px;color:#7a4f00}
+.ms-scg .ms-ico{width:24px!important;height:24px!important}
+.ms-earn b{display:flex;align-items:center;gap:6px;font-size:16px}
+.ms-earn b .ms-ico{width:24px;height:24px}
+.ms-earn ul{margin:8px 0 10px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:14px;color:#d8deea}
+.ms-earn li{display:flex;justify-content:space-between}
+.ms-earn em{font-style:normal;font-weight:900;color:#e6ccff}
+.ms-btn.small{min-height:44px;font-size:14px}
+.ms-oddrow{display:grid;grid-template-columns:1fr auto 52px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #ffffff12;font-weight:700;font-size:13.5px}
+.ms-oddrow:last-child{border-bottom:0}
+.ms-oddrow em{font-style:normal;color:#ffd86b;font-weight:900;font-size:12.5px}
+.ms-oddrow b{text-align:right}
+.ms-oddrow.jp span{color:#ffd34d}
+.ms-tab{min-width:0}
+.ms-tab span{font-size:11px}
+.ms-unltok{border-color:#b06cff!important;background:linear-gradient(90deg,#b06cff2a,#0000)!important}
+.ms-unltok em{color:#e6ccff!important}
 .ms-unlch{border-color:#ffcf3d!important;background:linear-gradient(90deg,#ffcf3d2a,#0000)!important}
 .ms-unlch em{color:#ffd86b!important}
 .ms-chh{margin:14px 0 6px;font-size:13px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:#ffd34d}
@@ -787,10 +837,11 @@
     if (mc) b.home = mc;
     const canBuy = M().UPGRADES.some(u => { const c = M().upgradeCost(u.id); return c != null && c <= s.gold; });
     if (canBuy) b.upgrades = '!';
+    try { if (M().freeSpinReady && M().freeSpinReady()) b.arcade = '!'; } catch (e) { /* older meta */ }
     return b;
   }
   function tabBar(active) {
-    const tabs = [['home', 'Play', ICON.play], ['heroes', 'Heroes', ICON.heroes], ['summon', 'Summon', ICON.summon], ['upgrades', 'Upgrades', ICON.upgrades]];
+    const tabs = [['home', 'Play', ICON.play], ['heroes', 'Heroes', ICON.heroes], ['summon', 'Summon', ICON.summon], ['arcade', 'Arcade', ICON.slots], ['upgrades', 'Upgrades', ICON.upgrades]];
     const b = badges();
     return `<nav class="ms-tabs" aria-label="Main">${tabs.map(([k, l, ic]) => `<button class="ms-tab${k === active ? ' on' : ''}${b[k] ? ' badge-pulse' : ''}" data-tab="${k}"${k === active ? ' aria-current="page"' : ''}>${ic}<span>${l}</span>${b[k] && k !== active ? (b[k] === 'up' ? `<i class="ms-badge up" aria-label="A hero can level up">${ICON.up}</i>` : `<i class="ms-badge">${b[k]}</i>`) : ''}</button>`).join('')}</nav>`;
   }
@@ -1342,6 +1393,7 @@
     if (out.unlockedStage) unl.push(`<div class="ms-unl" style="animation-delay:.5s">${ICON.map}<div><em style="color:#7ff08c">New stage unlocked</em><b>${esc(out.unlockedStage.name)}</b></div></div>`);
     (out.heroes || []).forEach((h, k) => unl.push(`<div class="ms-unl r-${h.rarity}" style="animation-delay:${0.6 + k * 0.12}s;border-color:var(--rc);background:linear-gradient(90deg,#ffffff18,#0000)">
       <span class="ms-upic">${framed(h.id, 72)}</span><div><em>${h.isNew ? 'New ' + RNAME[h.rarity] + ' hero!' : h.shards ? `Duplicate: +${h.shards} shards` : 'Duplicate +' + h.gold + ' gold'}</em><b>${esc(h.name)}</b>${esc(h.text)}</div></div>`));
+    if (out.tokens > 0) unl.push(`<div class="ms-unl ms-unltok" style="animation-delay:.4s">${ICON.token}<div><em>Prize Tokens</em><b>+${out.tokens} token${out.tokens > 1 ? 's' : ''}</b>Spend them in the Arcade tab.</div></div>`);
     (out.challenges || []).forEach((c, k) => {
       const h = c.hero;
       unl.push(`<div class="ms-unl ms-unlch" style="animation-delay:${0.45 + k * 0.12}s">${h ? `<span class="ms-upic">${framed(h.id, 72)}</span>` : c.gearId ? `<span class="ms-upic">${weaponIcon(c.gearId, 56)}</span>` : ICON.trophy}
@@ -1413,7 +1465,150 @@
   }
 
   // ---------------------------------------------------------------- router entry
-  const SCREENS = { home: showHome, heroes: showHeroes, summon: showSummon, upgrades: showUpgrades, stages: showStages, result: showResult };
+  // ---------------------------------------------------------------- ARCADE (Prize Tokens: slots + scratch cards)
+  const glyph = (k, size) => { try { const g = HK.worldart && HK.worldart.glyphSVG && HK.worldart.glyphSVG(k, size); if (g) return g; } catch (e) { /* fallback */ } return ''; };
+  function symSVG(k, size) {
+    if (k === 'banana' || k === 'pizza') return glyph(k, size) || `<b>${k}</b>`;
+    if (k === 'coin') return glyph('coin', size) || ICON.coin;
+    if (k === 'shard') return ICON.shard;
+    if (k === 'ticket') return ICON.ticket;
+    if (k === 'crown') return ICON.crown;
+    if (k[0] === 'g') return `<span class="ms-scg">${ICON.coin}<b>${k.slice(1)}</b></span>`;
+    return '';
+  }
+  function prizeText(pz) {
+    if (pz.hero) return pz.hero.isNew ? `JACKPOT! ${pz.hero.name} joins your squad!` : `JACKPOT! ${pz.hero.name}: +${pz.hero.shards} shards`;
+    const bits = [];
+    if (pz.gold) bits.push(`+${fmt(pz.gold)} gold`);
+    if (pz.shards) { const h = hero(pz.shardHero); bits.push(`+${pz.shards} shards for ${h ? h.name : 'your hero'}`); }
+    if (pz.tickets) bits.push(`+${pz.tickets} summon ticket`);
+    return bits.join(', ') || 'No luck this time!';
+  }
+  function oddsSheet() {
+    const M_ = M(), row = o => `<div class="ms-oddrow${o.hero ? ' jp' : ''}"><span>${esc(o.label)}</span><em>${o.hero ? 'a new hero' : o.gold ? fmt(o.gold) + ' gold' : o.shards ? o.shards + ' shards' : o.tickets ? o.tickets + ' ticket' : '-'}</em><b>${o.pct < 1 ? o.pct.toFixed(1) : Math.round(o.pct)}%</b></div>`;
+    const jp = M_.JACKPOT_ODDS;
+    sheet(`<h2 class="ms-title">${ICON.token}Prize odds</h2>
+      <h3 class="ms-chh">Mash-O-Matic slots <small>${M_.SLOT_COST} token per spin</small></h3><div class="ms-panel">${M_.slotOdds().map(row).join('')}</div>
+      <h3 class="ms-chh">Scratch-n-Snack card <small>${M_.SCRATCH_COST} tokens per card &middot; find 3 alike</small></h3><div class="ms-panel">${M_.scratchOdds().map(row).join('')}</div>
+      <h3 class="ms-chh">Jackpot hero <small>always one you don't own yet</small></h3><div class="ms-panel">${Object.keys(jp).map(k => `<div class="ms-oddrow"><span>${RNAME[k]}</span><em></em><b>${jp[k]}%</b></div>`).join('')}</div>
+      <p class="ms-setfoot">Shard prizes go to your selected hero. Own every hero? A jackpot pays 1,000 gold instead. Tokens are only ever earned in the game, never bought.</p>`, 'epic');
+  }
+  function showArcade(mainEl, nav) {
+    const M_ = M();
+    const el = mount(mainEl, 'ms-arcade', `${topBar()}
+      <div class="ms-arhead"><h1 class="ms-title" style="margin:0">${ICON.slots}Prize Arcade</h1><div class="ms-pill tok" data-k="tok">${ICON.token}<span>${M_.tokens()}</span></div></div>
+      <section class="ms-slot" aria-label="Mash-O-Matic slot machine">
+        <div class="ms-slottop"><b>MASH-O-MATIC</b><span>3 crowns = jackpot hero</span></div>
+        <div class="ms-reels">${[0, 1, 2].map(i => `<div class="ms-reel" data-reel="${i}"><div class="ms-strip"><div class="ms-sym">${symSVG(M_.SLOT_SYMS[(i * 2 + 1) % 6], 56)}</div></div></div>`).join('')}<div class="ms-payline"></div></div>
+        <div class="ms-slotmsg" data-slotmsg aria-live="polite">Match 3 to win. Any pair pays 10 gold.</div>
+        <div class="ms-slotbtns"><button class="ms-btn yellow" data-spin></button></div>
+      </section>
+      <section class="ms-scr" aria-label="Scratch-n-Snack scratch cards">
+        <div class="ms-slottop"><b>SCRATCH-N-SNACK</b><span>find 3 alike</span></div>
+        <div class="ms-card" data-card><div class="ms-cardempty">${ICON.token}<p>Buy a card, then scratch the silver with your finger.</p></div></div>
+        <div class="ms-slotmsg" data-scrmsg aria-live="polite"></div>
+        <div class="ms-slotbtns"><button class="ms-btn yellow" data-buy>New card &middot; ${M_.SCRATCH_COST} ${ICON.token}</button><button class="ms-btn grey" data-reveal hidden>Reveal all</button></div>
+      </section>
+      <div class="ms-panel ms-earn"><b>${ICON.token} Earn Prize Tokens</b>
+        <ul><li>Survive 3:00 in a run <em>+1</em></li><li>Each mini-boss defeated <em>+1</em></li><li>Clear a stage <em>+2</em></li><li>One free spin every day</li></ul>
+        <button class="ms-btn grey small" data-odds>See the odds</button></div>
+      ${tabBar('arcade')}`);
+    wireTabs(el, nav, 'arcade');
+    const tokEl = el.querySelector('[data-k=tok] span');
+    const setTok = () => { const v = String(M_.tokens()); if (tokEl.textContent !== v) { tokEl.textContent = v; bump(tokEl.parentNode); } };
+    const spinBtn = el.querySelector('[data-spin]'), msg = el.querySelector('[data-slotmsg]');
+    let spinning = false;
+    const spinLabel = () => {
+      const free = M_.freeSpinReady();
+      spinBtn.innerHTML = free ? 'FREE daily spin!' : `Spin &middot; ${M_.SLOT_COST} ${ICON.token}`;
+      spinBtn.disabled = spinning || (!free && M_.tokens() < M_.SLOT_COST);
+    };
+    spinLabel();
+    el.querySelector('[data-odds]').addEventListener('click', oddsSheet);
+    spinBtn.addEventListener('click', () => {
+      if (spinning) return;
+      const res = M_.spin({ free: M_.freeSpinReady() });
+      if (!res) { spinLabel(); return; }
+      spinning = true; spinLabel(); setTok();
+      el.querySelector('.ms-slot').classList.remove('won', 'jp');
+      msg.textContent = 'Spinning...';
+      const rm = reduced();
+      const strips = [...el.querySelectorAll('.ms-strip')];
+      strips.forEach((st, i) => {
+        // a strip of random symbols ending on the result; slide it up and let it settle
+        const n = rm ? 1 : 12 + i * 5, syms = [];
+        for (let k = 0; k < n; k++) syms.push(M_.SLOT_SYMS[Math.floor(Math.random() * 6)]);
+        syms.push(res.reels[i]);
+        st.style.transition = 'none'; st.style.transform = 'translateY(0)';
+        st.innerHTML = syms.map(k => `<div class="ms-sym">${symSVG(k, 56)}</div>`).join('');
+        void st.offsetHeight;
+        st.style.transition = rm ? 'none' : `transform ${0.9 + i * 0.35}s cubic-bezier(.2,.7,.25,1.04)`;
+        st.style.transform = `translateY(${-(syms.length - 1) * 100 / syms.length}%)`;
+      });
+      later(() => {
+        spinning = false; spinLabel();
+        const pz = res.prize;
+        msg.textContent = (res.free ? 'Free spin: ' : '') + prizeText(pz);
+        if (pz.win) el.querySelector('.ms-slot').classList.add(pz.hero ? 'jp' : 'won');
+        refreshGold(el);
+        if (pz.hero) summonReveal({ results: [pz.hero] }, () => {}, nav);
+      }, rm ? 30 : 1700);
+    });
+    // scratch cards
+    const card = el.querySelector('[data-card]'), smsg = el.querySelector('[data-scrmsg]'), buy = el.querySelector('[data-buy]'), rev = el.querySelector('[data-reveal]');
+    let cur = null, left = 0;
+    const buyState = () => { buy.disabled = !!cur || M_.tokens() < M_.SCRATCH_COST; };
+    buyState();
+    function finishCard() {
+      if (!cur) return;
+      const pz = cur.prize;
+      card.querySelectorAll('.ms-cell').forEach(c => { if (cur.win && c.dataset.sym === cur.win) c.classList.add('hit'); });
+      smsg.textContent = prizeText(pz);
+      if (pz.win) card.classList.add(pz.hero ? 'jp' : 'won');
+      refreshGold(el); rev.hidden = true;
+      const h = pz.hero; cur = null; buyState(); spinLabel();
+      if (h) summonReveal({ results: [h] }, () => {}, nav);
+    }
+    function clearCell(cell) {
+      if (cell.classList.contains('open')) return;
+      cell.classList.add('open'); const cv = cell.querySelector('canvas'); if (cv) cv.remove();
+      if (--left <= 0) finishCard();
+    }
+    function coverCell(cell) {
+      const cv = document.createElement('canvas'), dpr = Math.min(2, root.devicePixelRatio || 1), w = cell.clientWidth, h = cell.clientHeight;
+      cv.width = Math.max(1, Math.round(w * dpr)); cv.height = Math.max(1, Math.round(h * dpr));
+      const x = cv.getContext('2d'); x.scale(dpr, dpr);
+      const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#d9dee8'); g.addColorStop(0.5, '#aeb6c6'); g.addColorStop(1, '#c9cfdb');
+      x.fillStyle = g; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#8a93a6'; x.font = '900 11px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('SCRATCH', w / 2, h / 2 + 4);
+      cell.appendChild(cv);
+      let scratched = 0;
+      const rub = e => {
+        const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+        x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.arc(px, py, 15, 0, Math.PI * 2); x.fill();
+        if (++scratched > 9) clearCell(cell);
+      };
+      cv.addEventListener('pointerdown', e => { rub(e); });
+      cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') rub(e); });
+      cv.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') clearCell(cell); });
+      cv.tabIndex = 0; cv.setAttribute('role', 'button'); cv.setAttribute('aria-label', 'Scratch this spot');
+    }
+    card.addEventListener('pointerdown', e => { if (e.target.tagName === 'CANVAS') e.preventDefault(); });
+    buy.addEventListener('click', () => {
+      if (cur) return;
+      const res = M_.scratch();
+      if (!res) { buyState(); return; }
+      cur = res; left = 9; setTok(); buyState(); spinLabel();
+      card.classList.remove('won', 'jp');
+      card.innerHTML = `<div class="ms-cells">${res.cells.map(k => `<div class="ms-cell" data-sym="${k}"><div class="ms-cellin">${symSVG(k, 40)}</div></div>`).join('')}</div>`;
+      card.querySelectorAll('.ms-cell').forEach(coverCell);
+      smsg.textContent = 'Scratch all 9 spots. Three alike wins!';
+      rev.hidden = false;
+    });
+    rev.addEventListener('click', () => { card.querySelectorAll('.ms-cell').forEach(clearCell); });
+  }
+
+  const SCREENS = { home: showHome, heroes: showHeroes, summon: showSummon, upgrades: showUpgrades, stages: showStages, result: showResult, arcade: showArcade };
   function show(name, mainEl, nav, arg) {
     clearTimers();
     document.querySelectorAll('.ms-sheetwrap,.ms-sumscr').forEach(n => n.remove());
