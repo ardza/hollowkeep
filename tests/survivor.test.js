@@ -1,5 +1,5 @@
 /* Plain node test for js/weapons.js + js/survivor.js.   Run: node tests/survivor.test.js
-   Env: RUNS1 (stage-1 runs, default 200), RUNSN (runs per later stage, default 104: every hero once), WORKERS (default: cpu count), QUICK=1 (fewer runs).
+   Env: RUNS1 (stage-1 runs, default 200), RUNSN (runs per later stage, default 105: every hero once), WORKERS (default: cpu count), QUICK=1 (fewer runs).
    Bots: 'smart' kites, chases piggies and fires its super the moment it is ready; 'nosuper' is the same bot that never does
    (same seeds: all of stage 1, half of each later stage); 'idle'/'idleX' stand still. */
 'use strict';
@@ -35,11 +35,20 @@ function smartMove(R, mem) {
     if (d2 > 120 * 120) continue;
     const d = Math.sqrt(d2) || 1; fx += dx / d * 3 / (d * d); fy += dy / d * 3 / (d * d);
   }
-  for (let i = 0; i < R.fx.length; i++) { // dodge a telegraphed boss dash sideways
-    const F = R.fx[i]; if (F.kind !== 'dash') continue;
-    const c = Math.cos(F.ang), s = Math.sin(F.ang), dx = H.x - F.x, dy = H.y - F.y;
-    const u = dx * c + dy * s, perp = -dx * s + dy * c;
-    if (u > -20 && u < F.len + 40 && Math.abs(perp) < F.w + 30) { const sg = perp >= 0 ? 1 : -1; fx += -s * sg * 0.02; fy += c * sg * 0.02; }
+  for (let i = 0; i < R.fx.length; i++) { // step out of boss telegraphs (v4): head for the nearby spot that is least inside the zone
+    const F = R.fx[i]; if (F.kind !== 'boss') continue;
+    if (RUN.zoneDepth(F, H.x, H.y) + 14 + 12 <= 0) continue;
+    let bx = 0, by = 0, bd = Infinity;
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), dd = RUN.zoneDepth(F, H.x + c * 40, H.y + s * 40);
+      if (dd < bd) { bd = dd; bx = c; by = s; }
+    }
+    fx += bx * 0.02; fy += by * 0.02;
+  }
+  for (let i = 0; i < R.shots.length; i++) { // and out of boss puddles
+    const S = R.shots[i]; if (S.kind !== 'puddle') continue;
+    const dx = H.x - S.x, dy = H.y - S.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    if (d < S.r + 34) { fx += dx / d * 0.01; fy += dy / d * 0.01; }
   }
   const danger = Math.sqrt(fx * fx + fy * fy);
   // gentle circling so we do not run into a wall of spawns forever in one direction
@@ -162,10 +171,12 @@ const GLYPHS = ('molotov grenade shuriken kunai dagger axe spear arrow boomerang
   'fireball iceball lightning plasma laser wind water poison rock lava leaf star moon sun ' +
   'pie donut pizza burger taco cake cereal carrot banana fish egg candy coffee ' +
   'baseball football basketball bowling dice yoyo rubberduck balloon bone skull ghost bat web slime eye tooth ' +
-  'note mic book card coin gem heart rose sock paw potion rocket bomb saw chain feather bubble magnet').split(' ');
+  'note mic book card coin gem heart rose sock paw potion rocket bomb saw chain feather bubble magnet ' +
+  // v4: map gear glyphs and Mykl's
+  'gnome sprinkler soda mannequin lantern satellite steam claw pixel joystick hotsauce cucumber booty').split(' ');
 function sigData() {
   const num = v => typeof v === 'number' && isFinite(v);
-  ok(W.SIGS.length === 104 && W.SIG_EVOS.length === 104, '104 sigs + 104 sig evolutions (' + W.SIGS.length + ', ' + W.SIG_EVOS.length + ')');
+  ok(W.SIGS.length === 105 && W.SIG_EVOS.length === 105, '105 sigs + 105 sig evolutions (' + W.SIGS.length + ', ' + W.SIG_EVOS.length + ')');
   const names = {}, ids = {};
   [].concat(W.WEAPONS, W.EVOLUTIONS, W.PASSIVES).forEach(d => { names[d.name] = d.id; ids[d.id] = 1; });
   C.CHARACTERS.forEach(c => names[W.heroSuper(c.id).name] = 'super ' + c.id);
@@ -270,7 +281,7 @@ function sigData() {
     const sd = W.get(k.startWeapon);
     if (sd) starts[sd.base] = (starts[sd.base] || 0) + 1;
   });
-  ok(C.CHARACTERS.length === 104, '104 heroes');
+  ok(C.CHARACTERS.length === 105, '105 heroes (104 + Mykl)');
   console.log('  signature weapon bases (heroes per base):');
   W.WEAPONS.slice().sort((a, b) => (starts[b.id] || 0) - (starts[a.id] || 0)).forEach(w =>
     console.log('    ' + w.id.padEnd(16) + ' ' + w.kind.padEnd(11) + String(starts[w.id] || 0).padStart(3) + '  ' + W.SIGS.filter(g => g.base === w.id).map(g => g.glyph).join(' ')));
@@ -358,7 +369,7 @@ function soloArena(heroId, setup) {
   });
   ratios.sort((x, y) => x[0] - y[0]);
   const med = ratios[ratios.length >> 1][0];
-  console.log('[sigs] ' + fired + '/104 sigs fired and dealt damage, ' + evolved + '/104 evolved from a chest and dealt damage (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+  console.log('[sigs] ' + fired + '/' + W.SIGS.length + ' sigs fired and dealt damage, ' + evolved + '/' + W.SIG_EVOS.length + ' evolved from a chest and dealt damage (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
   console.log('  solo DPS vs base, balance trim factored out (lv5 and evolved): median ' + med.toFixed(2) + ', lowest ' + ratios.slice(0, 3).map(x => x[1] + ' ' + x[0].toFixed(2)).join(', ') +
     '; highest ' + ratios.slice(-3).map(x => x[1] + ' ' + x[0].toFixed(2)).join(', '));
   ratios.forEach(([r, id]) => ok(r > 0.5 && r < 2, id + ' solo DPS vs base ' + r.toFixed(2)));
@@ -519,7 +530,7 @@ function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.ab
   });
   console.log('[supers] ' + fired + '/' + C.CHARACTERS.length + ' heroes fired a super that dealt damage or healed. mean super dmg at 0:54 by type: ' +
     Object.keys(rows).map(k => k + ' ' + Math.round(rows[k].reduce((a, b) => a + b, 0) / rows[k].length)).join(', '));
-  ok(fired === 104, 'all 104 supers fire');
+  ok(fired === C.CHARACTERS.length && fired === 105, 'all 105 supers fire');
 
   // refusals: pending choice, run over, super already running
   { const R = arena('a_plumbo'); R.pending = 'levelup'; ok(!fire(R), 'no super while a choice is pending'); }
@@ -657,7 +668,7 @@ function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.ab
 
 // ---------- 4. bot runs (parallel) ----------
 const QUICK = !!process.env.QUICK;
-const RUNS1 = +(process.env.RUNS1 || (QUICK ? 40 : 200)), RUNSN = +(process.env.RUNSN || (QUICK ? 12 : 104));
+const RUNS1 = +(process.env.RUNS1 || (QUICK ? 40 : 200)), RUNSN = +(process.env.RUNSN || (QUICK ? 12 : 105));
 // one hero per signature-weapon base (first by id), so every base behaviour is covered by a hero's real start weapon
 const HEROES = W.WEAPONS.map(w => (C.CHARACTERS.filter(c => W.get(W.heroKit(c.id).startWeapon).base === w.id).sort((a, b) => (a.id < b.id ? -1 : 1))[0] || {}).id).filter(Boolean);
 // smart / nosuper bots rotate through ALL heroes (each has its own start weapon now): stage 1 covers all 104 about twice,

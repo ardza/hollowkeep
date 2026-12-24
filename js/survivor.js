@@ -1,5 +1,5 @@
 /* Mashup Mayhem: Survivors - headless, deterministic run engine (no DOM, no sound). See docs/SURVIVOR_SPEC.md, docs/V2_SPEC.md
-   and docs/V3_SPEC.md (signature weapons).
+   docs/V3_SPEC.md (signature weapons) and docs/V4_SPEC.md (unique boss moves, map weapons).
    Hot loops avoid allocations: enemies, shots and gems are pooled constructor objects, collisions use a uniform grid
    (cell 64) centred on the hero.
 
@@ -7,6 +7,8 @@
      create({ seed, heroId, stage, meta, metaValues, recordEvents, heroLevel }) -> R   stage = arena id (or stageIndex); metaValues
        (real bonuses) wins over meta (shop levels 0..5, converted with the shop's per-level values). heroLevel 1..10: +6% damage
        (weapons and super) and +6% max HP per level above 1 (multiplicative). opts.superType overrides the super type (tests).
+       opts.locked: array of weapon / passive ids never offered in level-ups or chests this run (map challenges lock a stage's
+       second map weapon; a locked weapon's evolution is never offered either). The start weapon is never locked.
      step(R, dt)          dt clamped to 1/30; no-op while R.pending or R.over.
      setMove(R, dx, dy)   joystick vector, length clamped to 1.
      setView(R, w, h)     visible world size (CSS px). Spawns appear just outside it; bombs and supers cover it. Default 420x760.
@@ -25,6 +27,8 @@
      Level-ups offer a hero its own sig (never other heroes' sigs) next to the 15 generic weapons. At level 5 with the base's
      evolvesWith passive, a chest evolves it into 'sigevo_<heroId>' (w.id changes, w.base stays the sig id).
      color/glyph/glyph2 are the slot's look (from the weapon definition; glyph '' for generic weapons), copied onto every shot.
+     Map gear (v4): level-ups also offer the stage's own weapons and passive (HK.weapons.stageGear(R.stage)), never another
+     stage's. Map weapons evolve like any weapon (level 5 + evolvesWith passive -> chest). Map passives may raise two stats.
    R.passives[]: { id, level }.   R.boss: the current boss/mini-boss E (null when none), E.name for the HP bar.
    E: id (char/token id), x, y, hp, max, r, size (draw height), speed, dmg, elite, boss, mini, final, tint, hurtT, slowT,
      stunT, knock (knockback timer), shoots, ev (event swarm), straight (>0 = stampede runner), frozen (> 0: frozen solid by a
@@ -49,8 +53,32 @@
      rain        pizza falling onto x,y; z = height, r = splash radius
      mine        banana peel at x,y; maxR = blast radius; armed > 0 while arming
      superbolt   BARRAGE super bolt (sup = true, weapon 'super', id = hero id, color = super color): homing star at x,y heading ang
-     eshot       hostile bullet (hostile = true; boss = true for boss rings; id = shooter id)
-   R.fx[]: { kind:'dash', x, y, ang, len, w, t, life } boss dash telegraphs, and one super record per super use:
+     eshot       hostile bullet (hostile = true; id = shooter id). Boss bullets also have boss = true, move = the boss move id
+                 ('ring' | 'spiral' | 'fan'), glyph = the boss kit's bullet glyph ('' = plain ball), color = kit colour; ang = heading.
+     orb         hostile homing orb from the boss move 'homing' (hostile, boss, move 'homing', glyph, color): x,y, ang = heading,
+                 r = radius. Slow (slower than any hero), turns toward the hero, expires at life (fade out over the last 0.4 s).
+     puddle      hostile ground puddle from the boss move 'trail' (hostile, boss, move 'trail'): x,y, r = radius, elem
+                 ('fire' | 'ice' | 'gas' | 'water'), color. armed > 0 while it is still forming (harmless; draw it faint), then it
+                 hurts a hero standing in it until life (fade out over the last 0.5 s).
+   MAP WEAPON shot kinds (v4: 12 stage-only weapons, see HK.weapons.MAP_WEAPONS). Like sig shots, they carry weapon (slot id),
+   evo, color, glyph, glyph2 from the slot (see each weapon's glyph/glyph2 in js/weapons.js):
+     turret      a sentry standing at x,y (glyph = the sentry, e.g. gnome / mannequin). ang = where it aims (toward its last target),
+                 i = slot-local index, life = lifetime (t counts up; fade the last 0.3 s). armed = seconds to its next shot; it
+                 "kicks" when it fires. It fires ordinary 'projectile' shots of the same weapon from x,y, whose glyph is the
+                 slot's glyph2 (the ammo, e.g. rock / card) and glyph2 ''.
+     trail       a blob of the hero's trail at x,y, radius r, dropped while the hero moves. ang = hero heading at the drop, n = a
+                 per-slot drop counter (consecutive n are neighbours: draw the blobs as one ribbon/snake), fire = true for a
+                 burning trail. Lives life s (fade the last 0.4 s).
+     sweep       a beam turning around the hero: x,y = hero, ang = its angle now, len, wid, vang = turn speed (rad/s, sign =
+                 direction), i/n = jet index / jets. life 1e9 for a permanent sprinkler, else it sweeps for life s.
+     ricochet    a projectile bouncing off the view edges: x,y, vx,vy, ang = spin angle, r, n = bounces left. When fire = true
+                 (hot stones) every wall bounce leaves a short 'zone' fire puddle.
+     geyser      an eruption at x,y with radius r. armed > 0 = telegraph (bubbling ground, seconds left), then it erupts: z = the
+                 column height (px, falls back to 0), foes inside are launched (E.lift). maxR > 0: it lingers as a cloud of radius
+                 maxR until life (steam), ticking damage.
+     tether      a beam from the hero (x,y) to a foe at tx,ty (updated every step); target = the foe. i/n = link index / links,
+                 life (snaps at life or when the foe dies / gets too far). vang > 0: it reels the foe in (claw).
+   R.fx[]: boss move records ({ kind:'boss', ... } below) and one super record per super use:
      { kind:'super', type, x, y, t, life, r, color, name, heroId, follow, maxR, ring, n, pts, pull, blastR, r0, w, h }
      t runs 0 -> life (the record is removed at life). follow = true: the engine keeps x,y on the hero every step.
      nova     x,y = where it fired. r = shockwave radius, grows to maxR (reaches past every screen corner) in ~0.55 s; fade after.
@@ -71,14 +99,61 @@
               explodes: r = blastR (190), a 'boom' event fires; fade until life (1.8 s).
      bubble   follow. r = bubble radius (74) around the hero for life (5 s): invulnerable, foes touching it are hurt and pushed out.
               ring = the opening pop shockwave radius, grows to maxR in the first 0.35 s.
+   BOSS MOVES (v4, docs/V4_SPEC.md). HK.run.BOSS_KITS[charId] = { moves: [move ids in rotation order], names: { moveId: 'Themed
+     Name' }, sig: moveId, p2: moveId | null (finals: unlocked below 50% HP, also the last entry of moves), elem ('fire' | 'ice' |
+     'gas': breath / trail flavour), glyph (bullet glyph, from the worldart glyph list), minion (summon token id), color }.
+     HK.run.BOSS_MOVES[moveId] = { id, tell (s), dmg (x boss dmg) }. 16 moves: charge leap slam ring spiral fan homing summon blink
+     breath trail shield pull sweep meteor clone. A boss walks at the hero for a gap (shorter as its HP drops), then plays the next
+     move of its rotation (signature first; never the same move twice in a row). Every move telegraphs (phase 'tell', 0.6-1.2 s)
+     and then resolves (phase 'hit'). Damage is resolved against the exact geometry of the record (HK.run.zoneDepth(f, x, y) =
+     how deep x,y is inside the danger zone, <= 0 outside), so a hero whose body is outside the drawn zone takes nothing.
+     E extras (bosses): mv (current move id, '' while walking), mvPh (0 walking, 1 tell, 2 hit), shieldT (> 0: the shield move:
+       draw a bubble; it takes 80% less damage), air (0..1: mid-leap height: draw it raised, with its shadow at x,y), vanish (> 0:
+       blinked out: draw a smoke puff / nothing at x,y), p2 (true: a final boss in phase 2: angrier tint). E.decoy = true: a
+       'clone' copy (draw exactly like the boss, maybe a faint shimmer; 8% HP, not R.boss, no HP bar). E.summ = true: a summoned
+       minion (E.ev too). Any E: lift > 0 = launched by a geyser (draw raised by about sin(PI * lift / 0.6) * 30 px).
+     R.hero.slowT > 0: chilled by an ice breath (slowF = share of speed lost): draw frosty.
+   R.fx boss records, one per move use (created when it starts, removed at life):
+     { kind:'boss', move, name (themed move name), id (boss char id), e (boss uid), color (kit colour), elem ('' | 'fire' | 'ice' |
+       'gas'), phase: 'tell' | 'hit' (flips when t >= tell), t (0 -> life), tell, life, x, y, ang, r, w, len, n, pts
+       (Float32Array x0,y0,x1,y1... or null), sx, sy, a0, sweep, at, follow (true: the engine keeps x,y on the boss every step) }
+     Telegraph progress = t / tell (pulse harder as it nears 1); impact progress = (t - tell) / (life - tell).
+     charge   a lane from x,y along ang, length len, full width w. At tell the boss dashes down it (contact hurts double).
+     leap     x,y = landing circle (radius r) where the hero stood; sx,sy = take-off point. During the tell the boss arcs from sx,sy
+              to x,y (E.air); the shockwave hits inside r at tell.
+     slam     follow. A ground-pound circle of radius r around the boss; hits at tell.
+     ring     follow. n bullet lanes from x,y: lane k at ang + k * 2PI / n (lane 0 points at the hero). At tell n 'eshot' bullets
+              fly out along them; r = their reach (they expire there).
+     spiral   follow. n arms; ang = arm 0's angle now (arm k at ang + k * 2PI / n), turning at sweep rad/s. During hit each arm
+              streams 'eshot' bullets; r = their reach. The boss is rooted.
+     fan      x,y = the boss when it aimed. n bullets spread evenly over the total angle w, centred on ang; r = reach.
+     homing   follow. At tell n 'orb' shots pop out around the boss; r = how far they can chase before they expire.
+     summon   pts = n spawn markers around the boss, r = marker radius. At tell minions rise there (E.summ; harmless for 0.6 s).
+     blink    sx,sy = where the boss vanished (E.vanish during the tell), x,y = where it reappears (beside the hero). At tell it
+              appears and swipes a cone: apex x,y, centre angle ang, half-angle w, radius len.
+     breath   follow. A cone from x,y along ang (fixed for the move), half-angle w, length len, elem fire / ice / gas. Hurts during
+              the whole hit phase; ice also slows the hero.
+     trail    follow. r = puddle radius. During hit (life - tell s) the boss walks fast and drops 'puddle' shots behind it.
+     shield   follow. r = pulse radius. During hit E.shieldT > 0 and the bubble pulses (hurts inside r) at tell and every 0.6 s;
+              each pulse is a 'bossimpact' event.
+     pull     x,y = the boss (rooted). During hit the hero is dragged toward x,y while within len (draw wind lines); at t = at
+              (just before life) the boss chomps: a circle of radius r (draw it as the warning during the whole hit phase).
+     sweep    x,y = the boss (rooted). A laser of length len, width w. a0 = start angle, sweep = signed total angle (~140 deg);
+              ang = the beam angle now (a0 during the tell; turns to a0 + sweep during hit). Draw the wedge during the tell.
+     meteor   pts = n impact centres (one on the hero), r = impact radius; all land at tell.
+     clone    pts = 2 spawn markers, r = marker radius; at tell 2 decoys (E.decoy) appear there.
    R.gems[]: { x, y, v, size 1|2|3, fly, merged }.  R.pickups[]: { kind:'chest'|'magnet'|'heal'|'bomb'|'coin', x, y, v }.
    Events (R.recordEvents; drain with R.events.splice(0)), each { type, ... }. Floods (hit, kill, pickup, boom) stop at 400 per
      drain; rare important ones (banners, boss/piggy kills, herohit, super booms) always get through: hit{x,y,dmg,crit,weapon ('super' for supers)},
      kill{x,y,id,elite,boss}, levelup{level}, pickup{kind,x,y,v}, chest, bosswarn{name,final}, bossspawn{name,id,final},
-     herohit{dmg,x,y}, revive{x,y}, evolve{id,from}, swarm{text,kind,id}, boom{x,y,r,weapon}, over{won},
+     herohit{dmg,x,y,src ('contact' | 'boss' | 'shot' | 'boss:<move id>')}, revive{x,y}, evolve{id,from}, swarm{text,kind,id}, boom{x,y,r,weapon}, over{won},
      superReady, super{super (type), x, y, name, color}, superEnd{super}, combo{n, gold} (at 100/250/500/1000 in every streak;
      gold 3/8/20/50 is paid once per run per milestone, repeats say gold 0), comboEnd{n}, piggy{x,y} (spawned),
      piggyEscape{x,y}, piggyLoot{x,y,coins,gold} (killed: 22-30 coin pickups of value 1 + a chest burst out around x,y).
+     Boss moves (v4): bossmove{id (move id), name (themed move name), x, y, boss (E.uid), charId, sig (true for its signature
+     move)} when a move starts (pop the name over the boss, e.g. "MAZE QUAKE!"); bossphase{name (boss name), boss (uid), charId,
+     move (the unlocked move id), moveName} when a final boss drops below 50% HP ("PHASE 2!"); bossimpact{move, x, y, r, boss}
+     when a move lands an impact (leap, slam, blink swipe, meteor (one per circle), pull chomp, shield pulse): debris / shake.
    Supers: damage is a multiple of D = 50 * enemy HP scale at the current minute * rarity power * hero level * (1 + might), so a
      super one-shots ordinary foes at any minute; bosses take half, and at most 8% of their max HP per super.
      Charge: +1/160 per second, + a little per kill (less as the kill rate climbs), elites 5%, mini-boss 35%, boss 50%,
@@ -86,7 +161,11 @@
    Piggy Bandit (token 'piggy'): at 1:30, 4:30, 7:30 and a 15% chance per swarm event. Spawns inside the view near its edge,
      flees with a zig-zag (slows down once it is far), never hurts, escapes after 20 s.
    R.result (when over): { won, quit, time, kills, level, gold, heroId, stage, weapons:[{id,base,name,level,evo,dmg}], passives,
-     supersUsed, piggies, piggyEscapes, comboBest, evolutions, minibossKills, superDmg, superKills, heroLevel }. */
+     supersUsed, piggies, piggyEscapes, comboBest, evolutions, minibossKills, superDmg, superKills, heroLevel,
+     v4 (map challenges): dmgTaken (rounded), healed (rounded), bossFights: [{ id (boss char id), slot (0, 1 = mini-bosses,
+     2 = final), spawnT, killT (-1 if not killed) }] (one per boss that spawned, in order), mapPicks: [ids of map-only weapons
+     and passives taken this run (each once)], mapEvolved: [ids of map evolutions obtained], noHitBest (longest stretch in
+     seconds without taking damage, including the stretch running at the end), chests (chests opened) }. */
 (function (root) {
   'use strict';
   const HK = (root.HK = root.HK || {});
@@ -149,6 +228,77 @@
     { t: MINI_T[1], kind: "mini", hp: 4600, dmg: 17, speed: 58, size: 112, xp: 120 },
     { t: BOSS_T, kind: "final", hp: 31000, dmg: 22, speed: 60, size: 140, xp: 200 }
   ];
+  // ---------------------------------------------------------------- boss moves (v4)
+  // tell = telegraph seconds (0.6-1.2); dmg = multiple of the boss's dmg per hit (bullets: per bullet);
+  // walkTell / walkHit = walk speed multiplier during each phase (0 = rooted). src = the hurtHero source tag.
+  const BOSS_MOVES = {
+    charge: { tell: 0.9, dmg: 1.6, walkTell: 0, walkHit: 0 },
+    leap: { tell: 1.1, dmg: 1.5, walkTell: 0, walkHit: 0 },
+    slam: { tell: 1.0, dmg: 1.4, walkTell: 0, walkHit: 0 },
+    ring: { tell: 0.8, dmg: 0.6, walkTell: 0, walkHit: 0.3 },
+    spiral: { tell: 0.9, dmg: 0.5, walkTell: 0, walkHit: 0 },
+    fan: { tell: 0.8, dmg: 0.6, walkTell: 0, walkHit: 0.3 },
+    homing: { tell: 0.8, dmg: 0.8, walkTell: 0.3, walkHit: 0.5 },
+    summon: { tell: 0.9, dmg: 1, walkTell: 0.3, walkHit: 0.3 },
+    blink: { tell: 0.9, dmg: 1.4, walkTell: 0, walkHit: 0 },
+    breath: { tell: 1.0, dmg: 0.55, walkTell: 0, walkHit: 0 },
+    trail: { tell: 0.7, dmg: 0.45, walkTell: 0.5, walkHit: 1.35 },
+    shield: { tell: 0.7, dmg: 0.8, walkTell: 0.3, walkHit: 0.45 },
+    pull: { tell: 0.8, dmg: 1.6, walkTell: 0, walkHit: 0 },
+    sweep: { tell: 1.0, dmg: 1.1, walkTell: 0, walkHit: 0 },
+    meteor: { tell: 1.1, dmg: 1.2, walkTell: 0.5, walkHit: 0.5 },
+    clone: { tell: 0.9, dmg: 0.6, walkTell: 0.4, walkHit: 0.4 }
+  };
+  Object.keys(BOSS_MOVES).forEach(id => { BOSS_MOVES[id].id = id; BOSS_MOVES[id].src = 'boss:' + id; });
+  // hand-written kits: moves rotate (signature first, never the same twice in a row); finals unlock p2 below 50% HP.
+  // Within a stage no two bosses share a signature, and any two share at most one move.
+  const BK = (moves, names, sig, o) => Object.assign({ moves, names, sig, p2: null, elem: 'fire', glyph: '', minion: 'imp', color: '#ff6b3d' }, o || {});
+  const BOSS_KITS = {
+    // stage 1: cul_de_sac
+    b_minnowtaur: BK(['charge', 'slam', 'fan'], { charge: 'Labyrinth Bull Rush', slam: 'Maze Quake', fan: 'Horn Toss' }, 'charge',
+      { glyph: 'tooth', color: '#c0532a' }),
+    a_speedhog: BK(['blink', 'trail', 'ring'], { blink: 'Gotta-Blink-Fast Swipe', trail: 'Burnt Rubber Skid Marks', ring: 'Ring Spill Panic' }, 'blink',
+      { elem: 'fire', glyph: 'coin', color: '#2f7bff' }),
+    b_fairy_godmum: BK(['spiral', 'meteor', 'shield', 'summon'], { spiral: 'Glass Slipper Spiral', meteor: 'Pumpkin Bombs', shield: 'Bibbidi-Barrier',
+      summon: 'Midnight Mice Coachmen' }, 'spiral', { p2: 'summon', glyph: 'star', minion: 'pip', color: '#a98bff' }),
+    // stage 2: food_court
+    a_subpar_zero: BK(['breath', 'fan', 'blink'], { breath: 'Brain Freeze Breath', fan: 'Ice Ball Fan', blink: 'Cold Shoulder Blink' }, 'breath',
+      { elem: 'ice', glyph: 'iceball', color: '#6fd3ff' }),
+    b_robocopier: BK(['clone', 'sweep', 'ring'], { clone: 'Photocopied Precinct', sweep: 'Toner Laser Sweep', ring: 'Paper Jam Spray' }, 'clone',
+      { glyph: 'card', color: '#9aa4b0' }),
+    a_gokoo: BK(['sweep', 'charge', 'homing', 'leap'], { sweep: 'Ka-Meal-Ha-Meal Wave', charge: 'Instant Lunch-Port Tackle', homing: 'Spirit Snack Bombs',
+      leap: 'Over-Nine-Thousand Belly Flop' }, 'sweep', { p2: 'leap', glyph: 'donut', color: '#ffb52e' }),
+    // stage 3: haunted_mall
+    b_jawsome: BK(['blink', 'charge', 'trail'], { blink: 'Dun-Dun Land Ambush', charge: 'Feeding Frenzy Rush', trail: 'Chum Slick' }, 'blink',
+      { elem: 'gas', color: '#7f8fa0' }),
+    a_vegetable_prince: BK(['meteor', 'fan', 'leap'], { meteor: 'Big Bang Brussels Sprouts', fan: 'Garlic Gun Volley', leap: 'Prince of All Salads Pounce' }, 'meteor',
+      { glyph: 'carrot', color: '#3d6bff' }),
+    b_xeno_queen: BK(['summon', 'spiral', 'pull', 'trail'], { summon: 'Hive Daycare Drop-Off', spiral: 'Acid Spit Spiral', pull: 'Tail-Whip Reel-In',
+      trail: 'Acid Blood Puddles' }, 'summon', { p2: 'trail', elem: 'gas', glyph: 'slime', minion: 'imp', color: '#5fd35f' }),
+    // stage 4: space_dump
+    a_king_browser: BK(['breath', 'slam', 'shield'], { breath: 'Castle-Toast Fire Breath', slam: 'Shell Stomp Quake', shield: 'Spiked Shell Spin' }, 'breath',
+      { elem: 'fire', color: '#ff5a1a' }),
+    b_captain_smirk: BK(['sweep', 'summon', 'ring'], { sweep: 'Phaser Set to Smug', summon: 'Red Shirt Reinforcements', ring: 'Dramatic... Pause... Burst' }, 'sweep',
+      { glyph: 'star', minion: 'skelly', color: '#e8c547' }),
+    a_seffy_roast: BK(['meteor', 'blink', 'fan', 'clone'], { meteor: 'Supernova (Abridged)', blink: 'Nine-Foot Lunge', fan: 'One-Winged Feather Fan',
+      clone: 'Reunion Tour Doubles' }, 'meteor', { p2: 'clone', glyph: 'feather', color: '#b9b9ff' }),
+    // stage 5: volcano_spa
+    b_prey_dator: BK(['homing', 'blink', 'pull'], { homing: 'Three-Dot Shoulder Cannon', blink: 'Cloaked Pounce', pull: 'Trophy Net Reel-In' }, 'homing',
+      { glyph: 'plasma', color: '#ff3b30' }),
+    a_incredible_bulk: BK(['leap', 'slam', 'meteor'], { leap: 'Gamma Cannonball Leap', slam: 'Stretchy-Pants Quake', meteor: 'Boulder Juggling' }, 'leap',
+      { glyph: 'rock', color: '#5bd16a' }),
+    b_yodel: BK(['pull', 'clone', 'spiral', 'sweep'], { pull: 'Swamp Force Pull, This Is', clone: 'Mind Trick Doubles', spiral: 'Wise Little Spiral',
+      sweep: 'Lightblade Tantrum' }, 'pull', { p2: 'sweep', glyph: 'leaf', color: '#7cff6b' }),
+    // stage 6: retro_arcade
+    b_medusa: BK(['sweep', 'breath', 'fan'], { sweep: 'Stone-Cold Stare', breath: 'Extra-Hold Hairspray', fan: 'Snake Hair Spit' }, 'sweep',
+      { elem: 'gas', glyph: 'poison', color: '#9be05a' }),
+    b_spook_sweepers: BK(['pull', 'trail', 'summon'], { pull: 'Proton Vacuum Pack', trail: 'Ecto-Slime Trail', summon: 'Containment Breach' }, 'pull',
+      { elem: 'gas', minion: 'pip', color: '#7dff9b' }),
+    b_doc_flux: BK(['meteor', 'clone', 'ring', 'charge'], { meteor: 'Great Scott Lightning', clone: 'Time-Paradox Doubles', ring: 'Flux Capacitor Burst',
+      charge: '88 MPH Drive-By' }, 'meteor', { p2: 'charge', glyph: 'lightning', color: '#f5b041' })
+  };
+  const DEFAULT_KIT = BK(['charge', 'ring', 'slam'], { charge: 'Charge', ring: 'Bullet Ring', slam: 'Ground Pound' }, 'charge');
+  const kitOf = id => BOSS_KITS[id] || DEFAULT_KIT;
   const hpScale = m => HP_K * (1 + 0.35 * m + 0.11 * m * m + (m > 6 ? 0.85 * (m - 6) * (m - 6) : 0));
   const dmgScale = m => DMG_K * (1 + 0.3 * m);
   const stageRamp = m => Math.min(1, 0.2 + 0.12 * m);
@@ -172,7 +322,8 @@
     if (poolCache[idx]) return poolCache[idx];
     const chars = (HK.cards && HK.cards.CHARACTERS) || [];
     const sid = STAGE_IDS[idx] || 'x';
-    const EXCL = { b_mini_yuns: 1, b_fluffle_tribs: 1, b_stormtroopsies: 1, a_background_ninjas: 1, a_pixel_pests: 1 };
+    // b_mykl (v4 hero) is excluded so adding him changes no stage's foes or bosses (the V4 boss table is fixed)
+    const EXCL = { b_mini_yuns: 1, b_fluffle_tribs: 1, b_stormtroopsies: 1, a_background_ninjas: 1, a_pixel_pests: 1, b_mykl: 1 };
     const by = r => chars.filter(c => c.rarity === r && !EXCL[c.id]).sort((a, b) => hash(sid + a.id) - hash(sid + b.id));
     const byG = r => chars.filter(c => c.rarity === r && !EXCL[c.id]).sort((a, b) => hash(a.id) - hash(b.id)); // global order
     const shooter = c => c.role === 'ranged' || c.role === 'siege';
@@ -223,21 +374,24 @@
       t: 0, over: false, won: false, quit: false,
       hero: { id: heroId, x: 0, y: 0, hp: kit.hp, max: kit.hp, speed: kit.speed, face: 1, dirX: 1, dirY: 0, mx: 0, my: 0, moving: false,
         level: 1, xp: 0, xpNext: xpFor(1), inv: { t: 0 }, kills: 0, gold: 0, revives: 0, r: HERO_R, hurtT: 0,
-        superCharge: 0, superReady: false, shieldT: 0, dashing: false },
+        superCharge: 0, superReady: false, shieldT: 0, dashing: false, slowT: 0, slowF: 0 },
       weapons: [], passives: [], enemies: [], shots: [], gems: [], pickups: [], fx: [], events: [], recordEvents: !!opts.recordEvents,
       pending: null, choices: [], levelQueue: 0, chestQueue: 0, boss: null, wave: 0, eventText: null,
       stats: { kills: 0, dmgByWeapon: {}, timeAlive: 0, dmgTaken: 0, healed: 0, picks: {}, bossKills: [], evolutions: 0, minibossKills: 0, superKills: 0,
-        piggySpawns: 0, piggies: 0, piggyEscapes: 0, superFirst: -1 }, result: null,
+        piggySpawns: 0, piggies: 0, piggyEscapes: 0, superFirst: -1,
+        bossFights: [], mapPicks: [], mapEvolved: [], noHitBest: 0, chests: 0 }, result: null,
+      locked: {},
       view: { w: 420, h: 760 },
       // internals
       _uid: 1, _spawnAcc: 3, _bossIdx: 0, _evIdx: 0, _warned: 0, _finalSpawned: false, _finalDead: false, _mergeT: 0,
-      _sup: null, _stamp: 0, _supD: 0, _supBoss: 0, _comboIdx: 0, _comboPaid: 0, _pigIdx: 0,
+      _sup: null, _stamp: 0, _supD: 0, _supBoss: 0, _comboIdx: 0, _comboPaid: 0, _pigIdx: 0, _hitAt: 0,
       // pseudo weapon slot for super damage (hit events say weapon 'super'; stats.dmgByWeapon.super)
-      _supW: { id: 'super', base: 'super', level: 1, dmgDealt: 0, kind: 'super', evo: false, slot: SUP_SLOT, cdT: 0, tickT: 0, gen: 0, ang: 0, e: null, color: '', glyph: '', glyph2: '' },
+      _supW: { id: 'super', base: 'super', level: 1, dmgDealt: 0, kind: 'super', evo: false, slot: SUP_SLOT, cdT: 0, tickT: 0, gen: 0, ang: 0, e: null, color: '', glyph: '', glyph2: '', lx: 0, ly: 0, seq: 0 },
       _epool: [], _spool: [], _gpool: [], _bigs: [],
       _head: new Int32Array(GSIZE), _next: new Int32Array(1024), _ox: 0, _oy: 0,
       _q: new Int32Array(1024), _q2: new Int32Array(1024), _qd: new Float32Array(1024), _hit: new Int32Array(32)
     };
+    if (Array.isArray(opts.locked)) opts.locked.forEach(id => { if (id !== kit.startWeapon) R.locked[id] = 1; });
     recompute(R);
     R.hero.hp = R.hero.max;
     R.hero.revives = Math.round(R.st.revive);
@@ -254,7 +408,7 @@
   function recompute(R) {
     const st = R.st, b = R.base;
     STATS.forEach(k => { st[k] = b[k]; });
-    R.passives.forEach(p => { const d = WD().get(p.id); if (d) st[d.stat] += d.perLevel * p.level; });
+    R.passives.forEach(p => { const d = WD().get(p.id); if (d) { st[d.stat] += d.perLevel * p.level; if (d.stat2) st[d.stat2] += d.perLevel2 * p.level; } });
     const H = R.hero, oldMax = H.max;
     H.max = Math.round((R.kit.hp + st.maxhp) * R.lvlHp);
     if (H.max > oldMax) H.hp += H.max - oldMax;
@@ -273,7 +427,7 @@
     e.crit = s.crit || 0;
     w.e = e;
     w.gen++;
-    if (w.kind === 'orbit' || w.kind === 'aura' || w.kind === 'summon') w.cdT = 0;
+    if (w.kind === 'orbit' || w.kind === 'aura' || w.kind === 'summon' || (w.kind === 'sweep' && e.permanent)) w.cdT = 0;
   }
   // projectiles to fire this volley (fractional amount = chance of one more)
   function countFor(R, e, persistent) {
@@ -285,7 +439,7 @@
   function addWeapon(R, id) {
     const d = WD().get(id);
     const w = { id, base: d.from || id, level: 1, dmgDealt: 0, kind: d.kind, evo: !!d.evo, slot: R.weapons.length, cdT: 0.4, tickT: 0, gen: 0, ang: 0, e: null,
-      color: '', glyph: '', glyph2: '' };
+      color: '', glyph: '', glyph2: '', lx: R.hero.x + 1e4, ly: R.hero.y, seq: 0 };
     slotLook(w, d);
     R.weapons.push(w);
     slotEff(R, w);
@@ -305,6 +459,10 @@
     this.elite = false; this.boss = false; this.mini = false; this.final = false; this.straight = 0.5; this.sdx = 0.5; this.sdy = 0.5; this.ev = false;
     this.ai = 0; this.aiT = 0.5; this.shootT = 0.5; this.shoots = 0; this.sumT = 0.5; this.dashX = 0.5; this.dashY = 0.5; this.cell = -1; this.spdMul = 0.5;
     this.frozen = 0.5; this.piggy = false; this.life = 0.5; this.zig = 0.5;
+    // v4 boss moves (see the header) + geyser launch
+    this.kit = null; this.mv = ''; this.mvPh = 0; this.mvT = 0.5; this.mvK = 0.5; this.mvA = 0.5; this.mvN = 0; this.mvLast = -1; this.mvNext = -1;
+    this.fxr = null; this.ord = new Int8Array(8); this.ordN = 0; this.ordI = 0; this.shieldT = 0.5; this.air = 0.5; this.vanish = 0.5; this.p2 = false;
+    this.decoy = false; this.summ = false; this.lift = 0.5; this.bslot = -1;
   }
   function Shot() {
     this.hits = []; this.pts = new Float32Array(40); this.kind = ''; this.w = null; this.weapon = null; this.slot = -1; this.gen = 0;
@@ -312,7 +470,7 @@
     this.ang = 0.5; this.len = 0.5; this.wid = 0.5; this.z = 0.5; this.sx = 0.5; this.sy = 0.5; this.tx = 0.5; this.ty = 0.5; this.n = 0; this.i = 0;
     this.target = null; this.tu = 0; this.rt = 0.5; this.tickT = 0.5; this.delay = 0.5; this.armed = 0.5; this.hostile = false; this.color = '';
     this.evo = false; this.boss = false; this.id = null; this.fire = false; this.done = false; this.phase = 0; this.rPrev = 0.5; this.maxR = 0.5; this.vang = 0.5;
-    this.sup = false; this.glyph = ''; this.glyph2 = '';
+    this.sup = false; this.glyph = ''; this.glyph2 = ''; this.move = ''; this.elem = '';
   }
   function Pickup() { this.kind = ''; this.x = 0.5; this.y = 0.5; this.v = 0.5; this.t = 0.5; }
   function Gem() { this.x = 0.5; this.y = 0.5; this.v = 0.5; this.size = 1; this.fly = 0.5; this.merged = 0; this.t = 0.5; }
@@ -323,6 +481,8 @@
     E.elite = false; E.boss = false; E.mini = false; E.final = false; E.straight = 0; E.sdx = 0; E.sdy = 0; E.tint = null; E.ev = false;
     E.ai = 0; E.aiT = 0; E.shootT = 0; E.shoots = 0; E.sumT = 0; E.dashX = 0; E.dashY = 0; E.name = null; E.cell = -1; E.spdMul = 1;
     E.frozen = 0; E.piggy = false; E.life = 0; E.zig = 0;
+    E.kit = null; E.mv = ''; E.mvPh = 0; E.mvT = 0; E.mvK = 0; E.mvA = 0; E.mvN = 0; E.mvLast = -1; E.mvNext = -1; E.fxr = null; E.ordN = 0; E.ordI = 0;
+    E.shieldT = 0; E.air = 0; E.vanish = 0; E.p2 = false; E.decoy = false; E.summ = false; E.lift = 0; E.bslot = -1;
     E.wcd.fill(-1);
     return E;
   }
@@ -333,7 +493,7 @@
     S.ang = 0; S.len = 0; S.wid = 0; S.z = 0; S.sx = 0; S.sy = 0; S.tx = 0; S.ty = 0; S.n = 0; S.i = 0; S.target = null; S.tu = 0;
     S.rt = 0; S.tickT = 0; S.delay = 0; S.armed = 0; S.hostile = false; S.color = w ? w.color : ''; S.glyph = w ? w.glyph : ''; S.glyph2 = w ? w.glyph2 : '';
     S.evo = w ? w.evo : false; S.boss = false; S.id = null; S.fire = false; S.done = false; S.phase = 0; S.rPrev = 0; S.maxR = 0; S.vang = 0;
-    S.sup = false; S.hits.length = 0;
+    S.sup = false; S.move = ''; S.elem = ''; S.hits.length = 0;
     if (R.shots.length >= MAXS) { S.life = 0; S.w = null; }
     R.shots.push(S);
     return S;
@@ -426,6 +586,7 @@
   function hitEnemy(R, E, base, w, nx, ny, knock, critBonus) {
     if (E.dead) return 0;
     if (R.rageT > 0 && w && w.slot < SUP_SLOT) base *= RAGE_DMG;
+    if (E.shieldT > 0) base *= 0.2; // boss 'shield' move
     let d = base * (0.9 + 0.2 * rnd(R)), crit = false;
     if (rnd(R) < R.crit + (critBonus || 0)) { d *= 2; crit = true; }
     d = Math.max(1, Math.round(d));
@@ -465,6 +626,8 @@
   function killEnemy(R, E, drops) {
     if (E.dead) return;
     E.dead = true;
+    if (E.fxr) { E.fxr.life = E.fxr.t; E.fxr = null; } // a dead boss's telegraph goes away
+    if (E.bslot >= 0 && R.stats.bossFights[E.bslot]) R.stats.bossFights[E.bslot].killT = Math.round(R.t * 10) / 10;
     if (!drops) return;
     const H = R.hero;
     H.kills++; R.stats.kills++;
@@ -517,8 +680,10 @@
     const d = Math.max(1, Math.round((R.rageT > 0 ? dmg * RAGE_TAKEN : dmg) - R.st.armor));
     H.hp -= d; H.inv.t = INV_T; H.hurtT = 0.25;
     R.stats.dmgTaken += d; R.stats.lastHit = src || 'contact';
+    if (R.t - R._hitAt > R.stats.noHitBest) R.stats.noHitBest = R.t - R._hitAt;
+    R._hitAt = R.t;
     addCharge(R, d / H.max * CHARGE_HURT);
-    ev(R, { type: 'herohit', dmg: d, x: H.x, y: H.y }, 1);
+    ev(R, { type: 'herohit', dmg: d, x: H.x, y: H.y, src: src || 'contact' }, 1);
     if (H.hp <= 0) {
       if (H.revives > 0) {
         H.revives--; H.hp = Math.round(H.max * 0.5); H.inv.t = 2.5;
@@ -642,6 +807,9 @@
     E.x = _pt.x; E.y = _pt.y; E.boss = true; E.mini = B.kind === 'mini'; E.final = B.kind === 'final';
     const rp = stageRamp(R.t / 60); E.hp = E.max = B.hp * (1 + (R.S.hp - 1) * rp); E.dmg = B.dmg * (1 + (R.S.dmg - 1) * rp); E.speed = B.speed * R.S.speed; E.size = B.size; E.r = E.size / 3; E.xp = B.xp;
     E.ai = 0; E.aiT = 3; E.shootT = 3; E.sumT = 10; E.tint = E.final ? '#ff3b3b' : '#ff9f1c';
+    initBoss(R, E);
+    E.bslot = R.stats.bossFights.length;
+    R.stats.bossFights.push({ id: E.id, slot: R._bossIdx, spawnT: Math.round(R.t * 10) / 10, killT: -1 });
     R.enemies.push(E);
     R.boss = E;
     if (E.final) R._finalSpawned = true;
@@ -681,7 +849,7 @@
     const H = R.hero, en = R.enemies, head = R._head, next = R._next;
     const hw = R.view.w / 2 + 320, hh = R.view.h / 2 + 320;
     const kd = Math.exp(-9 * dt);
-    let cMax = 0, cSum = 0, cBoss = false;
+    let cMax = 0, cSum = 0, cSrc = 'contact';
     for (let i = 0; i < en.length; i++) {
       const E = en[i];
       if (E.dead) continue;
@@ -690,6 +858,8 @@
       if (E.knock > 0) E.knock -= dt;
       if (E.slowT > 0) { E.slowT -= dt; if (E.slowT <= 0) E.slowF = 0; }
       if (E.frozen > 0) E.frozen -= dt;
+      if (E.lift > 0) E.lift -= dt;
+      if (E.decoy) { E.life -= dt; if (E.life <= 0) { killEnemy(R, E, false); continue; } }
       let dx = H.x - E.x, dy = H.y - E.y;
       const d2 = dx * dx + dy * dy, d = Math.sqrt(d2) || 1;
       let vx = 0, vy = 0;
@@ -711,8 +881,7 @@
         vx = E.sdx * E.speed; vy = E.sdy * E.speed;
         if (E.straight <= 0) { killEnemy(R, E, false); continue; }
       } else if (E.boss) {
-        if (E.ai === 2) { vx = E.dashX; vy = E.dashY; }
-        else if (E.ai === 0) { const s = E.speed * (E.spdMul || 1) * (1 - E.slowF); vx = dx / d * s; vy = dy / d * s; }
+        vx = E.dashX; vy = E.dashY; // bossAI sets the velocity (walk, rooted or dash)
       } else if (E.piggy) { // flee from the hero with a zig-zag; slows to a trot once it feels safe
         E.life -= dt;
         if (E.life <= 0) { piggyEscape(R, E); continue; }
@@ -753,9 +922,10 @@
       // touching the hero
       const cx = H.x - E.x, cy = H.y - E.y, cr = E.r + HERO_R - 2;
       if (cx * cx + cy * cy < cr * cr) {
-        if (E.atkT <= 0 && E.frozen <= 0 && !E.piggy) {
-          const ed = E.boss ? E.dmg * (E.spdMul > 1 ? E.spdMul : 1) * (E.ai === 2 ? 2 : 1) : E.dmg; // dashes hit twice as hard
-          if (ed > cMax) { cMax = ed; cBoss = E.boss; }
+        if (E.atkT <= 0 && E.frozen <= 0 && !E.piggy && E.air <= 0 && E.vanish <= 0) {
+          const chg = E.boss && E.mv === 'charge' && E.mvPh === 2;
+          const ed = E.boss ? E.dmg * (E.spdMul > 1 ? E.spdMul : 1) * (chg ? BOSS_MOVES.charge.dmg : 1) : E.dmg; // charges hit harder
+          if (ed > cMax) { cMax = ed; cSrc = chg ? BOSS_MOVES.charge.src : E.boss ? 'boss' : E.summ ? BOSS_MOVES.summon.src : E.decoy ? BOSS_MOVES.clone.src : 'contact'; }
           cSum += ed;
           if (H.inv.t <= 0) E.atkT = 0.5;
         }
@@ -768,44 +938,309 @@
         viewEdgePoint(R, _pt); E.x = _pt.x; E.y = _pt.y; E.kx = E.ky = 0;
       }
     }
-    if (cMax > 0 && H.inv.t <= 0) hurtHero(R, Math.min(cMax * 1.6, cMax + 0.12 * (cSum - cMax)), cBoss ? 'boss' : 'contact');
+    if (cMax > 0 && H.inv.t <= 0) hurtHero(R, Math.min(cMax * 1.6, cMax + 0.12 * (cSum - cMax)), cSrc);
+  }
+  // ---------------------------------------------------------------- boss moves (v4)
+  // A boss walks at the hero for a gap, then plays a move: telegraph (E.mvPh 1, record phase 'tell'), then resolve (E.mvPh 2,
+  // 'hit'). Damage always goes through zoneDepth(record, hero) so the drawn telegraph is exactly what hurts.
+  function angNorm(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }
+  // distance from (px,py) to the segment a + u * (c,s), u in [0, len]
+  function segDist(px, py, ax, ay, c, s, len) {
+    const dx = px - ax, dy = py - ay; let u = dx * c + dy * s; u = u < 0 ? 0 : u > len ? len : u;
+    const ex = dx - c * u, ey = dy - s * u; return Math.sqrt(ex * ex + ey * ey);
+  }
+  // depth of x,y inside a cone (apex ax,ay, axis ang, half-angle w, radius len); <= 0 outside
+  function coneDepth(ax, ay, ang, w, len, x, y) {
+    const dx = x - ax, dy = y - ay, rho = Math.sqrt(dx * dx + dy * dy), radial = len - rho;
+    const da = Math.abs(angNorm(Math.atan2(dy, dx) - ang));
+    if (da <= w) { const lat = w - da >= Math.PI / 2 ? rho : rho * Math.sin(w - da); return radial < lat ? radial : lat; }
+    const off = da - w, lat = off >= Math.PI / 2 ? rho : rho * Math.sin(off);
+    return -lat < radial ? -lat : radial;
+  }
+  // n bullet lanes from ax,ay at a0 + k * step, reach len, half-width hw
+  function lanesDepth(ax, ay, a0, step, n, len, hw, x, y) {
+    const dx = x - ax, dy = y - ay;
+    let best = 1e9;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + k * step, c = Math.cos(a), s = Math.sin(a), d = segDist(x, y, ax, ay, c, s, len);
+      if (d < best) best = d;
+    }
+    if (n === 0) best = Math.sqrt(dx * dx + dy * dy);
+    return hw - best;
+  }
+  const BULLET_HW = 9, PUDDLE_PAD = 8;
+  // how deep (px) x,y is inside a boss move's danger zone (<= 0: outside). A hero (radius 14) is hit when depth + 14 > 0.
+  function zoneDepth(f, x, y) {
+    switch (f.move) {
+      case 'charge': return f.w / 2 - segDist(x, y, f.x, f.y, Math.cos(f.ang), Math.sin(f.ang), f.len);
+      case 'leap': case 'slam': case 'shield': case 'pull': case 'spiral': case 'homing': {
+        const dx = x - f.x, dy = y - f.y; return f.r - Math.sqrt(dx * dx + dy * dy);
+      }
+      case 'ring': return lanesDepth(f.x, f.y, f.ang, TAU / f.n, f.n, f.r, BULLET_HW, x, y);
+      case 'fan': return lanesDepth(f.x, f.y, f.ang - (f.n > 1 ? f.w / 2 : 0), f.n > 1 ? f.w / (f.n - 1) : 0, f.n, f.r, BULLET_HW, x, y);
+      case 'blink': case 'breath': return coneDepth(f.x, f.y, f.ang, f.w, f.len, x, y);
+      case 'summon': case 'clone': case 'meteor': {
+        let best = -1e9;
+        for (let k = 0; k < f.n; k++) { const dx = x - f.pts[2 * k], dy = y - f.pts[2 * k + 1], d = f.r - Math.sqrt(dx * dx + dy * dy); if (d > best) best = d; }
+        return best;
+      }
+      case 'sweep': {
+        const dx = x - f.x, dy = y - f.y, rho = Math.sqrt(dx * dx + dy * dy), sg = f.sweep >= 0 ? 1 : -1, hw = f.w / 2;
+        const ext = Math.max(0, (f.a0 + f.sweep - f.ang) * sg), da = angNorm(Math.atan2(dy, dx) - f.ang) * sg, radial = f.len + hw - rho;
+        let lat;
+        if (da >= 0 && da <= ext) { const m = Math.min(da, ext - da); lat = hw + (m >= Math.PI / 2 ? rho : rho * Math.sin(m)); }
+        else { const off = da < 0 ? -da : da - ext; lat = hw - (off >= Math.PI / 2 ? rho : rho * Math.sin(off)); }
+        return radial < lat ? radial : lat;
+      }
+    }
+    return -1e9; // trail: the danger is its 'puddle' shots
+  }
+  function bossDmg(E, id) { return E.dmg * BOSS_MOVES[id].dmg * (E.spdMul > 1 ? E.spdMul : 1); }
+  // resolve a move's hit on the hero against its record; returns damage dealt
+  function moveHit(R, E, f, mult) {
+    const H = R.hero;
+    if (zoneDepth(f, H.x, H.y) + HERO_R <= 0) return 0;
+    return hurtHero(R, bossDmg(E, f.move) * (mult || 1), BOSS_MOVES[f.move].src);
+  }
+  function impact(R, E, f, x, y, r) { ev(R, { type: 'bossimpact', move: f.move, x, y, r, boss: E.uid }, 1); }
+  function bossFx(R, E, id, tell, life) {
+    const f = { kind: 'boss', move: id, name: E.kit.names[id] || id, id: E.id, e: E.uid, color: E.kit.color, elem: '', phase: 'tell', t: 0, tell, life,
+      x: E.x, y: E.y, ang: 0, r: 0, w: 0, len: 0, n: 0, pts: null, sx: E.x, sy: E.y, a0: 0, sweep: 0, at: 0, follow: false };
+    R.fx.push(f);
+    E.fxr = f;
+    return f;
+  }
+  function initBoss(R, E) {
+    const K = kitOf(E.id);
+    E.kit = K; E.mv = ''; E.mvPh = 0; E.mvT = 2; E.mvLast = -1; E.ordN = 0; E.ordI = 0; E.p2 = false;
+    E.mvNext = K.moves.indexOf(K.sig);
+  }
+  // next move index: signature first, then shuffled cycles of the kit (p2 only once unlocked), never the same twice in a row
+  function nextMove(R, E) {
+    const K = E.kit;
+    if (E.mvNext >= 0) { const i = E.mvNext; E.mvNext = -1; return i; }
+    if (E.ordI >= E.ordN) {
+      const n = K.moves.length - (K.p2 && !E.p2 ? 1 : 0), o = E.ord;
+      for (let i = 0; i < n; i++) o[i] = i;
+      for (let i = n - 1; i > 0; i--) { const j = (rnd(R) * (i + 1)) | 0, t = o[i]; o[i] = o[j]; o[j] = t; }
+      if (n > 1 && o[0] === E.mvLast) { const t = o[0]; o[0] = o[n - 1]; o[n - 1] = t; }
+      E.ordN = n; E.ordI = 0;
+    }
+    return E.ord[E.ordI++];
+  }
+  function startMove(R, E, i) {
+    const K = E.kit, id = K.moves[i], M = BOSS_MOVES[id], H = R.hero;
+    let dx = H.x - E.x, dy = H.y - E.y; const d = Math.sqrt(dx * dx + dy * dy) || 1; dx /= d; dy /= d;
+    const a = Math.atan2(dy, dx), fin = E.final;
+    E.mv = id; E.mvLast = i; E.mvPh = 1; E.mvT = 0; E.mvK = 0; E.mvN = 0; E.mvA = a;
+    const f = bossFx(R, E, id, M.tell, M.tell + 0.3);
+    f.ang = a; f.elem = K.elem;
+    switch (id) {
+      case 'charge': f.len = fin ? 300 : 260; f.w = 2 * E.r; f.life = M.tell + 0.5 + 0.25; break;
+      case 'leap': f.x = H.x; f.y = H.y; f.r = fin ? 70 : 62; f.life = M.tell + 0.4; break;
+      case 'slam': f.follow = true; f.r = 70 + 1.2 * E.r; f.life = M.tell + 0.35; break;
+      case 'ring': f.follow = true; f.n = fin ? (E.p2 ? 20 : 18) : 14; f.r = 340; break;
+      case 'spiral': f.follow = true; f.n = fin ? 3 : 2; f.sweep = (rnd(R) < 0.5 ? -1 : 1) * 1.25; f.r = 270; f.life = M.tell + 2.4 + 0.2; break;
+      case 'fan': f.n = fin ? 7 : 5; f.w = fin ? 1.05 : 0.9; f.r = 330; break;
+      case 'homing': f.follow = true; f.n = fin ? 4 : 3; f.r = 330; f.life = M.tell + 0.3; break;
+      case 'summon': {
+        const n = fin ? 8 : 6, rr = E.r + 40;
+        f.n = n; f.r = 18; f.pts = new Float32Array(2 * n); f.life = M.tell + 0.6;
+        for (let k = 0; k < n; k++) { const b = a + Math.PI + (k + 0.5) / n * TAU; f.pts[2 * k] = E.x + Math.cos(b) * rr; f.pts[2 * k + 1] = E.y + Math.sin(b) * rr; }
+        break;
+      }
+      case 'blink': {
+        // reappear beside the hero (90 deg off the boss -> hero line, either side), facing the hero
+        const side = rnd(R) < 0.5 ? -1 : 1, b = a + Math.PI / 2 * side;
+        f.sx = E.x; f.sy = E.y; f.x = H.x + Math.cos(b) * 85; f.y = H.y + Math.sin(b) * 85;
+        f.ang = b + Math.PI; f.w = 1.0; f.len = 120; f.life = M.tell + 0.35; E.vanish = M.tell;
+        break;
+      }
+      case 'breath': f.follow = true; f.w = 0.42; f.len = fin ? 230 : 210; f.life = M.tell + 1.3 + 0.2; break;
+      case 'trail': f.follow = true; f.r = 30; f.life = M.tell + 4; break;
+      case 'shield': f.follow = true; f.r = E.r + 48; f.life = M.tell + 3; break;
+      case 'pull': f.r = E.r + 62; f.len = 340; f.at = M.tell + 1.5; f.life = f.at + 0.3; break;
+      case 'sweep': {
+        const sg = rnd(R) < 0.5 ? -1 : 1;
+        f.len = 290; f.w = 20; f.a0 = a - sg * 0.52; f.sweep = sg * 2.44; f.ang = f.a0; f.life = M.tell + 1.3;
+        break;
+      }
+      case 'meteor': {
+        const n = fin ? 7 : 5;
+        f.n = n; f.r = 46; f.pts = new Float32Array(2 * n); f.pts[0] = H.x; f.pts[1] = H.y;
+        const a0 = rnd(R) * TAU;
+        for (let k = 1; k < n; k++) { const b = a0 + k / (n - 1) * TAU + (rnd(R) - 0.5) * 0.5, rr = 95 + rnd(R) * 90; f.pts[2 * k] = H.x + Math.cos(b) * rr; f.pts[2 * k + 1] = H.y + Math.sin(b) * rr; }
+        f.life = M.tell + 0.4;
+        break;
+      }
+      case 'clone': {
+        f.n = 2; f.r = E.r; f.pts = new Float32Array(4);
+        for (let k = 0; k < 2; k++) { const b = a + (k ? 1 : -1) * Math.PI / 2; f.pts[2 * k] = E.x + Math.cos(b) * 80; f.pts[2 * k + 1] = E.y + Math.sin(b) * 80; }
+        break;
+      }
+    }
+    ev(R, { type: 'bossmove', id, name: f.name, x: E.x, y: E.y, boss: E.uid, charId: E.id, sig: id === K.sig }, 1);
+  }
+  function bossShot(R, E, kind, x, y, a, speed, life, r, dmg) {
+    const S = newShot(R, kind, null);
+    S.hostile = true; S.boss = true; S.move = E.mv; S.id = E.id; S.x = x; S.y = y; S.ang = a; S.vx = Math.cos(a) * speed; S.vy = Math.sin(a) * speed;
+    S.life = life; S.r = r; S.dmg = dmg; S.color = E.kit.color; S.glyph = E.kit.glyph; S.elem = E.kit.elem;
+    return S;
+  }
+  function spawnDecoy(R, E, x, y) {
+    if (R.enemies.length >= MAXE) return;
+    const D = newEnemy(R);
+    D.id = E.id; D.name = E.name; D.x = x; D.y = y; D.decoy = true; D.hp = D.max = E.max * 0.08; D.speed = E.speed * 1.1; D.dmg = E.dmg * BOSS_MOVES.clone.dmg;
+    D.size = E.size; D.r = E.r; D.xp = 2; D.tint = E.tint; D.life = 12; D.atkT = 0.6;
+    R.enemies.push(D);
+  }
+  // the move's 'hit' moment (t = tell)
+  function flipMove(R, E, f) {
+    const H = R.hero, K = E.kit, id = f.move;
+    E.mvPh = 2; f.phase = 'hit';
+    switch (id) {
+      case 'charge': { const s = f.len / 0.5; E.dashX = Math.cos(f.ang) * s; E.dashY = Math.sin(f.ang) * s; break; }
+      case 'leap': E.x = f.x; E.y = f.y; E.air = 0; E.atkT = 0.4; moveHit(R, E, f); impact(R, E, f, f.x, f.y, f.r); break;
+      case 'slam': moveHit(R, E, f); impact(R, E, f, f.x, f.y, f.r); break;
+      case 'ring':
+        for (let k = 0; k < f.n; k++) bossShot(R, E, 'eshot', E.x, E.y, f.ang + k * TAU / f.n, 135, f.r / 135, 8, bossDmg(E, id));
+        break;
+      case 'fan':
+        for (let k = 0; k < f.n; k++) bossShot(R, E, 'eshot', f.x, f.y, f.ang + (f.n > 1 ? (k / (f.n - 1) - 0.5) * f.w : 0), 220, f.r / 220, 8, bossDmg(E, id));
+        break;
+      case 'homing': {
+        f.follow = false; f.x = E.x; f.y = E.y;
+        for (let k = 0; k < f.n; k++) {
+          const b = E.mvA + Math.PI + (k - (f.n - 1) / 2) * 0.7;
+          const S = bossShot(R, E, 'orb', E.x + Math.cos(b) * (E.r + 14), E.y + Math.sin(b) * (E.r + 14), b, 80, f.r / 80, 10, bossDmg(E, id));
+          S.vang = 1.4; S.len = 80;
+        }
+        break;
+      }
+      case 'summon': {
+        const room = Math.min(f.n, MAXE - R.enemies.length);
+        for (let k = 0; k < room; k++) {
+          const M = eventEnemy(R, K.minion, f.pts[2 * k], f.pts[2 * k + 1], R.t / 60);
+          M.summ = true; M.atkT = 0.6; M.stunT = 0.6;
+        }
+        break;
+      }
+      case 'blink': E.x = f.x; E.y = f.y; E.vanish = 0; E.atkT = 0.5; moveHit(R, E, f); impact(R, E, f, f.x, f.y, f.len); break;
+      case 'shield': E.shieldT = f.life - f.tell; E.mvK = 0; break;
+      case 'clone': for (let k = 0; k < f.n; k++) spawnDecoy(R, E, f.pts[2 * k], f.pts[2 * k + 1]); break;
+      case 'meteor': {
+        let hit = false;
+        for (let k = 0; k < f.n; k++) {
+          const dx = H.x - f.pts[2 * k], dy = H.y - f.pts[2 * k + 1], rr = f.r + HERO_R;
+          if (!hit && dx * dx + dy * dy < rr * rr) { hit = true; hurtHero(R, bossDmg(E, id), BOSS_MOVES.meteor.src); }
+          impact(R, E, f, f.pts[2 * k], f.pts[2 * k + 1], f.r);
+        }
+        break;
+      }
+    }
+  }
+  // per-step work while a move runs (phase 'hit' unless noted); returns the walk multiplier
+  function stepMove(R, E, f, dt) {
+    const H = R.hero, id = f.move, M = BOSS_MOVES[id], t = E.mvT, ht = t - f.tell;
+    if (f.follow) { f.x = E.x; f.y = E.y; }
+    if (E.mvPh === 1) {
+      if (id === 'leap') { // arc over to the landing circle
+        const p = Math.min(1, t / f.tell);
+        E.x = f.sx + (f.x - f.sx) * p; E.y = f.sy + (f.y - f.sy) * p; E.air = Math.sin(Math.PI * p);
+        E.dashX = E.dashY = 0;
+        return -1;
+      }
+      return M.walkTell;
+    }
+    switch (id) {
+      case 'charge': if (ht < 0.5) return -1; E.dashX = E.dashY = 0; return -1;
+      case 'spiral': {
+        if (ht >= 2.4) return 0;
+        f.ang += f.sweep * dt;
+        E.mvK -= dt;
+        if (E.mvK <= 0) {
+          E.mvK += 0.16;
+          for (let k = 0; k < f.n; k++) bossShot(R, E, 'eshot', E.x, E.y, f.ang + k * TAU / f.n, 125, f.r / 125, 7, bossDmg(E, id));
+        }
+        return 0;
+      }
+      case 'breath': {
+        if (ht < 1.3 && moveHit(R, E, f) > 0 && f.elem === 'ice') { H.slowT = 1.2; H.slowF = 0.35; }
+        return 0;
+      }
+      case 'trail': {
+        E.mvK -= dt;
+        if (E.mvK <= 0) { // a puddle where its leading foot lands
+          E.mvK += 0.28;
+          let dx = H.x - E.x, dy = H.y - E.y; const d = Math.sqrt(dx * dx + dy * dy) || 1;
+          const S = bossShot(R, E, 'puddle', E.x + dx / d * E.r * 0.7, E.y + dy / d * E.r * 0.7, 0, 0, 4.5, f.r, bossDmg(E, id)); S.armed = 0.45;
+        }
+        return M.walkHit;
+      }
+      case 'shield': {
+        E.mvK -= dt;
+        if (E.hp < E.max) E.hp = Math.min(E.max, E.hp + E.max * 0.04 * dt / 3);
+        if (E.mvK <= 0) { E.mvK += 0.6; moveHit(R, E, f); impact(R, E, f, E.x, E.y, f.r); }
+        return M.walkHit;
+      }
+      case 'pull': {
+        if (t < f.at) {
+          if (!H.dashing && H.shieldT <= 0) {
+            const dx = f.x - H.x, dy = f.y - H.y, d = Math.sqrt(dx * dx + dy * dy);
+            if (d < f.len && d > E.r + 16) { const s = Math.min(d - E.r - 16, 55 * dt); H.x += dx / d * s; H.y += dy / d * s; }
+          }
+        } else if (E.mvN === 0) { E.mvN = 1; moveHit(R, E, f); impact(R, E, f, f.x, f.y, f.r); }
+        return 0;
+      }
+      case 'sweep': {
+        const end = f.a0 + f.sweep, sp = f.sweep / 1.3;
+        f.ang += sp * dt;
+        if ((f.sweep > 0 && f.ang > end) || (f.sweep < 0 && f.ang < end)) f.ang = end;
+        const c = Math.cos(f.ang), s = Math.sin(f.ang);
+        if (segDist(H.x, H.y, f.x, f.y, c, s, f.len) < f.w / 2 + HERO_R) hurtHero(R, bossDmg(E, id), M.src);
+        return 0;
+      }
+    }
+    return M.walkHit;
   }
   function bossAI(R, E, dt, nx, ny, d) {
     // overtime: past 10:00 the boss gets steadily faster and angrier
     const ot = R.t > RUN_LEN ? 1 + (R.t - RUN_LEN) / 40 : 1;
-    const enr = (E.hp < E.max * 0.4 ? 1.4 : 1) * ot;
     E.spdMul = ot;
-    if (d > 760 && E.ai !== 2) { viewEdgePoint(R, _pt); E.x = _pt.x; E.y = _pt.y; E.ai = 0; }
-    E.aiT -= dt * enr;
-    if (E.ai === 0 && E.aiT <= 0) { // telegraph a dash
-      E.ai = 1; E.aiT = 0.9; E.dashX = nx; E.dashY = ny;
-      R.fx.push({ kind: 'dash', x: E.x, y: E.y, ang: Math.atan2(ny, nx), len: E.speed * 4.2 * 0.75, w: E.r * 2, t: 0, life: 0.9, e: E.uid });
-    } else if (E.ai === 1) {
-      if (E.aiT <= 0) { E.ai = 2; E.aiT = 0.75; const s = E.speed * 4.2 * Math.min(2, E.spdMul || 1); E.dashX *= s; E.dashY *= s; }
-    } else if (E.ai === 2 && E.aiT <= 0) { E.ai = 0; E.aiT = (E.final ? 4 : 5) + rnd(R) * 2; }
-    if (E.final || (E.mini && R._bossIdx >= 2)) {
-      E.shootT -= dt * enr;
-      if (E.shootT <= 0) {
-        E.shootT = E.final ? 4.2 : 6;
-        const n = E.final ? 16 : 10, off = rnd(R) * TAU;
-        for (let k = 0; k < n; k++) {
-          const a = off + k / n * TAU, S = newShot(R, 'eshot', null);
-          S.hostile = true; S.x = E.x; S.y = E.y; S.vx = Math.cos(a) * 125; S.vy = Math.sin(a) * 125; S.r = 8; S.life = 5;
-          S.dmg = E.dmg * 0.6; S.color = '#ff4f6d'; S.boss = true;
-        }
+    if (E.shieldT > 0) E.shieldT -= dt;
+    if (E.vanish > 0) E.vanish -= dt;
+    const K = E.kit;
+    if (E.final && !E.p2 && K.p2 && E.hp < E.max * 0.5) { // phase 2: unlock the 4th move and play it next
+      E.p2 = true; E.mvNext = K.moves.indexOf(K.p2); E.ordI = E.ordN;
+      ev(R, { type: 'bossphase', name: E.name, boss: E.uid, charId: E.id, move: K.p2, moveName: K.names[K.p2] }, 1);
+    }
+    let walk = 1;
+    if (E.mvPh === 0) {
+      if (d > 760) { viewEdgePoint(R, _pt); E.x = _pt.x; E.y = _pt.y; }
+      E.mvT -= dt * ot;
+      if (E.mvT <= 0) startMove(R, E, nextMove(R, E));
+    }
+    if (E.mvPh > 0) {
+      const f = E.fxr;
+      E.mvT += dt;
+      if (E.mvPh === 1 && E.mvT >= f.tell) flipMove(R, E, f);
+      walk = R.over ? 0 : stepMove(R, E, f, dt);
+      if (E.mvT >= f.life) { // done: walk again for a gap that shrinks as HP drops
+        E.mv = ''; E.mvPh = 0; E.fxr = null; E.air = 0;
+        E.mvT = ((E.final ? 2.3 : 2.8) * (0.55 + 0.45 * E.hp / E.max) + rnd(R) * 0.6);
+        walk = 1;
       }
     }
-    if (E.final) {
-      E.sumT -= dt;
-      if (E.sumT <= 0) {
-        E.sumT = 12;
-        const room = Math.min(14, MAXE - R.enemies.length);
-        for (let k = 0; k < room; k++) {
-          const a = k / 14 * TAU;
-          eventEnemy(R, 'imp', E.x + Math.cos(a) * 70, E.y + Math.sin(a) * 70, R.t / 60);
-        }
-      }
-    }
+    if (walk >= 0) { const s = E.speed * ot * (1 - E.slowF) * walk; E.dashX = nx * s; E.dashY = ny * s; }
+  }
+  // tests: start a given move of the boss's kit right now
+  function forceMove(R, E, id) {
+    if (E.fxr) { E.fxr.life = E.fxr.t; E.fxr = null; }
+    E.vanish = 0; E.air = 0; E.shieldT = 0;
+    const i = E.kit.moves.indexOf(id);
+    if (i < 0) return false;
+    startMove(R, E, i);
+    return true;
   }
 
   // ---------------------------------------------------------------- weapons: firing
@@ -1014,6 +1449,77 @@
         }
         return true;
       }
+      // ---------------- map weapons (v4) ----------------
+      case 'turret': {
+        const n = countFor(R, e, true);
+        let live = 0, oldest = null;
+        for (let i = 0; i < R.shots.length; i++) { const S = R.shots[i]; if (S.w === w && S.kind === 'turret' && S.life > S.t) { live++; if (!oldest || S.t > oldest.t) oldest = S; } }
+        if (live >= n && oldest) oldest.life = oldest.t; // retire the oldest sentry
+        aimDir(R, _d);
+        const S = newShot(R, 'turret', w);
+        S.x = H.x - _d.x * 22 + (rnd(R) - 0.5) * 36; S.y = H.y - _d.y * 22 + (rnd(R) - 0.5) * 36;
+        S.life = e.dur; S.armed = 0.3; S.r = 14; S.dmg = e.dmg; S.knock = e.knock; S.pierce = e.pierce; S.i = w.seq++; S.ang = Math.atan2(_d.y, _d.x);
+        return true;
+      }
+      case 'sweep': {
+        const n = countFor(R, e, true), perm = !!e.permanent;
+        if (perm) w.gen++;
+        aimDir(R, _d);
+        let base = Math.atan2(_d.y, _d.x);
+        const T = nearest(R, H.x, H.y, e.length * e.area, -1);
+        if (T) base = Math.atan2(T.y - H.y, T.x - H.x);
+        const dir = (w.seq++ & 1) ? -1 : 1;
+        for (let i = 0; i < n; i++) {
+          const S = newShot(R, 'sweep', w);
+          S.i = i; S.n = n; S.ang = base + i / n * TAU; S.len = e.length * e.area; S.wid = e.width * e.area; S.vang = e.speed * (perm ? 1 : dir);
+          S.life = perm ? 1e9 : e.dur; S.dmg = e.dmg; S.knock = e.knock; S.gen = w.gen;
+        }
+        if (perm) { w.cdT = 1e9; return 'set'; }
+        return true;
+      }
+      case 'ricochet': {
+        const n = countFor(R, e, false), T = nearest(R, H.x, H.y, 420, -1);
+        let base;
+        if (T) base = Math.atan2(T.y - H.y, T.x - H.x); else { aimDir(R, _d); base = Math.atan2(_d.y, _d.x); }
+        for (let i = 0; i < n; i++) {
+          const a = base + (i - (n - 1) / 2) * 0.5 + (rnd(R) - 0.5) * 0.1, S = newShot(R, 'ricochet', w);
+          S.vx = Math.cos(a) * e.speed; S.vy = Math.sin(a) * e.speed; S.r = 11 * e.area; S.life = e.dur; S.n = e.bounce;
+          S.dmg = e.dmg; S.knock = e.knock; S.fire = !!e.fire; S.ang = a;
+        }
+        return true;
+      }
+      case 'geyser': {
+        const n = countFor(R, e, false);
+        let any = false;
+        for (let i = 0; i < n; i++) {
+          const T = randomNear(R, H.x, H.y, e.range);
+          if (!T) break;
+          any = true;
+          const S = newShot(R, 'geyser', w);
+          S.x = T.x + (rnd(R) - 0.5) * 16; S.y = T.y + (rnd(R) - 0.5) * 16; S.r = e.radius * e.area; S.armed = e.arm + i * 0.06;
+          S.life = S.armed + e.dur; S.dmg = e.dmg; S.knock = e.knock; S.maxR = e.cloud ? S.r * 1.2 : 0; S.z = 0;
+        }
+        return any;
+      }
+      case 'trail': {
+        const dx = H.x - w.lx, dy = H.y - w.ly, gap = e.radius * e.area * 0.7;
+        if (dx * dx + dy * dy < gap * gap) { w.cdT = 0.04; return 'set'; }
+        w.lx = H.x; w.ly = H.y;
+        const S = newShot(R, 'trail', w);
+        S.x = H.x - H.dirX * 8; S.y = H.y - H.dirY * 8; S.r = e.radius * e.area; S.life = e.dur; S.dmg = e.dmg; S.knock = e.knock;
+        S.fire = !!e.fire; S.ang = Math.atan2(H.dirY, H.dirX); S.n = w.seq++;
+        return true;
+      }
+      case 'tether': {
+        const n = countFor(R, e, false), m = nearestK(R, H.x, H.y, e.range * Math.sqrt(e.area), n);
+        if (!m) return false;
+        for (let i = 0; i < m; i++) {
+          const T = R.enemies[R._q2[i]], S = newShot(R, 'tether', w);
+          S.target = T; S.tu = T.uid; S.tx = T.x; S.ty = T.y; S.life = e.dur; S.i = i; S.n = m; S.dmg = e.dmg; S.tickT = 0;
+          S.vang = e.pull || 0; S.maxR = e.drop ? e.radius * e.area : 0;
+        }
+        return true;
+      }
     }
     return false;
   }
@@ -1055,10 +1561,11 @@
       if (S.delay > 0) { S.delay -= dt; if (S.delay > 0) continue; S.delay = 0; }
       S.t += dt;
       const w = S.w;
-      if (w && S.gen !== w.gen && (S.kind === 'orbit' || S.kind === 'aura' || S.kind === 'summon')) dead = true;
+      if (w && S.gen !== w.gen && (S.kind === 'orbit' || S.kind === 'aura' || S.kind === 'summon' || (S.kind === 'sweep' && S.life > 1e8))) dead = true;
       else if (S.t >= S.life) {
         dead = true;
         if (S.kind === 'lob' || S.kind === 'rain') landSplash(R, S);
+        else if (S.kind === 'tether' && S.maxR > 0) clawDrop(R, S);
       } else switch (S.kind) {
         case 'projectile': case 'spread': {
           if (w && w.e.homing && S.target) {
@@ -1193,6 +1700,7 @@
             if (E.wcd[w.slot] > R.t) continue;
             E.wcd[w.slot] = R.t + 0.2;
             hitEnemy(R, E, S.dmg, w, dx / (d || 1), dy / (d || 1), S.knock, 0);
+            if (w.e.stun) stunEnemy(E, w.e.stun);
           }
           if (S.r >= S.maxR) dead = true;
           break;
@@ -1223,7 +1731,137 @@
         case 'eshot': {
           S.x += S.vx * dt; S.y += S.vy * dt;
           const dx = S.x - H.x, dy = S.y - H.y, rr = S.r + HERO_R;
-          if (dx * dx + dy * dy < rr * rr) { hurtHero(R, S.dmg, S.boss ? 'bossshot' : 'shot'); dead = true; }
+          if (dx * dx + dy * dy < rr * rr) { hurtHero(R, S.dmg, S.move ? BOSS_MOVES[S.move].src : S.boss ? 'bossshot' : 'shot'); dead = true; }
+          break;
+        }
+        // ---------------- map weapons (v4) ----------------
+        case 'turret': {
+          S.armed -= R.rageT > 0 ? dt * RAGE_RATE : dt;
+          if (S.armed > 0) break;
+          const e = w.e, T = nearest(R, S.x, S.y, e.range, -1);
+          if (!T) { S.armed = 0.2; break; }
+          S.armed = e.tick;
+          const a0 = Math.atan2(T.y - S.y, T.x - S.x), nb = e.burst || 1, spr = e.spread || 0.3;
+          S.ang = a0;
+          for (let k = 0; k < nb; k++) {
+            const a = a0 + (nb > 1 ? (k / (nb - 1) - 0.5) * spr : 0), P = newShot(R, 'projectile', w);
+            P.x = S.x; P.y = S.y; P.vx = Math.cos(a) * e.speed; P.vy = Math.sin(a) * e.speed; P.ang = a; P.r = 7 * e.area;
+            P.life = e.range / e.speed * 1.25; P.dmg = e.dmg; P.pierce = e.pierce; P.knock = e.knock; P.glyph = w.glyph2; P.glyph2 = '';
+          }
+          break;
+        }
+        case 'sweep': {
+          const e = w.e;
+          S.x = H.x; S.y = H.y; S.ang += S.vang * dt;
+          const c = Math.cos(S.ang), s = Math.sin(S.ang), half = S.len / 2;
+          const n = query(R, H.x + c * half, H.y + s * half, half + S.wid, R._q2);
+          for (let k = 0; k < n; k++) {
+            const E = en[R._q2[k]];
+            if (E.wcd[w.slot] > R.t) continue;
+            const dx = E.x - H.x, dy = E.y - H.y, u = dx * c + dy * s;
+            if (u < -E.r || u > S.len + E.r || Math.abs(-dx * s + dy * c) > S.wid / 2 + E.r) continue;
+            E.wcd[w.slot] = R.t + e.hitCd;
+            const l = Math.sqrt(dx * dx + dy * dy) || 1;
+            hitEnemy(R, E, S.dmg, w, dx / l, dy / l, S.knock, 0);
+            if (e.slow) slowEnemy(E, e.slow, 1.2);
+            if (e.stun) stunEnemy(E, e.stun);
+          }
+          break;
+        }
+        case 'ricochet': {
+          const e = w.e;
+          S.x += S.vx * dt; S.y += S.vy * dt; S.ang += 10 * dt;
+          const hw = R.view.w / 2 - S.r, hh = R.view.h / 2 - S.r, ox = S.x - H.x, oy = S.y - H.y;
+          let bounced = false;
+          if (S.n > 0 && ((ox > hw && S.vx > 0) || (ox < -hw && S.vx < 0))) { S.vx = -S.vx; bounced = true; }
+          if (S.n > 0 && ((oy > hh && S.vy > 0) || (oy < -hh && S.vy < 0))) { S.vy = -S.vy; bounced = true; }
+          if (bounced) {
+            S.n--;
+            if (S.fire) {
+              const Z = newShot(R, 'zone', w);
+              Z.fire = true; Z.x = S.x; Z.y = S.y; Z.r = 28 * e.area; Z.life = 1.6 * (1 + R.st.duration); Z.dmg = e.fire * (1 + R.st.might) * R.lvlDmg; Z.tickT = 0.2;
+              Z.color = '#ff6a00';
+            }
+          } else if (S.n <= 0 && (Math.abs(ox) > hw + 120 || Math.abs(oy) > hh + 120)) { dead = true; break; }
+          const n = query(R, S.x, S.y, S.r, q);
+          for (let k = 0; k < n; k++) {
+            const E = en[q[k]];
+            if (E.wcd[w.slot] > R.t) continue;
+            E.wcd[w.slot] = R.t + e.hitCd;
+            const sp = Math.sqrt(S.vx * S.vx + S.vy * S.vy) || 1;
+            hitEnemy(R, E, S.dmg, w, S.vx / sp, S.vy / sp, S.knock, 0);
+          }
+          break;
+        }
+        case 'geyser': {
+          const e = w.e;
+          if (S.armed > 0) {
+            S.armed -= dt;
+            if (S.armed > 0) break;
+            const n = splash(R, S.x, S.y, S.r, S.dmg, w, S.knock, null), lift = e.lift || 0.5;
+            for (let k = 0; k < n; k++) { const E = en[R._q2[k]]; if (!E.dead && !E.boss) { if (E.lift < lift) E.lift = lift; stunEnemy(E, lift); } }
+            ev(R, { type: 'boom', x: S.x, y: S.y, r: S.r, weapon: w.id });
+            S.z = 140; S.tickT = e.tick || 0.4;
+            break;
+          }
+          if (S.z > 0) S.z = Math.max(0, S.z - 260 * dt);
+          if (S.maxR > 0) { // lingering cloud
+            S.tickT -= dt;
+            if (S.tickT <= 0) {
+              S.tickT += e.tick;
+              const n = query(R, S.x, S.y, S.maxR, R._q2);
+              for (let k = 0; k < n; k++) { const E = en[R._q2[k]]; hitEnemy(R, E, S.dmg * 0.3, w, 0, 0, 0, 0); if (e.slow) slowEnemy(E, e.slow, e.tick + 0.3); }
+            }
+          }
+          break;
+        }
+        case 'trail': {
+          const e = w.e, n = query(R, S.x, S.y, S.r, q);
+          for (let k = 0; k < n; k++) {
+            const E = en[q[k]];
+            if (E.wcd[w.slot] > R.t) continue;
+            E.wcd[w.slot] = R.t + e.tick;
+            hitFrom(R, E, S.dmg, w, S.x, S.y, S.knock, 0);
+            if (e.slow) slowEnemy(E, e.slow, e.tick + 0.3);
+          }
+          break;
+        }
+        case 'tether': {
+          const e = w.e;
+          let T = S.target;
+          S.x = H.x; S.y = H.y;
+          if (!T || T.dead || T.uid !== S.tu) { // the foe died: the link hops to the nearest foe in range
+            T = S.target = nearest(R, H.x, H.y, e.range * Math.sqrt(e.area), -1);
+            if (!T) { dead = true; break; }
+            S.tu = T.uid;
+          }
+          const dx = H.x - T.x, dy = H.y - T.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+          if (d > e.range * 1.6) { dead = true; break; }
+          if (S.vang > 0 && !T.boss && d > T.r + 30) { const m = Math.min(d - T.r - 30, S.vang * dt); T.x += dx / d * m; T.y += dy / d * m; }
+          S.tx = T.x; S.ty = T.y;
+          S.tickT -= dt;
+          if (S.tickT <= 0) {
+            S.tickT += e.tick;
+            hitFrom(R, T, S.dmg, w, H.x, H.y, 0, 0);
+            if (e.slow && !T.dead) slowEnemy(T, e.slow, e.tick + 0.3);
+            if (e.heal) healHero(R, e.heal);
+          }
+          break;
+        }
+        case 'orb': { // slow homing boss orb (vang = turn rate, len = speed)
+          const want = Math.atan2(H.y - S.y, H.x - S.x);
+          let da = want - S.ang; while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+          const mx = S.vang * dt; S.ang += da > mx ? mx : da < -mx ? -mx : da;
+          S.vx = Math.cos(S.ang) * S.len; S.vy = Math.sin(S.ang) * S.len;
+          S.x += S.vx * dt; S.y += S.vy * dt;
+          const dx = S.x - H.x, dy = S.y - H.y, rr = S.r + HERO_R;
+          if (dx * dx + dy * dy < rr * rr) { hurtHero(R, S.dmg, BOSS_MOVES.homing.src); dead = true; }
+          break;
+        }
+        case 'puddle': { // boss trail puddle: harmless while forming (armed > 0), then hurts a hero standing in it
+          if (S.armed > 0) { S.armed -= dt; break; }
+          const dx = S.x - H.x, dy = S.y - H.y, rr = S.r + PUDDLE_PAD;
+          if (dx * dx + dy * dy < rr * rr) hurtHero(R, S.dmg, BOSS_MOVES.trail.src);
           break;
         }
       }
@@ -1243,6 +1881,14 @@
       Z.fire = true; Z.x = S.x; Z.y = S.y; Z.r = S.r * 0.8; Z.life = 2 * (1 + R.st.duration); Z.dmg = e.fire * (1 + R.st.might) * R.lvlDmg; Z.tickT = 0.2;
       Z.color = '#ff6a00';
     }
+  }
+  // claw machine: a link that runs its full length slams its foe down in a stunning burst
+  function clawDrop(R, S) {
+    const w = S.w, T = S.target;
+    if (!w || !T || T.dead || T.uid !== S.tu) return;
+    const e = w.e;
+    splash(R, T.x, T.y, S.maxR, S.dmg * e.drop, w, 1.2, { stun: e.stun });
+    ev(R, { type: 'boom', x: T.x, y: T.y, r: S.maxR, weapon: w.id });
   }
   function updateSummon(R, S, w, dt) {
     const H = R.hero, e = w.e;
@@ -1754,7 +2400,7 @@
     R.weapons.forEach(w => {
       if (w.evo || w.level < 5) return;
       const d = WD().get(w.id);
-      if (passiveOf(R, d.evolvesWith)) out.push(w);
+      if (passiveOf(R, d.evolvesWith) && !R.locked[d.evolution]) out.push(w);
     });
     return out;
   }
@@ -1765,22 +2411,30 @@
     const nW = Object.keys(sim.w).length, nP = Object.keys(sim.p).length;
     const wantPassive = {};
     Object.keys(sim.w).forEach(id => { const d = WP.get(id); if (d && !d.evo) wantPassive[d.evolvesWith] = 1; });
+    const lk = R.locked;
     const addW = d => {
       const l = wl(d.id), evoed = sim.evo[d.id];
-      if (evoed) return;
+      if (evoed || lk[d.id]) return;
+      // map weapons (v4) are a little likelier to show up as a new pick, so players meet them
       if (l > 0 && l < 5) out.push({ cat: 'up', type: 'weapon', id: d.id, level: l + 1, wt: 3 + l * 0.4 });
-      else if (l === 0 && nW < WP.MAX_WEAPONS) out.push({ cat: 'new', type: 'weapon', id: d.id, level: 1, wt: nW < 3 ? 2.2 : 1.2 });
+      else if (l === 0 && nW < WP.MAX_WEAPONS) out.push({ cat: 'new', type: 'weapon', id: d.id, level: 1, wt: (nW < 3 ? 2.2 : 1.2) * (d.map ? 1.5 : 1) });
     };
     WP.WEAPONS.forEach(addW);
+    // this stage's own map weapons and passive (never another stage's)
+    const gear = WP.stageGear(R.stage);
+    for (let i = 0; i < gear.weapons.length; i++) addW(WP.get(gear.weapons[i]));
     // the hero's own signature weapon: offered to this hero only (other heroes' sigs never appear)
     const sig = WP.sigOf(R.heroId);
     if (sig) addW(sig);
-    WP.PASSIVES.forEach(d => {
+    const addP = d => {
+      if (lk[d.id]) return;
       const l = pl(d.id);
       const pair = wantPassive[d.id] ? 1.5 + luck * 3 : 0;
       if (l > 0 && l < 5) out.push({ cat: 'up', type: 'passive', id: d.id, level: l + 1, wt: 1.6 + pair });
-      else if (l === 0 && nP < WP.MAX_PASSIVES) out.push({ cat: 'new', type: 'passive', id: d.id, level: 1, wt: 0.9 + pair });
-    });
+      else if (l === 0 && nP < WP.MAX_PASSIVES) out.push({ cat: 'new', type: 'passive', id: d.id, level: 1, wt: (0.9 + pair) * (d.map ? 1.5 : 1) });
+    };
+    WP.PASSIVES.forEach(addP);
+    for (let i = 0; i < gear.passives.length; i++) addP(WP.get(gear.passives[i]));
     return out;
   }
   function pickW(R, list, filter) {
@@ -1838,6 +2492,8 @@
   function applyChoice(R, c) {
     const H = R.hero;
     R.stats.picks[c.id] = (R.stats.picks[c.id] || 0) + 1;
+    const cd = WD().get(c.id);
+    if (cd && cd.map && !cd.evo && R.stats.mapPicks.indexOf(c.id) < 0) R.stats.mapPicks.push(c.id);
     if (c.type === 'weapon') {
       const w = slotOf(R, c.id);
       if (w) { w.level = Math.min(5, w.level + 1); slotEff(R, w); }
@@ -1849,13 +2505,13 @@
       recompute(R);
     } else if (c.type === 'evolve') {
       const d = WD().get(c.id), w = slotOf(R, d.from);
-      if (w && !w.evo) { w.id = d.id; w.evo = true; w.kind = d.kind; slotLook(w, d); slotEff(R, w); R.stats.evolutions++; ev(R, { type: 'evolve', id: d.id, from: d.from }, 1); }
+      if (w && !w.evo) { w.id = d.id; w.evo = true; w.kind = d.kind; slotLook(w, d); slotEff(R, w); R.stats.evolutions++; if (d.map) R.stats.mapEvolved.push(d.id); ev(R, { type: 'evolve', id: d.id, from: d.from }, 1); }
     } else if (c.type === 'heal') healHero(R, H.max * 0.3);
     else if (c.type === 'gold') H.gold += c.amount || 25;
   }
   function openNext(R) {
     if (R.over) { R.pending = null; R.choices = []; return; }
-    if (R.chestQueue > 0) { R.chestQueue--; R.pending = 'chest'; R.choices = chestChoices(R); return; }
+    if (R.chestQueue > 0) { R.chestQueue--; R.stats.chests++; R.pending = 'chest'; R.choices = chestChoices(R); return; }
     if (R.levelQueue > 0) { R.levelQueue--; R.pending = 'levelup'; R.choices = levelChoices(R); return; }
     R.pending = null; R.choices = [];
   }
@@ -1888,7 +2544,7 @@
     const ml = Math.sqrt(H.mx * H.mx + H.my * H.my);
     H.moving = ml > 0.05;
     if (H.moving && !H.dashing) {
-      const sp = R.rageT > 0 ? H.speed * RAGE_SPEED : H.speed;
+      const sp = (R.rageT > 0 ? H.speed * RAGE_SPEED : H.speed) * (H.slowT > 0 ? 1 - H.slowF : 1);
       H.x += H.mx * sp * dt; H.y += H.my * sp * dt;
       H.dirX = H.mx / ml; H.dirY = H.my / ml;
       if (Math.abs(H.mx) > 0.05) H.face = H.mx > 0 ? 1 : -1;
@@ -1896,6 +2552,7 @@
     if (H.inv.t > 0) H.inv.t -= dt;
     if (H.hurtT > 0) H.hurtT -= dt;
     if (H.shieldT > 0) H.shieldT -= dt;
+    if (H.slowT > 0) { H.slowT -= dt; if (H.slowT <= 0) H.slowF = 0; }
     if (R.rageT > 0) R.rageT -= dt;
     if (R.st.regen > 0 && H.hp < H.max) healHero(R, R.st.regen * dt);
     addCharge(R, dt / CHARGE_T);
@@ -1941,7 +2598,10 @@
       weapons: R.weapons.map(w => { const d = WD().get(w.id); return { id: w.id, base: w.base, name: d ? d.name : w.id, level: w.level, evo: w.evo, dmg: Math.round(w.dmgDealt) }; }),
       passives: R.passives.map(p => { const d = WD().get(p.id); return { id: p.id, name: d ? d.name : p.id, level: p.level }; }),
       supersUsed: R.supersUsed, piggies: R.stats.piggies, piggyEscapes: R.stats.piggyEscapes, comboBest: R.comboBest,
-      evolutions: R.stats.evolutions, minibossKills: R.stats.minibossKills, superDmg: Math.round(R._supW.dmgDealt), superKills: R.stats.superKills, heroLevel: R.heroLevel
+      evolutions: R.stats.evolutions, minibossKills: R.stats.minibossKills, superDmg: Math.round(R._supW.dmgDealt), superKills: R.stats.superKills, heroLevel: R.heroLevel,
+      dmgTaken: Math.round(R.stats.dmgTaken), healed: Math.round(R.stats.healed), bossFights: R.stats.bossFights.map(b => Object.assign({}, b)),
+      mapPicks: R.stats.mapPicks.slice(), mapEvolved: R.stats.mapEvolved.slice(),
+      noHitBest: Math.round(Math.max(R.stats.noHitBest, R.t - R._hitAt) * 10) / 10, chests: R.stats.chests
     };
     R._sup = null; R.hero.dashing = false;
     ev(R, { type: 'over', won: R.won }, 1);
@@ -1951,10 +2611,11 @@
   const api = {
     create, step, setMove, setView, choose, giveUp, useSuper,
     xpFor, STAGES, STAGE_IDS, WAVES, EVENTS, BOSSES, FODDER, RUN_LEN,
+    BOSS_KITS, BOSS_MOVES, zoneDepth,
     stagePool, nearest: (R, x, y, r) => { gridBuild(R); return nearest(R, x, y, r, -1); },
     _rnd: rnd,
     _test: { addWeapon, spawnOne, makeEnemy, applyChoice, mkChoice, newShot, recompute, evolvable, spawnPiggy, superDmg, killCharge, addCharge, killEnemy,
-      candidates, simState, chestChoices, levelChoices }
+      candidates, simState, chestChoices, levelChoices, spawnBoss, forceMove, BOSSES }
   };
   HK.run = api;
   if (typeof module !== 'undefined') module.exports = api;

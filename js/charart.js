@@ -88,7 +88,8 @@
     return {
       body: pick(l.body, ENUMS.body, 'round'), skin: col(l.skin, '#f4c49a'), outfit: col(l.outfit, '#3a7bd5'), outfit2: col(l.outfit2, '#f2b84b'),
       head: pick(l.head, ENUMS.head, 'none'), hairColor: col(l.hairColor, '#4a3020'), face: pick(l.face, ENUMS.face, 'smile'),
-      prop, propColor: pc, extra: pick(l.extra, ENUMS.extra, 'none'),
+      prop, propColor: pc, extra: pick(l.extra, ENUMS.extra, 'none'), extra2: pick(l.extra2, ENUMS.extra, ''),
+      capColor: rgb(l.capColor) ? l.capColor : '', capBadge: rgb(l.capBadge) ? l.capBadge : '', custom: CUSTOM[l.custom] ? l.custom : '',
       size: Math.max(0.6, Math.min(1.8, Number(l.size) || 1))
     };
   }
@@ -137,6 +138,7 @@
   // ------------------------------------------------------------------ character construction
   function charShapes(lookIn, opts) {
     const L = normLook(getLook(lookIn));
+    if (L.custom) return CUSTOM[L.custom](L);
     const gz = opts && opts.gaze ? opts.gaze * 0.7 : 0.4;
     const g = Object.assign({}, GEOM[L.body]);
     const b = new Bld();
@@ -181,9 +183,10 @@
     face(b, g, L, gz, 'eyes');
     if (L.extra === 'beard') beard(b, g, L);
     face(b, g, L, gz, 'mouth');
-    if (L.extra === 'mustache') mustache(b, g, L);
+    if (L.extra === 'mustache' || L.extra2 === 'mustache') mustache(b, g, L);
     headPost(b, g, L);
     faceExtra(b, g, L);
+    if (L.extra2 && L.extra2 !== L.extra) faceExtra(b, g, { extra: L.extra2 }); // optional second face accessory (built once per sprite)
 
     // ---- prop layer: right arm + prop + right hand
     b.L = 'prop';
@@ -193,6 +196,151 @@
     b.s.meta = { hipL: [32 - (g.legX || 5), g.hipY || 52], hipR: [32 + (g.legX || 5), g.hipY || 52], shoulderR: [32 + g.sW, g.sY + 1.5],
       headTop: g.top || (hy - hr), hx, hy, hr, noLegs: !!g.noLegs, float: !!g.float, body: L.body };
     return b.s;
+  }
+
+
+  // ------------------------------------------------------------------ bespoke characters
+  /* A few heroes are drawn from a reference instead of the chibi template (look.custom = key).
+     They use the same layers (back, legL, legR, main, prop) and meta, so animation, sprites and cards all just work. */
+  const CUSTOM = {
+    // Mykl: flat-brim green fitted cap with a gold M, browline glasses, thin mustache, stud earring, oversized white tee
+    mykl(L) {
+      const b = new Bld();
+      const skin = L.skin, skD = dk(skin, 0.16), tee = L.outfit, teeD = mix(tee, '#8f9bb3', 0.45), cap = L.capColor || '#1f4a34', gold = L.capBadge || '#f2b81e';
+      const hair = L.hairColor, jeans = L.outfit2, line = '#3a2b2b';
+      const SLIM = [0.78, 0, 0, 1, 32 * 0.22, 0]; // squeeze the body (not the head) toward the centre line
+      // legs: jeans + white sneakers
+      for (const [sx, lay] of [[-1, 'legL'], [1, 'legR']]) {
+        b.L = lay; const x = 32 + sx * 3.7;
+        b.sh(rr(x - 2.7, 49, 5.4, 9, 2.2), jeans);
+        b.sh(D`M${x - 3.6 + sx * 0.4} ${60.4}Q${x - 3.8 + sx * 0.4} ${56.2} ${x + sx * 0.6} ${56.2}Q${x + 4.2 + sx * 1.2} ${56.4} ${x + 4.4 + sx * 1.4} ${60.4}Z`, '#f4f4f2');
+        b.flat(rr(x - 3.4 + sx * 0.4, 59.2, 7.8 + sx * 0.2, 1.1, 0.5), '#c9ccd3');
+      }
+      b.L = 'main';
+      b.tf = SLIM;
+      // left forearm (viewer's left), behind the tee
+      b.sh(capsule(18.6, 36, 16, 47.4, 2.5), skin, { sd: skD });
+      b.sh(circ(15.8, 48.6, 2.7), skin, { sd: skD });
+      // boxy oversized tee
+      b.sh(D`M23.8 27.2Q26.6 26.2 28.2 26.4Q32 31 35.8 26.4Q37.4 26.2 40.2 27.2Q44.2 28.6 44.6 33L45.2 51.2Q32 53.6 18.8 51.2L19.4 33Q19.8 28.6 23.8 27.2Z`, tee, { sd: teeD, so: 3 });
+      b.line(D`M24.6 36.5Q25.4 42 24.2 47.5M38.6 34.6Q40.2 40.5 39.4 46.8M30.4 37Q31.2 42 30.6 47`, teeD, 0.8);
+      // left sleeve over the tee: wide, dropped shoulder
+      b.sh(D`M24.6 27Q19 27.6 16.8 32.6L14.4 39.6Q18.4 41.6 22.6 40.4L22.8 33.4Z`, tee, { sd: teeD, so: 1.8 });
+      b.line(D`M15 38.4Q18.6 40 22.4 39.2`, teeD, 0.7);
+      b.tf = null;
+      // neck + crew collar
+      b.flat(D`M28.4 20.5H35.6V27.2Q32 31.6 28.4 27.2Z`, skin);
+      b.flat(D`M28.4 24.4Q32 26.6 35.6 24.4V25.8Q32 28 28.4 25.8Z`, mix(skin, skD, 0.4));
+      b.line(D`M28.5 22.5V26.6M35.5 22.5V26.6`, line, 0.8);
+      b.add(D`M27.6 26.2Q32 32.4 36.4 26.2L37.6 26.8Q32 34.4 26.4 26.8Z`, lt(tee, 0.2), { lw: 1.2 });
+      // ears + earring
+      b.sh(ell(23.4, 15.4, 2.3, 3), skin, { sd: skD, lw: 1.6 });
+      b.sh(ell(40.6, 15.4, 2.3, 3), skin, { sd: skD, lw: 1.6 });
+      b.line(D`M22.9 14Q23.9 15.4 23.3 16.8M41.1 14Q40.1 15.4 40.7 16.8`, skD, 0.7);
+      b.add(circ(40.9, 18.1, 0.95), '#eef3fa', { lw: 0.8 }); b.flat(circ(40.6, 17.8, 0.35), '#ffffff');
+      // face: slightly long oval
+      b.add(D`M24.4 12Q24.6 5.6 32 5.6Q39.4 5.6 39.6 12L39.4 17.6Q38.8 23.6 32 24.8Q25.2 23.6 24.6 17.6Z`, skin, { sd: mix(skin, skD, 0.6), so: 1.4, lw: 1.7 });
+      b.flat(ell(36.2, 19.2, 1.8, 1.1), '#f08f86', { op: 0.25 }); b.flat(ell(27.8, 19.2, 1.8, 1.1), '#f08f86', { op: 0.25 });
+      // short brown hair at the temples under the cap
+      b.flat(D`M24.3 8.6L26.6 8.4L25.6 13.4Q24.6 12.6 24.4 11Z`, hair); b.flat(D`M39.7 8.6L37.4 8.4L38.4 13.4Q39.4 12.6 39.6 11Z`, hair);
+      // brows
+      b.line(D`M26.6 10.9Q28.4 10 30.4 10.7M33.6 10.7Q35.6 10 37.4 10.9`, hair, 1);
+      // eyes glancing up and to the side
+      for (const ex of [28.4, 35.6]) {
+        b.flat(ell(ex, 13.9, 1.85, 1.25), '#ffffff');
+        b.flat(circ(ex - 0.55, 13.55, 0.95), '#4a5a66'); b.flat(circ(ex - 0.55, 13.55, 0.5), '#16121c'); b.flat(circ(ex - 0.85, 13.2, 0.28), '#ffffff');
+        b.line(D`M${ex - 1.9} ${13.5}Q${ex} ${12.3} ${ex + 1.9} ${13.5}`, line, 0.7);
+      }
+      // nose, thin mustache, calm mouth
+      b.line(D`M32.4 14.6L31.6 18.4Q31.4 19.3 32.4 19.3M30.6 19.1Q31.2 19.7 32 19.5M33.4 19.1Q32.8 19.7 32.2 19.5`, skD, 0.75);
+      b.flat(D`M29.2 20.9Q30.6 20 32 20.4Q33.4 20 34.8 20.9Q33.4 21.2 32 21Q30.6 21.2 29.2 20.9Z`, hair, { op: 0.85 });
+      b.line(D`M30.5 22.5Q32 22.75 33.5 22.45`, '#b07a6c', 0.55);
+      // browline glasses: dark top bars, thin wire under clear lenses
+      for (const gx of [25.3, 32.9]) {
+        b.flat(rr(gx, 11.8, 5.8, 4.6, 1.8), '#dff3ff', { op: 0.28 });
+        b.add(rr(gx, 11.8, 5.8, 4.6, 1.8), 'none', { sc: '#5d6470', lw: 0.55 });
+        b.add(D`M${gx - 0.2} ${13.4}Q${gx - 0.2} ${11.4} ${gx + 1.6} ${11.4}H${gx + 4.4}Q${gx + 6} ${11.4} ${gx + 6} ${13.2}L${gx + 5.6} ${13.4}Q${gx + 2.9} ${12.4} ${gx + 0.3} ${13.4}Z`, '#26252c', { lw: 0.5 });
+        b.line(D`M${gx + 1} ${15.6}L${gx + 2.5} ${13.2}`, '#ffffff', 0.45, { op: 0.6 });
+      }
+      b.line(D`M31.1 12.6Q32 12 32.9 12.6`, '#26252c', 0.8);
+      b.line(D`M25.1 12.2L23.6 13.4M38.9 12.2L40.4 13.4`, '#26252c', 0.8);
+      // flat-brim fitted cap
+      b.sh(D`M23.4 10.2Q23 2.4 27.4 -0.4Q32 -2.6 36.6 -0.4Q41 2.4 40.6 10.2Z`, cap, { so: 2.2 });
+      b.line(D`M32 -1.6V9.6M27.2 0.2Q25.8 4.4 26.2 9.8M36.8 0.2Q38.2 4.4 37.8 9.8`, dk(cap, 0.35), 0.55);
+      b.add(ell(32, -1.6, 1.3, 0.7), dk(cap, 0.2), { lw: 0.8 });
+      b.add(D`M21.4 9.2Q32 7.6 42.6 9.2L42.2 11.6Q32 10.6 21.8 11.6Z`, dk(cap, 0.12), { lw: 1.6 });
+      b.flat(D`M22.4 11Q32 10.1 41.6 11L41.6 11.5Q32 10.7 22.4 11.5Z`, dk(cap, 0.45));
+      // gold M on the front (white edge, like a team cap)
+      const M = D`M28.6 7.2L29.4 2.4L32 5.6L34.6 2.4L35.4 7.2`;
+      b.line(M, '#ffffff', 2); b.line(M, gold, 1.1);
+      b.s.meta = { hipL: [28.3, 50], hipR: [35.7, 50], shoulderR: [40.1, 29.5], headTop: -2.6, hx: 32, hy: 13, hr: 10, noLegs: false, float: false, body: 'slim' };
+      // right arm (prop layer swings when attacking)
+      b.L = 'prop';
+      b.tf = SLIM;
+      b.sh(capsule(45.4, 36, 48, 47.4, 2.5), skin, { sd: skD });
+      b.sh(circ(48.2, 48.6, 2.7), skin, { sd: skD });
+      b.sh(D`M39.4 27Q45 27.6 47.2 32.6L49.6 39.6Q45.6 41.6 41.4 40.4L41.2 33.4Z`, tee, { sd: teeD, so: 1.8 });
+      b.line(D`M49 38.4Q45.4 40 41.6 39.2`, teeD, 0.7);
+      b.tf = null;
+      return b.s;
+    },
+    // Mykl from behind, for Booty Quake: the run screen swaps to this while he shakes it (cartoon jeans, PG-13)
+    mykl_back(L) {
+      const b = new Bld();
+      const skin = L.skin, skD = dk(skin, 0.16), tee = L.outfit, teeD = mix(tee, '#8f9bb3', 0.45), cap = L.capColor || '#1f4a34';
+      const hair = L.hairColor, jeans = L.outfit2, jD = dk(jeans, 0.3), stitch = '#d9a441';
+      const SLIM = [0.78, 0, 0, 1, 32 * 0.22, 0];
+      for (const [sx, lay] of [[-1, 'legL'], [1, 'legR']]) {
+        b.L = lay; const x = 32 + sx * 3.7;
+        b.sh(rr(x - 2.7, 49, 5.4, 9, 2.2), jeans);
+        b.sh(D`M${x - 3.2} ${60.4}Q${x - 3.4} ${56.6} ${x} ${56.4}Q${x + 3.4} ${56.6} ${x + 3.2} ${60.4}Z`, '#f4f4f2');
+        b.flat(rr(x - 3.2, 59.2, 6.4, 1.1, 0.5), '#c9ccd3');
+      }
+      b.L = 'main';
+      b.tf = SLIM;
+      b.sh(capsule(18.6, 36, 16, 47.4, 2.5), skin, { sd: skD }); b.sh(circ(15.8, 48.6, 2.7), skin, { sd: skD });
+      b.sh(capsule(45.4, 36, 48, 47.4, 2.5), skin, { sd: skD }); b.sh(circ(48.2, 48.6, 2.7), skin, { sd: skD });
+      // the seat of his jeans: two round cheeks, back pockets, centre seam
+      b.sh(D`M20.6 40.5Q19 54.6 26.6 54.8Q30.6 55 32 51.4Q33.4 55 37.4 54.8Q45 54.6 43.4 40.5Z`, jeans, { sd: jD, so: 1.6 });
+      b.flat(ell(26.4, 49.6, 3.2, 2.6), lt(jeans, 0.18), { op: 0.7 }); b.flat(ell(37.6, 49.6, 3.2, 2.6), lt(jeans, 0.18), { op: 0.7 });
+      for (const px of [23.4, 34.6]) {
+        b.add(rr(px, 43.8, 6, 4.6, 1), dk(jeans, 0.1), { lw: 0.8 });
+        b.line(D`M${px + 0.8} ${44.8}H${px + 5.2}`, stitch, 0.55);
+      }
+      b.line(D`M32 41.6V51.6`, jD, 0.9);
+      // tee from behind, riding up a little
+      b.sh(D`M23.8 27.2Q27.2 25.8 32 25.8Q36.8 25.8 40.2 27.2Q44.2 28.6 44.6 33L44.8 41.6Q32 43.6 19.2 41.6L19.4 33Q19.8 28.6 23.8 27.2Z`, tee, { sd: teeD, so: 3 });
+      b.line(D`M25 33Q25.8 37 24.8 40.6M39 33Q38.2 37 39.2 40.6M32 30.6V35.4`, teeD, 0.7);
+      b.sh(D`M24.6 27Q19 27.6 16.8 32.6L14.4 39.6Q18.4 41.6 22.6 40.4L22.8 33.4Z`, tee, { sd: teeD, so: 1.8 });
+      b.sh(D`M39.4 27Q45 27.6 47.2 32.6L49.6 39.6Q45.6 41.6 41.4 40.4L41.2 33.4Z`, tee, { sd: teeD, so: 1.8 });
+      b.tf = null;
+      // neck, collar, back of the head
+      b.flat(rr(28.4, 20, 7.2, 7, 2.4), skin);
+      b.add(D`M26.6 26.6Q32 28.6 37.4 26.6L37.8 27.6Q32 29.8 26.2 27.6Z`, lt(tee, 0.2), { lw: 1.2 });
+      b.sh(ell(23.4, 15.4, 2.3, 3), skin, { sd: skD, lw: 1.6 }); b.sh(ell(40.6, 15.4, 2.3, 3), skin, { sd: skD, lw: 1.6 });
+      b.add(circ(23.1, 18.1, 0.95), '#eef3fa', { lw: 0.8 });
+      b.add(D`M24.4 12Q24.6 5.6 32 5.6Q39.4 5.6 39.6 12L39.2 19.6Q36 22.6 32 22.6Q28 22.6 24.8 19.6Z`, skin, { sd: mix(skin, skD, 0.6), so: 1.4, lw: 1.7 });
+      b.flat(D`M24.5 10H39.5L39.4 15.2Q36 16.6 32 16.4Q28 16.6 24.6 15.2Z`, hair);
+      b.flat(D`M24.8 15Q28 16.4 32 16.2Q36 16.4 39.2 15L39.1 17Q36 18.6 32 18.4Q28 18.6 24.9 17Z`, mix(hair, skin, 0.55));
+      // cap from behind: crown, seams and button, brim edges peeking out at the sides
+      b.add(D`M20.6 9.8L23.6 9.4L23.6 11L20.8 11.2Z`, dk(cap, 0.12), { lw: 1.2 });
+      b.add(D`M43.4 9.8L40.4 9.4L40.4 11L43.2 11.2Z`, dk(cap, 0.12), { lw: 1.2 });
+      b.sh(D`M23.4 11Q23 2.4 27.4 -0.4Q32 -2.6 36.6 -0.4Q41 2.4 40.6 11Q32 12.4 23.4 11Z`, cap, { so: 2.2 });
+      b.line(D`M32 -1.6V11.6M27.2 0.2Q25.8 4.4 26.2 11.2M36.8 0.2Q38.2 4.4 37.8 11.2`, dk(cap, 0.35), 0.55);
+      b.add(ell(32, -1.6, 1.3, 0.7), dk(cap, 0.2), { lw: 0.8 });
+      b.s.meta = { hipL: [28.3, 50], hipR: [35.7, 50], shoulderR: [40.1, 29.5], headTop: -2.6, hx: 32, hy: 13, hr: 10, noLegs: false, float: false, body: 'slim' };
+      b.L = 'prop';
+      return b.s;
+    }
+  };
+
+  // a hero's from-behind look, if it has one (stable object, so sprite caches key on it): backLook('b_mykl')
+  const BACKS = new Map();
+  function backLook(id) {
+    if (BACKS.has(id)) return BACKS.get(id);
+    const c = findCard(id), lk = c && c.look, key = lk && lk.custom ? lk.custom + '_back' : '';
+    const out = key && CUSTOM[key] ? Object.assign({}, lk, { custom: key }) : null;
+    BACKS.set(id, out); return out;
   }
 
   function legs(b, g, L, pants, shoe) {
@@ -874,10 +1022,11 @@
       case 'cap': {
         const f = hy - hr * 0.3;
         for (const s of [-1, 1]) b.sh(D`M${hx + s * hr * 1.01} ${f}Q${hx + s * hr * 1.12} ${f + 5} ${hx + s * hr * 0.85} ${f + 7}Q${hx + s * hr * 0.75} ${f + 3} ${hx + s * hr * 0.6} ${f}Z`, hc, { lw: 1.6 });
-        b.sh(cap(g, f, 'flat', 1.2), o2);
-        b.sh(D`M${hx - hr * 0.95} ${f + 0.6}Q${hx + hr * 0.2} ${f - 2.8} ${hx + hr * 1.55} ${f + 1.4}Q${hx + hr * 1.75} ${f + 4.4} ${hx + hr * 1.2} ${f + 4.4}Q${hx} ${f + 1.8} ${hx - hr * 0.95} ${f + 0.6}Z`, dk(o2, 0.15));
-        b.add(circ(hx - hr * 0.05, f - hr * 0.42, hr * 0.22), '#ffffff', { lw: 1.3 });
-        b.add(circ(hx, top - 0.8, 1.4), dk(o2, 0.2), { lw: 1.2 });
+        const cc = L.capColor || o2; // optional look.capColor / look.capBadge (cap colour and front badge)
+        b.sh(cap(g, f, 'flat', 1.2), cc);
+        b.sh(D`M${hx - hr * 0.95} ${f + 0.6}Q${hx + hr * 0.2} ${f - 2.8} ${hx + hr * 1.55} ${f + 1.4}Q${hx + hr * 1.75} ${f + 4.4} ${hx + hr * 1.2} ${f + 4.4}Q${hx} ${f + 1.8} ${hx - hr * 0.95} ${f + 0.6}Z`, dk(cc, 0.15));
+        b.add(circ(hx - hr * 0.05, f - hr * 0.42, hr * 0.22), L.capBadge || '#ffffff', { lw: 1.3 });
+        b.add(circ(hx, top - 0.8, 1.4), dk(cc, 0.2), { lw: 1.2 });
         break;
       }
       case 'tophat': {
@@ -2161,7 +2310,7 @@
 
   const art = {
     ENUMS, ARENAS, ARENA_IDS, getLook, normLook,
-    charShapes, drawChar, drawCharFast, prewarm, prewarmAsync, setPixelScale, cacheStats, clearCache, ANIM, charSVG, cardFace, spellIcon,
+    charShapes, drawChar, drawCharFast, backLook, prewarm, prewarmAsync, setPixelScale, cacheStats, clearCache, ANIM, charSVG, cardFace, spellIcon,
     drawArena, drawBase, drawZone, drawProjectile
   };
   HK.art = art;

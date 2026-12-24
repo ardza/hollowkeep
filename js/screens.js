@@ -79,6 +79,7 @@
 
   // ---------------------------------------------------------------- icons
   const ICON = {
+    trophy: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M7 3.5h10v5a5 5 0 0 1-10 0z" fill="#ffcf3d" stroke="#5a3a00" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 5H4.2v1.6A3.4 3.4 0 0 0 7.6 10M17 5h2.8v1.6A3.4 3.4 0 0 1 16.4 10" fill="none" stroke="#5a3a00" stroke-width="1.6"/><path d="M10.4 13.2h3.2l.6 3.8h-4.4z" fill="#e0a000" stroke="#5a3a00" stroke-width="1.4"/><rect x="7" y="17" width="10" height="3.6" rx="1.2" fill="#ffcf3d" stroke="#5a3a00" stroke-width="1.6"/><path d="M9.4 5.6v2.6" stroke="#fff8" stroke-width="1.6" stroke-linecap="round"/></svg>',
     gear: '<svg viewBox="0 0 24 24" class="ms-ico"><path d="M10.2 2.5h3.6l.5 2.6 1.9.8 2.2-1.5 2.5 2.5-1.5 2.2.8 1.9 2.6.5v3.6l-2.6.5-.8 1.9 1.5 2.2-2.5 2.5-2.2-1.5-1.9.8-.5 2.6h-3.6l-.5-2.6-1.9-.8-2.2 1.5-2.5-2.5 1.5-2.2-.8-1.9-2.6-.5v-3.6l2.6-.5.8-1.9-1.5-2.2 2.5-2.5 2.2 1.5 1.9-.8z" fill="#b8c0d4" stroke="#16181d" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.4" fill="#3a414e" stroke="#16181d" stroke-width="1.5"/></svg>',
     coin: '<svg viewBox="0 0 24 24" class="ms-ico"><circle cx="12" cy="12" r="9.5" fill="#ffcf3d" stroke="#7a4f00" stroke-width="1.6"/><circle cx="12" cy="12" r="6" fill="none" stroke="#e0a000" stroke-width="1.6"/><path d="M10 9.5h3.2M10 12h3.6M10 14.5h3.2" stroke="#a06a00" stroke-width="1.5" stroke-linecap="round"/></svg>',
     play: '<svg viewBox="0 0 24 24" class="ms-ico"><circle cx="12" cy="12" r="10" fill="#5fd86f" stroke="#0b2a10" stroke-width="1.6"/><path d="M10 7.5v9l7-4.5z" fill="#fff" stroke="#0b2a10" stroke-width="1.4" stroke-linejoin="round"/></svg>',
@@ -445,6 +446,49 @@
 .ms-scbest .rw{background:#000b;color:#ffd86b;font-size:12px}
 .ms-sclock{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:128px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:900;font-size:13px;line-height:1.2;color:#e8ecf6;text-align:center;padding:10px 8px;z-index:2;background:#000b;border-radius:16px;border:2px solid #ffffff22}
 .ms-sclock .ms-ico{width:38px;height:38px}
+.ms-stagebox{position:relative;border-radius:22px;border:4px solid #0b0d11;overflow:hidden;box-shadow:0 5px 0 #0009;background:#0b0d11}
+.ms-stagebox.sel{border-color:#46c35a;box-shadow:0 0 0 3px #46c35a88,0 5px 0 #0009}
+.ms-stagebox .ms-stagecard,.ms-stagebox .ms-stagecard.sel{border:0;border-radius:0;box-shadow:none}
+.ms-scx{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:6px 10px;background:#12151c;border:0;border-top:3px solid #0b0d11;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.ms-scx:active{background:#1b1f29}
+.ms-scx:focus-visible{outline:3px solid #fff;outline-offset:-3px}
+.ms-sxg{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ms-sxg em{font-style:normal;font-size:10px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:#a9b2c8}
+.ms-sxg>div{display:flex;gap:4px;align-items:center}
+.ms-sxb{width:34px;height:34px;border-radius:50%;overflow:hidden;background:#3b2140;border:2px solid #c27bff;display:flex;align-items:flex-end;justify-content:center;flex:none}
+.ms-sxb.fin{border-color:#ffb347;background:#4a2a10}
+.ms-sxl{position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:#ffffff14;flex:none}
+.ms-sxl svg{width:26px;height:26px}
+.ms-sxl.lk>svg:first-child{filter:grayscale(1) brightness(.55)}
+.ms-sxl .ms-ico{position:absolute;right:-4px;bottom:-4px;width:15px!important;height:15px!important}
+.ms-sxc{margin-left:auto;display:flex;align-items:center;gap:4px;background:#000;border:2px solid #ffcf3d66;border-radius:12px;padding:5px 8px;font-weight:900;font-size:14px;color:#ffd86b;flex:none}
+.ms-sxc .ms-ico{width:18px;height:18px}
+.ms-sxc.all{background:#46c35a;border-color:#1b6e2a;color:#fff}
+.ms-stagebox.locked .ms-sxb .ms-fr-in svg{filter:brightness(0) opacity(.7)}
+.ms-unlch{border-color:#ffcf3d!important;background:linear-gradient(90deg,#ffcf3d2a,#0000)!important}
+.ms-unlch em{color:#ffd86b!important}
+.ms-chh{margin:14px 0 6px;font-size:13px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:#ffd34d}
+.ms-chh small{display:block;font-size:11px;letter-spacing:0;text-transform:none;color:#a9b2c8;font-weight:700}
+.ms-chbosses{display:flex;flex-direction:column;gap:6px}
+.ms-chboss,.ms-chloot{display:flex;align-items:center;gap:10px}
+.ms-chboss .ms-sxb{width:46px;height:46px}
+.ms-chboss em{display:block;font-style:normal;font-size:11px;font-weight:800;color:#a9b2c8}
+.ms-chloot{padding:4px 0}
+.ms-chloot .ms-sxl{width:40px;height:40px}.ms-chloot .ms-sxl svg{width:34px;height:34px}
+.ms-chloot p{margin:1px 0 0;font-size:12px;font-weight:700;color:#cfd6e6;line-height:1.25}
+.ms-chloot.lk .ms-sxl svg{filter:grayscale(1) brightness(.55)}
+.ms-chloot.lk p{color:#ffb347;display:flex;align-items:center;gap:4px}.ms-chloot.lk p .ms-ico{width:14px;height:14px}
+.ms-chlist{display:flex;flex-direction:column;gap:8px}
+.ms-chrow{display:flex;gap:10px;align-items:flex-start;background:#ffffff0d;border:2px solid #ffffff1a;border-radius:14px;padding:9px 10px}
+.ms-chrow.done{background:#46c35a22;border-color:#46c35a88}
+.ms-chchk{flex:none;width:30px;height:30px;border-radius:50%;background:#000;display:flex;align-items:center;justify-content:center}
+.ms-chchk .ms-ico{width:20px;height:20px}
+.ms-chrow.done .ms-chchk{background:#46c35a}
+.ms-chrow p{margin:2px 0 5px;font-size:13px;font-weight:700;color:#e8e2d0;line-height:1.3}
+.ms-chrw{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:900;color:#ffd86b;background:#000a;border-radius:10px;padding:3px 8px 3px 4px}
+.ms-chrw svg{width:20px;height:20px;flex:none}
+.ms-chrwh{width:22px;height:22px;border-radius:50%;overflow:hidden;background:#3b2140;display:flex;align-items:flex-end;flex:none}
+.ms-chrwh svg{width:100%!important;height:100%!important}
 .ms-selbadge{position:absolute;right:10px;top:10px;background:#46c35a;color:#fff;font-weight:900;font-size:12px;letter-spacing:.08em;border-radius:9px;padding:3px 9px;border:2px solid #0b2a10;text-transform:uppercase}
 /* result */
 .ms-result{padding-top:14px;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
@@ -1222,17 +1266,53 @@
   }
 
   // ---------------------------------------------------------------- STAGES
+  // bosses and map-only loot for a stage (engine data optional: missing pieces just drop out)
+  function stageBosses(i) {
+    try { const P = HK.run && HK.run.stagePool && HK.run.stagePool(i); if (P) return P.mini.concat([P.boss]).filter(Boolean); } catch (e) { /* no engine */ }
+    return [];
+  }
+  function stageLoot(sg) {
+    try { const g = W() && W().stageGear && W().stageGear(sg.id); if (g) return (g.weapons || []).concat(g.passives || []); } catch (e) { /* no engine */ }
+    return [];
+  }
+  const chList = i => { try { return M().challengeList ? M().challengeList(i) : []; } catch (e) { return []; } };
+  function stageStrip(sg) {
+    const bosses = stageBosses(sg.index), loot = stageLoot(sg), ch = chList(sg.index);
+    const locked = new Set(ch.filter(c => c.gearId && !c.done).map(c => c.gearId));
+    const done = ch.filter(c => c.done).length;
+    const bh = bosses.map((c, k) => `<span class="ms-sxb${k === bosses.length - 1 ? ' fin' : ''}">${framed(c.id, 34)}</span>`).join('');
+    const lh = loot.map(id => `<span class="ms-sxl${locked.has(id) ? ' lk' : ''}">${weaponIcon(id, 26)}${locked.has(id) ? ICON.lock : ''}</span>`).join('');
+    const label = `${sg.short}: bosses, map loot and challenges, ${done} of ${ch.length} done`;
+    return `<button class="ms-scx" data-ch="${sg.index}" aria-label="${esc(label)}">${bh ? `<div class="ms-sxg"><em>Bosses</em><div>${bh}</div></div>` : ''}${lh ? `<div class="ms-sxg"><em>Map loot</em><div>${lh}</div></div>` : ''}
+      ${ch.length ? `<div class="ms-sxc${done === ch.length ? ' all' : ''}">${ICON.trophy}<b>${done}/${ch.length}</b></div>` : ''}</button>`;
+  }
+  function challengeSheet(i) {
+    const M_ = M(), sg = M_.STAGES[i], bosses = stageBosses(i), loot = stageLoot(sg), ch = chList(i);
+    const lockedIds = new Set(ch.filter(c => c.gearId && !c.done).map(c => c.gearId));
+    const bossRows = bosses.map((c, k) => `<div class="ms-chboss${k === 2 ? ' fin' : ''}"><span class="ms-sxb${k === 2 ? ' fin' : ''}">${framed(c.id, 44)}</span><div><em>${k === 2 ? 'Final boss &middot; 9:00' : 'Mini-boss &middot; ' + (k ? '6:00' : '3:00')}</em><b>${esc(c.name)}</b></div></div>`).join('');
+    const lootRows = loot.map(id => { const w = weaponById(id) || {}, lk = lockedIds.has(id);
+      return `<div class="ms-chloot${lk ? ' lk' : ''}"><span class="ms-sxl">${weaponIcon(id, 34)}</span><div><b>${esc(w.name || id)}</b><p>${lk ? ICON.lock + ' Locked: finish the challenge below' : esc(w.desc || '')}</p></div></div>`; }).join('');
+    const chRows = ch.map(c => `<div class="ms-chrow${c.done ? ' done' : ''}"><span class="ms-chchk">${c.done ? ICON.check : ICON.trophy}</span><div><b>${esc(c.name)}</b><p>${esc(c.text)}</p>
+      <span class="ms-chrw">${c.reward.hero ? `<span class="ms-chrwh">${framed(c.reward.hero, 22)}</span>` : c.gearId ? weaponIcon(c.gearId, 20) : c.reward.tickets ? ICON.ticket : ICON.coin}${esc(c.rewardText)}${c.done ? ' &middot; claimed' : ''}</span></div></div>`).join('');
+    const done = ch.filter(c => c.done).length;
+    sheet(`<h2 class="ms-title">${ICON.map}${esc(sg.short)}</h2>
+      ${bossRows ? `<h3 class="ms-chh">Bosses</h3><div class="ms-panel ms-chbosses">${bossRows}</div>` : ''}
+      ${lootRows ? `<h3 class="ms-chh">Map-only loot <small>only shows up in level-ups here</small></h3><div class="ms-panel">${lootRows}</div>` : ''}
+      ${chRows ? `<h3 class="ms-chh">Challenges <small>${done}/${ch.length} done &middot; checked when a run here ends</small></h3><div class="ms-chlist">${chRows}</div>` : ''}`, 'epic');
+  }
+
   function showStages(mainEl, nav) {
     const s = S(), M_ = M();
     const cards = M_.STAGES.map(sg => {
       const open = M_.stageUnlocked(sg.index), sel = s.sel === sg.index, best = M_.bestTime(sg.index), clr = M_.isCleared(sg.index);
       const prev = M_.STAGES[sg.index - 1];
-      return `<button class="ms-stagecard${open ? '' : ' locked'}${sel ? ' sel' : ''}" data-st="${sg.index}" ${open ? '' : 'aria-disabled="true"'}><canvas aria-hidden="true"></canvas>
+      return `<div class="ms-stagebox${open ? '' : ' locked'}${sel ? ' sel' : ''}"><button class="ms-stagecard${open ? '' : ' locked'}${sel ? ' sel' : ''}" data-st="${sg.index}" ${open ? '' : 'aria-disabled="true"'}><canvas aria-hidden="true"></canvas>
         <div class="ms-sci"><span class="ms-num">Stage ${sg.index + 1}</span><b>${esc(sg.name)}</b><p>${esc(sg.desc)}</p>
           <span class="ms-diff" aria-label="Difficulty ${sg.stars} of 6">${stars(sg.stars, 6)}</span></div>
         ${open ? `<div class="ms-scbest">${clr ? `<span class="clr">${ICON.check} Cleared</span>` : `<span class="rw">${ICON.gift} Free ${RNAME[sg.reward]}</span>`}<span>${ICON.clock}${best ? fmtT(best) : '--:--'}</span></div>` : ''}
         ${sel ? '<span class="ms-selbadge">Selected</span>' : ''}
-        ${open ? '' : `<div class="ms-sclock">${ICON.lock}Clear ${esc(prev ? prev.short : '')} to unlock</div>`}</button>`;
+        ${open ? '' : `<div class="ms-sclock">${ICON.lock}Clear ${esc(prev ? prev.short : '')} to unlock</div>`}
+        </button>${stageStrip(sg)}</div>`;
     }).join('');
     const el = mount(mainEl, 'ms-stages', `${topBar()}
       <div style="display:flex;align-items:center;gap:10px"><button class="ms-back" data-back aria-label="Back">${ICON.back}</button><h1 class="ms-title" style="margin:0">${ICON.map}Stages</h1></div>
@@ -1241,6 +1321,7 @@
     wireTabs(el, nav, 'stages');
     el.querySelector('[data-back]').addEventListener('click', () => nav.go('home'));
     el.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => { if (M_.selectStage(+b.dataset.st)) nav.go('home'); }));
+    el.querySelectorAll('[data-ch]').forEach(b => b.addEventListener('click', () => challengeSheet(+b.dataset.ch)));
     const paint = () => el.querySelectorAll('.ms-stagecard').forEach((b, k) => paintStage(b.querySelector('canvas'), M_.STAGES[k].id, 0.55, 1.05));
     paint();
     root.addEventListener('resize', paint);
@@ -1261,6 +1342,11 @@
     if (out.unlockedStage) unl.push(`<div class="ms-unl" style="animation-delay:.5s">${ICON.map}<div><em style="color:#7ff08c">New stage unlocked</em><b>${esc(out.unlockedStage.name)}</b></div></div>`);
     (out.heroes || []).forEach((h, k) => unl.push(`<div class="ms-unl r-${h.rarity}" style="animation-delay:${0.6 + k * 0.12}s;border-color:var(--rc);background:linear-gradient(90deg,#ffffff18,#0000)">
       <span class="ms-upic">${framed(h.id, 72)}</span><div><em>${h.isNew ? 'New ' + RNAME[h.rarity] + ' hero!' : h.shards ? `Duplicate: +${h.shards} shards` : 'Duplicate +' + h.gold + ' gold'}</em><b>${esc(h.name)}</b>${esc(h.text)}</div></div>`));
+    (out.challenges || []).forEach((c, k) => {
+      const h = c.hero;
+      unl.push(`<div class="ms-unl ms-unlch" style="animation-delay:${0.45 + k * 0.12}s">${h ? `<span class="ms-upic">${framed(h.id, 72)}</span>` : c.gearId ? `<span class="ms-upic">${weaponIcon(c.gearId, 56)}</span>` : ICON.trophy}
+        <div><em>Challenge complete: ${esc(c.name)}</em><b>${esc(h ? (h.isNew ? 'Recruited ' + h.name + '!' : h.name + ': +' + h.shards + ' shards') : c.rewardText)}</b>${esc(c.text)}</div></div>`);
+    });
     const showCombo = out.comboBest > 0 || !!(HK.run && HK.run.useSuper);
     const xchips = [];
     if (out.supersUsed) xchips.push(`<span>${ICON.bolt}Supers <b>${fmt(out.supersUsed)}</b></span>`);

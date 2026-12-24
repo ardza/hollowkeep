@@ -60,6 +60,10 @@
 .ru-banner div.warn{background:linear-gradient(#ff8a7a,#d83a2c);color:#fff;text-shadow:0 2px 0 ${OL}}
 .ru-banner div.evo{background:linear-gradient(#f0d4ff,#a45cf0);color:#fff;text-shadow:0 2px 0 ${OL}}
 .ru-banner div small{display:block;font-size:14px;font-weight:800;opacity:.9;margin-top:2px}
+.ru-banner div.phase{font-size:40px;line-height:1;padding:12px 28px 13px;border-width:4px;letter-spacing:.03em;background:linear-gradient(#ffb0dc,#ff3d8a 55%,#b0145a);color:#fff;
+  text-shadow:0 3px 0 ${OL},2px 0 0 ${OL},-2px 0 0 ${OL},0 -2px 0 ${OL},0 5px 0 #0005;box-shadow:0 7px 0 #0008,0 0 0 4px #ffd34d;animation:ru-phb 2.8s cubic-bezier(.2,1.4,.4,1) both}
+.ru-banner div.phase small{font-size:15px;letter-spacing:0;margin-top:5px;text-shadow:0 2px 0 ${OL}}
+@keyframes ru-phb{0%{transform:scale(.4) rotate(-6deg);opacity:0}12%{transform:scale(1.08) rotate(2deg);opacity:1}20%{transform:none}85%{transform:none;opacity:1}100%{transform:translateY(-14px);opacity:0}}
 @keyframes ru-ban{0%{transform:translateY(-30px) scale(.7);opacity:0}10%{transform:none;opacity:1}85%{transform:none;opacity:1}100%{transform:translateY(-12px);opacity:0}}
 .ru-stick{position:absolute;left:0;top:0;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;pointer-events:none;z-index:2;opacity:0;transition:opacity .12s;
   background:radial-gradient(circle,#ffffff10 40%,#ffffff26 70%,#ffffff10 71%);border:3px solid #ffffff60;box-shadow:0 0 0 3px #1c152640}
@@ -92,6 +96,10 @@
 .ru-card.locked{pointer-events:none}
 .ru-ic{flex:none;width:72px;height:72px;border-radius:16px;background:#1c1526a0;border:2.5px solid ${OL};display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -4px 0 #0004}
 .ru-ic svg{width:60px;height:60px}
+.ru-ic{position:relative}
+.ru-map{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:2px 6px 2px 4px;border-radius:8px;border:2.5px solid ${OL};
+  background:linear-gradient(#5ff0c8,#1fae8a);color:#fff;font:900 10.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.08em;text-shadow:0 1px 0 ${OL};white-space:nowrap;box-shadow:0 2px 0 #0006}
+.ru-map svg{width:10px!important;height:12px!important;flex:none}
 .ru-card.evolve .ru-ic{background:#fff6d0;border-color:#8a5a06}
 .ru-ct{flex:1;min-width:0}
 .ru-cn{font-weight:900;font-size:18px;line-height:1.15;text-shadow:0 2px 0 #0006}
@@ -260,21 +268,24 @@
   const isSig = id => typeof id === 'string' && id.lastIndexOf('sig', 0) === 0 && (id[3] === '_' || id.lastIndexOf('sigevo_', 0) === 0);
   function findDef(id) {
     const w = W();
-    const lists = [w.WEAPONS, w.EVOLUTIONS, w.PASSIVES];
+    const lists = [w.WEAPONS, w.EVOLUTIONS, w.PASSIVES, w.MAP_WEAPONS, w.MAP_EVOLUTIONS, w.MAP_PASSIVES];
     for (const L of lists) if (L) for (const d of L) if (d.id === id) return d;
-    if (isSig(id) && typeof w.get === 'function') { try { return w.get(id) || null; } catch (e) { return null; } }
+    if (id && typeof w.get === 'function') { try { return w.get(id) || null; } catch (e) { return null; } }
     return null;
   }
   function defKind(id) { const d = findDef(id); return d ? (d.kind || (d.stat ? 'p_' + d.stat : '')) : ''; }
-  function isEvo(id) { const w = W(); if (typeof id === 'string' && id.lastIndexOf('sigevo_', 0) === 0) return true; return !!(w.EVOLUTIONS && w.EVOLUTIONS.some(e => e.id === id)); }
+  function isEvo(id) { const w = W(); if (typeof id === 'string' && id.lastIndexOf('sigevo_', 0) === 0) return true; return !!((w.EVOLUTIONS && w.EVOLUTIONS.some(e => e.id === id)) || (w.MAP_EVOLUTIONS && w.MAP_EVOLUTIONS.some(e => e.id === id))); }
+  // v4 map gear: offered only on its own stage (def.stage, or an evolution of a map weapon)
+  function isMapGear(id) { const d = findDef(id); if (!d) return false; if (d.stage) return true; const f = d.from || d.base; return !!(f && f !== id && findDef(f) && findDef(f).stage); }
+  const PIN_SVG = `<svg viewBox="0 0 10 12"><path d="M5 11.5C2 8 1 6.2 1 4.6a4 4 0 0 1 8 0c0 1.6-1 3.4-4 6.9z" fill="#fff" stroke="${OL}" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="4.6" r="1.5" fill="#ff4d6a"/></svg>`;
   // weapon id -> { glyph, glyph2, color, evo } for signature weapons (cached; null for plain weapons)
   const GLYPH_OF = new Map();
   function glyphOf(id) {
-    if (!id || !isSig(id)) return null;
+    if (!id || typeof id !== 'string' || id === 'super') return null;
     let g = GLYPH_OF.get(id);
     if (g !== undefined) return g;
     const d = findDef(id);
-    g = d && d.glyph ? { glyph: d.glyph, glyph2: d.glyph2 || '', color: d.color || '', evo: id.lastIndexOf('sigevo_', 0) === 0 } : null;
+    g = d && d.glyph ? { glyph: d.glyph, glyph2: d.glyph2 || '', color: d.color || '', evo: id.lastIndexOf('sigevo_', 0) === 0 || !!(d.from || d.evo) } : null;
     if (d) GLYPH_OF.set(id, g);
     return g;
   }
@@ -525,6 +536,7 @@
     injectCSS();
     opts = opts || {};
     const reduced = !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (HK.worldart && HK.worldart.setReduced) HK.worldart.setReduced(reduced);
     const R = HK.run.create(opts);
     R.recordEvents = true;
     const stage = opts.stage || R.stage || 'cul_de_sac';
@@ -747,6 +759,9 @@
           case 'pickup': onPickup(e); break;
           case 'bosswarn': showBanner('WARNING!', 'warn', (e.name || 'A boss') + ' is coming'); break;
           case 'bossspawn': showBanner(e.final ? 'FINAL BOSS!' : 'BOSS!', 'warn', e.name || ''); kick(5, 0.35); break;
+          case 'bossmove': onBossMove(e); break;
+          case 'bossphase': onBossPhase(e); break;
+          case 'bossimpact': onBossImpact(e); break;
           case 'boom': {
             if (e.weapon === 'super') { superBoom(e.x, e.y, e.r || 120); break; }
             const g = glyphOf(e.weapon);
@@ -805,6 +820,112 @@
       addP(2, x, y + 20, 0, 0, 0.45, 90, col);
       const n = reduced ? 4 : 14;
       for (let k = 0; k < n; k++) { const a = k / n * TAU; addP(1, x, y, Math.cos(a) * 150, Math.sin(a) * 150 - 40, 0.45, 4, k % 2 ? '#ffffff' : col); }
+    }
+    // ---------------- v4 boss moves: name tag over the boss, PHASE 2 banner, impact juice when a telegraph resolves
+    const TAG_LIFE = 1.9;
+    let tagCv = null, tagX = null, tagW = 0, tagH = 0, tagT = -1, tagE = null, tagUid = -1, tagPX = 0, tagPY = 0, camYNow = 0;
+    const angry = [];   // uids of bosses in phase 2 (a handful per run)
+    function bossByUid(uid) {
+      const en = R.enemies;
+      if (uid != null) for (let i = 0; i < en.length; i++) if (en[i].uid === uid) return en[i];
+      return R.boss && R.boss.hp > 0 ? R.boss : null;
+    }
+    function isAngry(e) { return e.p2 === true || e.phase2 === true || (e.uid != null && angry.indexOf(e.uid) >= 0); }
+    function makeTag(text) {
+      const k = Math.min(3, Math.max(1, dpr * Z)), fs = 16, h = 30, tail = 7, ic = 22, pad = 10;
+      if (!tagCv) { tagCv = mkCanvas(8, 8); tagX = tagCv.getContext('2d'); }
+      const x = tagX;
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.font = `900 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
+      const tw = Math.ceil(x.measureText(text).width), w = pad + ic + 6 + tw + pad + 4;
+      tagW = w + 8; tagH = h + tail + 8;
+      tagCv.width = Math.ceil(tagW * k); tagCv.height = Math.ceil(tagH * k);
+      x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, tagW, tagH);
+      x.lineJoin = 'round'; x.lineCap = 'round';
+      const bx = 4, by = 3;
+      const pill = (dy) => { x.beginPath(); x.roundRect(bx, by + dy, w, h, h / 2); x.moveTo(bx + w / 2 - 8, by + h + dy - 1); x.lineTo(bx + w / 2, by + h + tail + dy); x.lineTo(bx + w / 2 + 8, by + h + dy - 1); };
+      pill(3); x.fillStyle = 'rgba(0,0,0,.4)'; x.fill();
+      pill(0); const g = x.createLinearGradient(0, by, 0, by + h); g.addColorStop(0, '#ff9a5a'); g.addColorStop(0.55, '#f0402e'); g.addColorStop(1, '#b8182c');
+      x.fillStyle = g; x.fill(); x.lineWidth = 3; x.strokeStyle = OL; x.stroke();
+      x.beginPath(); x.roundRect(bx + 8, by + 4, w - 16, 5, 2.5); x.fillStyle = 'rgba(255,255,255,.35)'; x.fill();
+      // warning triangle
+      const cx = bx + pad + ic / 2, cy = by + h / 2 + 1;
+      x.beginPath(); x.moveTo(cx, cy - 9); x.lineTo(cx + 10, cy + 8); x.lineTo(cx - 10, cy + 8); x.closePath(); x.fillStyle = '#ffd34d'; x.fill(); x.lineWidth = 2.4; x.strokeStyle = OL; x.stroke();
+      x.fillStyle = OL; x.fillRect(cx - 1.3, cy - 4, 2.6, 7); x.fillRect(cx - 1.3, cy + 4.4, 2.6, 2.4);
+      x.font = `900 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'left';
+      const tx = bx + pad + ic + 6, ty = by + h / 2 + 1;
+      x.lineWidth = 4.4; x.strokeStyle = OL; x.strokeText(text, tx, ty); x.fillStyle = '#ffffff'; x.fillText(text, tx, ty);
+    }
+    function onBossMove(e) {
+      const nm = String(e.name || e.id || '').trim();
+      if (!nm) return;
+      const text = (nm.toUpperCase() + (/[!?]$/.test(nm) ? '' : '!')).slice(0, 32);
+      makeTag(text); tagT = 0; tagUid = e.boss != null ? e.boss : -1;
+      tagE = bossByUid(e.boss); tagPX = e.x != null ? e.x : tagE ? tagE.x : R.hero.x; tagPY = e.y != null ? e.y : tagE ? tagE.y : R.hero.y;
+    }
+    function drawBossTag(dt) {
+      if (tagT < 0 || !tagCv) return;
+      tagT += dt;
+      if (tagT > TAG_LIFE) { tagT = -1; tagE = null; return; }
+      const E = tagE && tagE.hp > 0 && (tagUid < 0 || tagE.uid === tagUid) ? tagE : null;
+      if (E) { tagPX = E.x; tagPY = E.y - (E.size || 100) * 0.98 - 6; }
+      const minY = camYNow + (Math.min(150, vh * 0.2) + 24) / Z;   // keep it below the HUD strip
+      const y = Math.max(minY, tagPY), tt = tagT;
+      const s = reduced ? 1 : tt < 0.1 ? 0.55 + tt * 6.5 : tt < 0.2 ? 1.2 - (tt - 0.1) * 2 : 1;
+      ctx.globalAlpha = reduced ? Math.min(1, tt / 0.15, (TAG_LIFE - tt) / 0.35) : Math.min(1, (TAG_LIFE - tt) / 0.35);
+      const w = tagW * s, h = tagH * s, rise = reduced ? 0 : Math.min(1, tt * 5) * 6;
+      ctx.drawImage(tagCv, tagPX - w / 2, y - h - rise, w, h);
+      ctx.globalAlpha = 1;
+    }
+    function onBossPhase(e) {
+      const b = bossByUid(e.boss);
+      if (b && b.uid != null && angry.indexOf(b.uid) < 0) { angry.push(b.uid); if (angry.length > 8) angry.shift(); }
+      showBanner('PHASE 2!', 'phase', e.moveName ? 'New move: ' + e.moveName : (e.name || (b && b.name) || 'The boss') + ' gets serious');
+      kick(7, 0.4);
+      if (b) {
+        addP(2, b.x, b.y - 30, 0, 0, 0.55, 150, '#ff5c9a'); addP(2, b.x, b.y - 30, 0, 0, 0.8, 220, '#ffd34d');
+        for (let k = 0; k < (reduced ? 3 : 10); k++) { const a = k / 10 * TAU; addP(1, b.x, b.y - 40, Math.cos(a) * 170, Math.sin(a) * 120 - 60, 0.6, 5, k & 1 ? '#ffd34d' : '#ff5c9a'); }
+        addWord(b.x, b.y - (b.size || 100) - 20, 'ENRAGED!', '#ff5c9a');
+      }
+    }
+    function rockBurst(x, y, r, n) {
+      for (let k = 0; k < n; k++) { const a = k / n * TAU + Math.random() * 0.5, v = (0.8 + Math.random() * 0.6) * Math.min(260, 90 + r); addP(5, x + Math.cos(a) * r * 0.3, y - 8 + Math.sin(a) * r * 0.2, Math.cos(a) * v, Math.sin(a) * v * 0.6 - 160, 0.7, 10 + (k % 3) * 4, ROCKS[k % 3]); }
+    }
+    function dustRing(x, y, r, n, col) {
+      for (let k = 0; k < n; k++) { const a = k / n * TAU; addP(0, x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.45, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.5, 0.5, Math.max(8, r * 0.14), col || '#efe3cf'); }
+    }
+    const FXP = { x: 0, y: 0 };
+    function fxPt(f, i) { const p = f.pts, n = f.n | 0; if (p && n > 0) { if (i >= n || p.length < i * 2 + 2) return false; FXP.x = p[i * 2]; FXP.y = p[i * 2 + 1]; return true; } if (i) return false; FXP.x = f.x; FXP.y = f.y; return true; }
+    // a boss move record flipped to 'hit': small juice for the moves that have no 'bossimpact' event
+    function onBossFx(f) {
+      f._ph = f.phase;
+      if (f.phase !== 'hit') return;
+      const x = f.x, y = f.y, few = reduced;
+      switch (f.move) {
+        case 'charge': dustRing(x, y, 40, few ? 2 : 6); kick(3, 0.15); break;
+        case 'summon': for (let i = 0; fxPt(f, i); i++) addP(2, FXP.x, FXP.y - 10, 0, 0, 0.4, 70, '#e0b0ff'); break;
+        case 'sweep': case 'breath': kick(2.5, 0.2); break;
+        case 'clone': for (let i = 0; fxPt(f, i); i++) { addP(2, FXP.x, FXP.y - 30, 0, 0, 0.45, 90, '#9ff6ff'); dustRing(FXP.x, FXP.y, 30, few ? 2 : 5, '#d8f8ff'); } break;
+        case 'ring': case 'fan': case 'spiral': case 'homing': addP(2, x, y - 20, 0, 0, 0.35, 80, '#ff8aa0'); break;
+        case 'trail': dustRing(x, y, 30, few ? 2 : 4, '#b8e890'); break;
+        default: break;
+      }
+    }
+    // bossimpact{move, x, y, r, boss}: leap, slam, blink swipe, meteor (one per circle), pull chomp, shield pulse
+    function onBossImpact(e) {
+      const x = e.x, y = e.y, r = e.r || 80, few = reduced;
+      switch (e.move) {
+        case 'leap': case 'slam':
+          rockBurst(x, y, r, few ? 3 : 10); dustRing(x, y, r, few ? 3 : 8);
+          addP(2, x, y, 0, 0, 0.45, r * 1.4, '#ffd08a'); kick(e.move === 'slam' ? 7 : 6, 0.3); hitStop = Math.max(hitStop, 0.04); break;
+        case 'meteor':
+          rockBurst(x, y, r, few ? 1 : 4); for (let k = 0; k < (few ? 2 : 6); k++) { const a = Math.random() * TAU; addP(1, x, y - 10, Math.cos(a) * 140, Math.sin(a) * 90 - 120, 0.55, 4, k & 1 ? '#ffd34d' : '#ff6a2b'); }
+          kick(4, 0.2); break;
+        case 'blink': dustRing(x, y, 30, few ? 2 : 5, '#8a7aa8'); for (let k = 0; k < (few ? 2 : 5); k++) addP(1, x, y - 20, (Math.random() - 0.5) * 200, -80 - Math.random() * 80, 0.4, 4, '#ff9ab0'); kick(3, 0.14); break;
+        case 'pull': rockBurst(x, y, r, few ? 2 : 6); addP(2, x, y, 0, 0, 0.4, r * 1.3, '#ff8aa0'); kick(6, 0.25); break;
+        case 'shield': addP(2, x, y - 10, 0, 0, 0.45, r * 1.15, '#ffe98a'); kick(2, 0.12); break;
+        default: addP(2, x, y, 0, 0, 0.4, r * 1.2, '#ffd08a'); kick(3, 0.15);
+      }
     }
     function kick(mag, t) { if (reduced) return; shakeMag = Math.max(shakeMag, mag); shakeT = Math.max(shakeT, t); }
     function punch(mag) {
@@ -1488,7 +1609,8 @@
       const desc = c.desc || (d && d.desc) || '';
       const name = c.name || (d && d.name) || id;
       const rib = type === 'evolve' ? 'EVOLVE' : type === 'passive' ? 'PASSIVE' : type === 'weapon' ? 'WEAPON' : 'BONUS';
-      return `<button class="ru-card ${type} locked" data-i="${i}"><span class="ru-rib">${rib}</span><div class="ru-ic">${iconSVG(type === 'heal' || type === 'gold' ? type : id, 60, c.icon)}</div>` +
+      const map = (type === 'weapon' || type === 'passive' || type === 'evolve') && (c.stage || isMapGear(id)) ? `<span class="ru-map" title="Only on this map">${PIN_SVG}MAP</span>` : '';
+      return `<button class="ru-card ${type} locked" data-i="${i}"><span class="ru-rib">${rib}</span><div class="ru-ic">${iconSVG(type === 'heal' || type === 'gold' ? type : id, 60, c.icon)}${map}</div>` +
         `<div class="ru-ct"><div class="ru-cn">${esc(name)}</div>${tag}<div class="ru-cd">${esc(desc)}</div>${pips}</div></button>`;
     }
     function lockCards(ms) {
@@ -1639,7 +1761,9 @@
     // ---------------- render
     const vis = [];
     const byY = (a, b) => (a.y < b.y ? -1 : a.y > b.y ? 1 : 0);
-    const GROUND_KINDS = { zone: 1, aura: 1, mine: 1, nova: 1, puddle: 1 };
+    const GROUND_KINDS = { zone: 1, aura: 1, mine: 1, nova: 1, puddle: 1, trail: 1, geyser: 1 };
+    // drawn in the helper pass (under the crowd, not y-sorted) / never culled by their x,y (they reach far from it)
+    const HELPER_KINDS = { summon: 1, turret: 1 }, LONG_KINDS = { beam: 1, chain: 1, whip: 1, sweep: 1, tether: 1 };
 
     function drawGround(camX, camY) {
       const wa = HK.worldart;
@@ -1802,12 +1926,12 @@
       spr('missile', s.x, s.y - 14, 28, a);
       if (((frameN + (s.x | 0)) & 3) === 0 && !reduced) addP(0, s.x - Math.cos(a) * 14, s.y - 14 - Math.sin(a) * 14, -Math.cos(a) * 30, -Math.sin(a) * 30, 0.35, 5, '#f2eefa');
     }
-    function drawShot(s, t) {
+    function drawShot(s, t, layer) {
       if (s.delay > 0 || s.t > s.life) return;
       if (isSuperShot(s)) { drawSuperShot(s, t); ctx.globalAlpha = 1; return; }
       const wa = HK.worldart;
       if (wa && wa.drawShot) {
-        try { wa.drawShot(ctx, s, s.x, s.y, t); } catch (e) { drawShotFallback(s, t); }
+        try { wa.drawShot(ctx, s, s.x, s.y, t, layer); } catch (e) { if (layer !== 2) drawShotFallback(s, t); }
         ctx.globalAlpha = 1;
       } else drawShotFallback(s, t);
     }
@@ -1851,17 +1975,32 @@
       if (ns) { ctx.globalAlpha = 0.75; ctx.fillStyle = '#58c4ff'; ctx.fill(); ctx.globalAlpha = 1; }
     }
     function drawEnemy(e, t, k) {
-      const size = e.size || (e.r || 12) * 3, ex = e.x, ey = e.y;
+      const size = e.size || (e.r || 12) * 3, ex = e.x;
+      // launched by a geyser (any foe): drawn raised, with its shadow left on the ground
+      const lift = e.lift > 0 && e.lift < 0.6 ? Math.sin(Math.PI * e.lift / 0.6) * 30 : 0;
+      let ey = e.y - lift;
+      if (lift > 0) { ctx.globalAlpha = 0.3; ellA('#000', ex, e.y + size * 0.08, size * 0.26, size * 0.08, 1, k); ctx.globalAlpha = 1; }
       if (e.boss || size > 88) {
         // boss: pulsing aura + full animation (stun stars, hurt fade); few on screen, drawn directly
-        ctx.globalAlpha = 0.35 + 0.1 * Math.sin(t * 3);
-        ellA(e.tint || '#ff3d6a', ex, ey + size * 0.1, size * 0.42, size * 0.14, 1, k);
-        ctx.globalAlpha = 1;
+        if (e.vanish > 0) return;   // blinked out: the blink fx draws the smoke where it went
+        const air = e.air > 0 ? e.air : 0, mad = isAngry(e);
+        if (air > 0) {   // mid-leap: a shrinking shadow on the ground, the body high above it
+          ctx.globalAlpha = 0.28 + 0.2 * (1 - air); ellA('#000', ex, e.y + size * 0.1, size * 0.4 * (1 - 0.45 * air), size * 0.13 * (1 - 0.45 * air), 1, k);
+          ey -= air * 150;
+        } else {
+          ctx.globalAlpha = 0.35 + 0.1 * Math.sin(t * 3);
+          ellA(e.decoy ? '#6ff0ff' : (e.tint || '#ff3d6a'), ex, ey + size * 0.1, size * 0.42, size * 0.14, 1, k);
+          if (mad) { ctx.globalAlpha = 0.45 + (reduced ? 0 : 0.12 * Math.sin(t * 5)); ellA('#ff2a6a', ex, ey + size * 0.1, size * 0.56, size * 0.19, 1, k); }
+        }
+        ctx.globalAlpha = e.decoy ? 0.78 + (reduced ? 0 : 0.1 * Math.sin(t * 9 + e.x * 0.01)) : 1;
         const stun = e.stunT > 0, face = R.hero.x > ex ? 1 : -1, hurt = e.hurtT > 0 ? (e.hurtT * 6 > 1 ? 1 : e.hurtT * 6) : 0;
         try {
           if (HASFAST) HK.art.drawCharFast(ctx, e.id, ex, ey, size, 'e', t + (e.max % 7), hurt, face, stun ? ST_STUN : ST_MOVE, k);
           else HK.art.drawChar(ctx, e.id, ex, ey, size, { side: 'e', t: t + (e.max % 7), moving: !stun, face, hurt, stunned: stun });
         } catch (err) { /* art error */ }
+        ctx.globalAlpha = 1;
+        if (mad) spr('vein', ex + face * size * 0.26, ey - size * 0.9 + (reduced ? 0 : Math.sin(t * 6) * 2), 20 + (reduced ? 0 : 2 * Math.sin(t * 6)), 0);
+        if (e.decoy) { const p = reduced ? 0.5 : (t * 1.3 + (e.x & 7) * 0.1) % 1; ctx.globalAlpha = 0.8 * (1 - p); spr('twinkle', ex + size * 0.22, ey - size * (0.4 + 0.4 * p), 14, 0); ctx.globalAlpha = 1; }
         return;
       }
       const sq = size < 20 ? 20 : (Math.round(size / 4) * 4);
@@ -1875,6 +2014,9 @@
       if (e.elite) { const c = atlasCrown(k); ctx.drawImage(c.c, c.sx, c.sy, c.sw, c.sh, ex - 10, ey - sq * 0.95 - 8, c.w, c.h); }
     }
 
+    // Mykl's Booty Quake: he turns his back on the crowd and does a quick hip wiggle whenever a quake ring leaves him
+    let wiggleT = 0, wiggleShot = null;
+    function isQuake(s) { const w = s.weapon; return w === 'sig_b_mykl' || w === 'sigevo_b_mykl'; }
     function drawHero(t, moving) {
       const h = R.hero, x = h.x, y = h.y, size = 58;
       // ring
@@ -1886,10 +2028,29 @@
       const inv = h.inv && h.inv.t > 0 ? Math.min(1, h.inv.t * 2) : 0;
       const dead = R.over && !R.won;
       try {
-        const hu = dead ? 0.6 : inv * 0.8, fc = h.face || 1;
-        if (HASFAST) HK.art.drawCharFast(ctx, heroId, x, y, size, 'p', t, hu, fc, dead ? ST_STUN : moving ? ST_MOVE : ST_IDLE, dpr * Z);
+        const hu = dead ? 0.6 : inv * 0.8;
+        let fc = h.face || 1;
+        if (wiggleT > 0 && !dead) {
+          // 0.35 s: three hip swings that die down, a slight tilt, facing away from the foes
+          const p = 1 - wiggleT / 0.35, sw = Math.sin(p * Math.PI * 6) * (1 - p * 0.6);
+          fc = -fc;
+          ctx.save(); ctx.translate(x + sw * 5, y); ctx.rotate(sw * 0.09);
+          try {
+            if (HASFAST) HK.art.drawCharFast(ctx, heroId, 0, 0, size, 'p', t, hu, fc, ST_IDLE, dpr * Z);
+            else HK.art.drawChar(ctx, heroId, 0, 0, size, { side: 'p', t, moving: false, face: fc, hurt: hu });
+          } finally { ctx.restore(); }
+        } else if (HASFAST) HK.art.drawCharFast(ctx, heroId, x, y, size, 'p', t, hu, fc, dead ? ST_STUN : moving ? ST_MOVE : ST_IDLE, dpr * Z);
         else HK.art.drawChar(ctx, heroId, x, y, size, { side: 'p', t, moving: moving && !dead, face: fc, hurt: hu, stunned: dead });
       } catch (err) { /* art error */ }
+      if (h.slowT > 0) {
+        // chilled by an ice breath: frosty ring at the feet, an icy sheen and drifting snow
+        const a = Math.min(1, h.slowT * 3);
+        ctx.globalAlpha = 0.5 * a; ctx.fillStyle = '#bff4ff'; ctx.beginPath(); ctx.ellipse(x, y + 6, 24, 8.5, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.95 * a; ctx.lineWidth = 3; ctx.strokeStyle = '#7fe6ff'; ctx.stroke();
+        const W = HK.worldart; if (W && W.drawGlow) W.drawGlow(ctx, '#9feeff', x, y - 26, 30, 0.45 * a);
+        for (let i = 0; i < 3; i++) { const p = reduced ? 0.3 + i * 0.2 : (t * 0.8 + i / 3) % 1; ctx.globalAlpha = a * Math.min(1, (1 - p) * 3); spr('shard', x + (i - 1) * 16, y - 50 + p * 40, 10, i * 1.3); }
+        ctx.globalAlpha = 1;
+      }
       // hp bar
       const f = Math.max(0, Math.min(1, h.hp / (h.max || 1))), bw = 44, bx = x - bw / 2, by = y + 14;
       ctx.fillStyle = OL; ctx.beginPath(); ctx.roundRect(bx - 2, by - 2, bw + 4, 9, 4.5); ctx.fill();
@@ -2050,16 +2211,20 @@
       const x0 = camX - 70, x1 = camX + ww + 70, y0 = camY - 40, y1 = camY + wh + 120;
       // ground-level shots
       const shots = R.shots;
-      for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (!GROUND_KINDS[s.kind]) continue; const r = (s.r || 10) + 20; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 || s.y - r > y1) continue; drawShot(s, t); }
+      // trails get a shared outline underlay first so consecutive blobs merge into one ribbon
+      for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (s.kind !== 'trail') continue; const r = (s.r || 10) + 20; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 || s.y - r > y1) continue; drawShot(s, t, 2); }
+      if (wiggleT > 0) wiggleT -= dt;
+      for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (!GROUND_KINDS[s.kind]) continue; if (s.kind === 'nova' && s.t < 0.12 && s !== wiggleShot && !reduced && isQuake(s)) { wiggleShot = s; if (wiggleT < 0.1) wiggleT = 0.35; } const r = (s.r || 10) + (s.maxR || 0) + 20; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 || s.y - r > y1) continue; drawShot(s, t, 0); }
       // engine fx (boss dash telegraphs)
-      if (R.fx && R.fx.length) for (let i = 0; i < R.fx.length; i++) drawFx(R.fx[i]);
+      camYNow = camY;
+      if (R.fx && R.fx.length) for (let i = 0; i < R.fx.length; i++) { const f = R.fx[i]; if (f.kind === 'boss' && f._ph !== f.phase) onBossFx(f); drawFx(f); }
       // gems + pickups
       const gems = R.gems;
       for (let i = 0; i < gems.length; i++) { const g = gems[i]; if (g.x < x0 || g.x > x1 || g.y < y0 || g.y > y1) continue; drawGem(g, t); }
       const pk2 = R.pickups;
       for (let i = 0; i < pk2.length; i++) { const p = pk2[i]; if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue; drawPickup(p, t); }
       // summons (helpers) under the crowd
-      for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (s.kind !== 'summon') continue; if (s.x < x0 || s.x > x1 || s.y < y0 || s.y > y1) continue; drawShot(s, t); }
+      for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (HELPER_KINDS[s.kind] !== 1) continue; if (s.x < x0 || s.x > x1 || s.y < y0 || s.y > y1) continue; drawShot(s, t); }
       // enemies + hero, y-sorted
       vis.length = 0;
       const en = R.enemies;
@@ -2073,12 +2238,15 @@
       drawHero(t, moving);
       // air shots
       for (let i = 0; i < shots.length; i++) {
-        const s = shots[i]; if (GROUND_KINDS[s.kind] || s.kind === 'summon') continue;
-        if (s.kind !== 'beam' && s.kind !== 'chain' && s.kind !== 'whip') { const r = (s.r || 10) + 30; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 - 200 || s.y - r > y1) continue; }
-        drawShot(s, t);
+        const s = shots[i], kd = s.kind; if (HELPER_KINDS[kd] === 1 || (GROUND_KINDS[kd] === 1 && kd !== 'geyser' && kd !== 'puddle')) continue;
+        if (LONG_KINDS[kd] !== 1) { const r = (s.r || 10) + (s.maxR || 0) + 30; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 - 200 || s.y - r > y1) continue; }
+        drawShot(s, t, GROUND_KINDS[kd] === 1 ? 1 : undefined);
       }
+      if (R.fx && R.fx.length && HK.worldart && HK.worldart.drawFxTop) for (let i = 0; i < R.fx.length; i++) { const f = R.fx[i]; if (f.kind === 'boss') { try { HK.worldart.drawFxTop(ctx, f, vt); } catch (e) { /* art error */ } } }
+      ctx.globalAlpha = 1;
       drawSupersTop();
       drawLandings(dt);
+      drawBossTag(dt);
       drawParticles(dt);
       drawNumbers(dt);
       drawWords(dt);
