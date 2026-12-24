@@ -2580,7 +2580,7 @@
         break;
       }
       case 'zone': {
-        if (s.fire && (G2 || G).land === 'fire') { drawFire(ctx, x, y, r, pr, t, s.t || 0); if (G2) { ctx.globalAlpha = ga * 0.9; gDraw(ctx, G2, x, y - r * 0.15 + Math.sin(t * 4) * 2, Math.max(16, r * 0.4), Math.sin(t * 3) * 0.2); } break; }
+        if (s.fire && (G2 || G).land === 'fire') { drawFire(ctx, x, y, r, pr, t, s.t || 0); if (G2 && LOD_N <= 12) { ctx.globalAlpha = ga * 0.9; gDraw(ctx, G2, x, y - r * 0.15 + Math.sin(t * 4) * 2, Math.max(16, r * 0.4), Math.sin(t * 3) * 0.2); } break; }
         const Gz = s.fire && G2 ? G2 : G;
         if (Gz !== G) col = Gz.c;   // a non-fire glyph2 puddle (water, potion...) takes the glyph's own colour
         const fade = pr > 0.85 ? (1 - pr) / 0.15 : Math.min(1, (s.t || 0) / 0.15 + 0.2);
@@ -2588,7 +2588,7 @@
         ctx.globalAlpha = ga * Math.max(0, fade);
         ctx.drawImage(fieldSprite(s.fire ? 'zonef' : 'zone', w, col, gZoneTex(Gz)), x - r * wob, y - r * 0.95 / wob, 2 * r * wob, 1.9 * r / wob);
         if (evo) drawGlow(ctx, col, x, y, r * 0.8, 0.5);
-        const n = (r > 70 ? 4 : 3) + (evo ? 1 : 0), sz = Math.max(16, Math.min(30, r * 0.4)) * (evo ? 1.12 : 1);
+        const lod = zoneLod(t), n = lod > 24 ? 1 : lod > 12 ? 2 : (r > 70 ? 4 : 3) + (evo ? 1 : 0), sz = Math.max(16, Math.min(30, r * 0.4)) * (evo ? 1.12 : 1);
         for (let i = 0; i < n; i++) {
           const a = i * 2.1 + 0.6 + (evo ? t * 0.6 : 0), d = r * 0.45;
           gDraw(ctx, Gz, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 + Math.sin(t * 3 + i) * 1.6, sz, Gz.m === 'spin' ? t * 2 + i : Math.sin(t * 2 + i * 1.7) * 0.3);
@@ -3182,11 +3182,15 @@
     ctx.globalAlpha = ga;
   }
   // burning puddle (lob evolution fire zones)
+  // level of detail for crowds of puddles (hot stones can leave 30+ fire zones): per frame (keyed on t), past a dozen
+  // puddles each one draws fewer decorations. Fill rate, not JS, is what costs on a phone.
+  let LOD_T = -1, LOD_N = 0;
+  function zoneLod(t) { if (t !== LOD_T) { LOD_T = t; LOD_N = 0; } return ++LOD_N; }
   function drawFire(ctx, x, y, r, pr, t, age) {
-    const ga = ctx.globalAlpha, fade = pr > 0.8 ? (1 - pr) / 0.2 : Math.min(1, age / 0.15 + 0.2);
+    const ga = ctx.globalAlpha, fade = pr > 0.8 ? (1 - pr) / 0.2 : Math.min(1, age / 0.15 + 0.2), lod = zoneLod(t);
     ctx.globalAlpha = ga * fade;
     ctx.drawImage(fieldSprite('fire', 'fire', '#ff6a00'), x - r, y - r * 0.9, 2 * r, 1.8 * r);
-    const n = r > 50 ? 5 : 4;
+    const n = lod > 24 ? 1 : lod > 12 ? 2 : r > 50 ? 5 : 4;
     for (let i = 0; i < n; i++) {
       const a = i * 2.4 + 0.4, d = r * (0.15 + 0.13 * i), fx = x + Math.cos(a) * d, fy = y + Math.sin(a) * d * 0.75, k = 0.85 + 0.2 * Math.sin(t * 13 + i * 2.3);
       drawDef(ctx, FLAME_D, fx, fy - 9 * k, 22 * k, Math.sin(t * 9 + i) * 0.12);

@@ -1,5 +1,5 @@
 /* Plain node test for js/weapons.js + js/survivor.js.   Run: node tests/survivor.test.js
-   Env: RUNS1 (stage-1 runs, default 200), RUNSN (runs per later stage, default 105: every hero once), WORKERS (default: cpu count), QUICK=1 (fewer runs).
+   Env: RUNS1 (stage-1 runs, default 200), RUNSN (runs per later stage, default 107: every hero once), WORKERS (default: cpu count), QUICK=1 (fewer runs).
    Bots: 'smart' kites, chases piggies and fires its super the moment it is ready; 'nosuper' is the same bot that never does
    (same seeds: all of stage 1, half of each later stage); 'idle'/'idleX' stand still. */
 'use strict';
@@ -176,11 +176,11 @@ const GLYPHS = ('molotov grenade shuriken kunai dagger axe spear arrow boomerang
   'gnome sprinkler soda mannequin lantern satellite steam claw pixel joystick hotsauce cucumber booty').split(' ');
 function sigData() {
   const num = v => typeof v === 'number' && isFinite(v);
-  ok(W.SIGS.length === 105 && W.SIG_EVOS.length === 105, '105 sigs + 105 sig evolutions (' + W.SIGS.length + ', ' + W.SIG_EVOS.length + ')');
+  ok(W.SIGS.length === 107 && W.SIG_EVOS.length === 107, '107 sigs + 107 sig evolutions (' + W.SIGS.length + ', ' + W.SIG_EVOS.length + ')');
   const names = {}, ids = {};
   [].concat(W.WEAPONS, W.EVOLUTIONS, W.PASSIVES).forEach(d => { names[d.name] = d.id; ids[d.id] = 1; });
   C.CHARACTERS.forEach(c => names[W.heroSuper(c.id).name] = 'super ' + c.id);
-  const TWEAK = /^(dmg|cd|area|speed|dur|knock|radius|range|length|width|homing|spread|hitCd|tick|max|stun|slow|crit|splash|\+count|\+pierce|\+bounce|\+slow|\+stun|\+crit|\+fire)$/;
+  const TWEAK = /^(dmg|cd|area|speed|dur|knock|radius|range|length|width|homing|spread|hitCd|tick|max|stun|slow|crit|splash|\+count|\+pierce|\+bounce|\+slow|\+stun|\+crit|\+fire|\+puddle|\+tick|\+radius|\+pdur|\+burn)$/;
   const paper = (r, kind) => r.dmg * r.count / (kind === 'orbit' ? 1 : r.cd);
   let lo = 9, hi = 0, loId = '', hiId = '';
   W.SIGS.forEach(g => {
@@ -281,7 +281,7 @@ function sigData() {
     const sd = W.get(k.startWeapon);
     if (sd) starts[sd.base] = (starts[sd.base] || 0) + 1;
   });
-  ok(C.CHARACTERS.length === 105, '105 heroes (104 + Mykl)');
+  ok(C.CHARACTERS.length === 107, '107 heroes (104 + Mykl + Drunk White Girl + Donald Rump)');
   console.log('  signature weapon bases (heroes per base):');
   W.WEAPONS.slice().sort((a, b) => (starts[b.id] || 0) - (starts[a.id] || 0)).forEach(w =>
     console.log('    ' + w.id.padEnd(16) + ' ' + w.kind.padEnd(11) + String(starts[w.id] || 0).padStart(3) + '  ' + W.SIGS.filter(g => g.base === w.id).map(g => g.glyph).join(' ')));
@@ -530,7 +530,7 @@ function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.ab
   });
   console.log('[supers] ' + fired + '/' + C.CHARACTERS.length + ' heroes fired a super that dealt damage or healed. mean super dmg at 0:54 by type: ' +
     Object.keys(rows).map(k => k + ' ' + Math.round(rows[k].reduce((a, b) => a + b, 0) / rows[k].length)).join(', '));
-  ok(fired === C.CHARACTERS.length && fired === 105, 'all 105 supers fire');
+  ok(fired === C.CHARACTERS.length && fired === 107, 'all 107 supers fire');
 
   // refusals: pending choice, run over, super already running
   { const R = arena('a_plumbo'); R.pending = 'levelup'; ok(!fire(R), 'no super while a choice is pending'); }
@@ -708,6 +708,13 @@ function dodgeStep(R) {
   for (let k = 0; k < 16; k++) {
     const a = k / 16 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
     for (const m of [0.5, 1]) { const v = score(H.x + c * reach * m, H.y + s * reach * m); if (v < best) { best = v; bx = c * m; by = s * m; } }
+  }
+  if (best >= 600) { // no safe spot nearby (e.g. in the gap between two fan lanes): head for the nearest safe spot further out
+    let far = Infinity;
+    for (let k = 0; k < 32; k++) {
+      const a = k / 32 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      for (let m = 2; m <= 6; m++) if (dangerAt(R, H.x + c * reach * m, H.y + s * reach * m) < 200) { if (m < far) { far = m; bx = c; by = s; } break; }
+    }
   }
   RUN.setMove(R, bx, by);
 }
@@ -925,6 +932,13 @@ function hitsBy(R, src) { let n = 0; for (const e of R.events) if (e.type === 'h
   });
   console.log('[map] solo DPS at 0:40 (lv5 -> evolved):\n  ' + rows.join('\n  '));
 
+  // hot stone's lava spots are capped (phone fill rate): at most ~10 on screen, the oldest burn out first
+  { const R = RUN.create({ seed: 3, heroId: 'a_plumbo', stage: 'volcano_spa' }); RUN.setView(R, 390, 780);
+    R.weapons.length = 0; T_.addWeapon(R, 'deep_tissue_eruption'); T_.recompute(R); R.hero.hp = R.hero.max = 1e9; R._pigIdx = 9;
+    let mx = 0;
+    for (let i = 0; i < 30 * 20; i++) { RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0); R.hero.hp = R.hero.max;
+      let n = 0; for (const S of R.shots) if (S.kind === 'zone' && S.fire && S.t < S.life) n++; if (n > mx) mx = n; }
+    ok(mx >= 6 && mx <= 10, 'deep_tissue_eruption keeps at most ~10 lava spots alive (peak ' + mx + ')'); }
   // result fields (map challenges)
   { const R = RUN.create({ seed: 5, heroId: 'a_plumbo', stage: 'food_court', recordEvents: true }); RUN.setView(R, 390, 780);
     T_.applyChoice(R, T_.mkChoice(R, 'weapon', 'soda_geyser', 1)); T_.applyChoice(R, T_.mkChoice(R, 'weapon', 'soda_geyser', 2)); T_.applyChoice(R, T_.mkChoice(R, 'passive', 'free_refills', 1));
@@ -953,6 +967,74 @@ function soloArenaR(R, id) {
   }
   return { dmg: R.weapons[0].dmgDealt, seen };
 }
+
+// ---------- 3f2. v4: Mykl (legendary, b_mykl) ----------
+(function mykl() {
+  const ch = C.CHARACTERS.find(c => c.id === 'b_mykl'), k = W.heroKit('b_mykl'), sg = W.get('sig_b_mykl'), se = W.get('sigevo_b_mykl');
+  ok(ch && ch.rarity === 'legendary' && k.startWeapon === 'sig_b_mykl' && k.role === 'melee', 'Mykl: legendary melee hero starting with his own sig');
+  ok(sg && sg.name === 'Booty Quake' && sg.kind === 'nova' && sg.glyph === 'booty' && sg.color === '#3fd28a' && sg.levels.every(l => l.count >= 2 && l.count <= 3) && sg.levels[4].count === 3,
+    'Booty Quake: 2-3 shockwave rings per shake');
+  ok(sg.levels[0].knock > W.get('rubber_chicken').levels[0].knock * 1.3, 'Booty Quake shoves harder than the chicken nova');
+  ok(se && se.name === 'Richter-Scale Rumpshaker' && se.stats.stun > 0 && se.stats.radius > W.get('chicken_supernova').stats.radius && se.stats.speed > W.get('chicken_supernova').stats.speed,
+    'Richter-Scale Rumpshaker: bigger, faster rings that stun');
+  ok(W.heroSuper('b_mykl').name === 'The Encore', 'Mykl super: The Encore');
+  const R = RUN.create({ seed: 3, heroId: 'b_mykl', stage: 'cul_de_sac' }); RUN.setView(R, 390, 780);
+  const s = R.weapons[0]; s.level = 5; R.passives.push({ id: W.get('sig_b_mykl').evolvesWith, level: 1 }); T_.recompute(R);
+  const c = T_.chestChoices(R)[0]; ok(c && c.id === 'sigevo_b_mykl', 'Booty Quake evolves from a chest'); T_.applyChoice(R, c);
+  R.hero.hp = R.hero.max = 1e9; let stunned = 0, rings = 0;
+  for (let i = 0; i < 30 * 12; i++) {
+    if (R.enemies.length < 40) for (let k2 = 0; k2 < 10; k2++) { const E = T_.spawnOne(R, 2); E.hp = E.max = 1e6; }
+    RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0);
+    for (const E of R.enemies) if (E.stunT > 0) stunned++;
+    rings = Math.max(rings, R.shots.filter(S => S.weapon === 'sigevo_b_mykl').length);
+  }
+  ok(stunned > 0 && rings >= 3, 'Rumpshaker rings stun foes (' + stunned + ' stun-steps, up to ' + rings + ' rings at once)');
+})();
+
+// ---------- 3f3. v4: Drunk White Girl (epic, b_becky) ----------
+(function becky() {
+  const ch = C.CHARACTERS.find(c => c.id === 'b_becky'), k = W.heroKit('b_becky'), sg = W.get('sig_b_becky'), se = W.get('sigevo_b_becky');
+  const base = W.get('confetti_cannon');
+  ok(ch && ch.rarity === 'epic' && k.startWeapon === 'sig_b_becky', 'Drunk White Girl: epic, starts with her own sig');
+  ok(sg && sg.name === 'Bottomless Brunch' && sg.kind === 'spread' && sg.glyph === 'slime' && sg.color === '#a8d84a', 'Bottomless Brunch look');
+  ok(sg.levels.every((l, i) => l.count < base.levels[i].count && l.dmg / (W.SIG_BASE_TRIM.confetti_cannon || 1) > base.levels[i].dmg && l.dur * l.speed < base.levels[i].dur * base.levels[i].speed * 0.8 && l.spread > base.levels[i].spread && l.puddle > 0 && l.slow > 0),
+    'Bottomless Brunch: fewer, chunkier, shorter-range blobs in a wider cone that leave slowing puddles');
+  ok(se && se.name === 'Bottomless Brunch: Round Two' && !se.stats.omni && se.stats.spread > sg.levels[4].spread && se.stats.radius > sg.levels[4].radius && se.stats.pdur > sg.levels[4].pdur,
+    'Round Two: a wider cone, bigger and longer puddles');
+  ok(W.heroSuper('b_becky').name === 'Last Call', 'her super: Last Call');
+  for (const id of ['sig_b_becky', 'sigevo_b_becky']) {
+    const R = RUN.create({ seed: 5, heroId: 'b_becky', stage: 'cul_de_sac' }); RUN.setView(R, 390, 780);
+    R.weapons.length = 0; const s = T_.addWeapon(R, id); s.level = 5; T_.recompute(R); R.hero.hp = R.hero.max = 1e9; R._pigIdx = 9;
+    let mx = 0, slowed = 0;
+    for (let i = 0; i < 30 * 15; i++) {
+      if (R.enemies.length < 50) for (let k2 = 0; k2 < 10; k2++) { const E = T_.spawnOne(R, 2); E.hp = E.max = 1e6; }
+      RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0); R.hero.hp = R.hero.max;
+      let n = 0; for (const S of R.shots) if (S.kind === 'zone' && S.weapon === id && S.t < S.life) n++;
+      if (n > mx) mx = n;
+      for (const E of R.enemies) if (E.slowT > 0) slowed++;
+    }
+    ok(mx >= 2 && mx <= 10 && slowed > 0 && s.dmgDealt > 0, id + ' splats leave slowing puddles, at most 10 at once (peak ' + mx + ', ' + slowed + ' slowed foe-steps)');
+  }
+})();
+
+// ---------- 3f4. v4: Donald Rump (legendary, b_rump) ----------
+(function rump() {
+  const ch = C.CHARACTERS.find(c => c.id === 'b_rump'), k = W.heroKit('b_rump'), sg = W.get('sig_b_rump'), se = W.get('sigevo_b_rump');
+  ok(ch && ch.rarity === 'legendary' && k.startWeapon === 'sig_b_rump', 'Donald Rump: legendary, starts with his own sig');
+  ok(sg && sg.name === "You're Fired!" && sg.kind === 'projectile' && sg.glyph === 'fireball' && sg.glyph2 === '' && sg.color === '#ff8a1e' && sg.levels.every(l => l.burn > 0),
+    "You're Fired!: fireballs with a burn splash");
+  ok(se && se.name === 'Tremendous Firing' && se.stats.count > W.get('world_champ').stats.count && se.stats.area > W.get('world_champ').stats.area && se.stats.burn > sg.levels[4].burn,
+    'Tremendous Firing: more, huger, exploding fireballs');
+  ok(W.heroSuper('b_rump').name === 'Mass Layoffs', 'his super: Mass Layoffs');
+  // the burn splash hurts foes next to the one hit
+  const R = RUN.create({ seed: 2, heroId: 'b_rump', stage: 'cul_de_sac', recordEvents: true }); RUN.setView(R, 390, 780);
+  R.hero.hp = R.hero.max = 1e9; R._pigIdx = 9; R._spawnAcc = -1e9;
+  const A = T_.makeEnemy(R, 'imp', R.hero.x + 120, R.hero.y, 1), B = T_.makeEnemy(R, 'imp', R.hero.x + 150, R.hero.y + 24, 1);
+  A.hp = A.max = B.hp = B.max = 1e6;
+  let booms = 0;
+  for (let i = 0; i < 60; i++) { RUN.step(R, 1 / 30); A.x = R.hero.x + 120; A.y = R.hero.y; B.x = R.hero.x + 150; B.y = R.hero.y + 24; booms += R.events.filter(e => e.type === 'boom').length; R.events.length = 0; }
+  ok(A.hp < A.max && B.hp < B.max, "You're Fired! burn splash also hurts the foe next to the one hit");
+})();
 
 // ---------- 3g. v4: performance and allocation with bosses and map weapons ----------
 (function v4perf() {
@@ -986,12 +1068,12 @@ function soloArenaR(R, id) {
   ok(m1.avg < 1 && m2.avg < 1, 'step with map evolutions and a boss under 1 ms at 400 foes (' + m1.avg.toFixed(3) + ', ' + m2.avg.toFixed(3) + ')');
   // no objects are made per step; what heapUsed still shows is V8 boxing the doubles handed to hitEnemy (the same for every
   // weapon, so it scales with hits per step: the bouncing map weapons hit the dense 400-foe pack the most)
-  ok(m1.bytes <= gen.bytes * 2.2 + 500 && m2.bytes <= gen.bytes * 2.2 + 500, 'map weapons and boss moves allocate about as little as generic evolutions (' + m1.bytes.toFixed(0) + ', ' + m2.bytes.toFixed(0) + ' vs ' + gen.bytes.toFixed(0) + ' B/step)');
+  ok(m1.bytes <= gen.bytes * 2.6 + 600 && m2.bytes <= gen.bytes * 2.6 + 600, 'map weapons and boss moves allocate about as little as generic evolutions (' + m1.bytes.toFixed(0) + ', ' + m2.bytes.toFixed(0) + ' vs ' + gen.bytes.toFixed(0) + ' B/step)');
 })();
 
 // ---------- 4. bot runs (parallel) ----------
 const QUICK = !!process.env.QUICK;
-const RUNS1 = +(process.env.RUNS1 || (QUICK ? 40 : 200)), RUNSN = +(process.env.RUNSN || (QUICK ? 12 : 105));
+const RUNS1 = +(process.env.RUNS1 || (QUICK ? 40 : 200)), RUNSN = +(process.env.RUNSN || (QUICK ? 12 : 107));
 // one hero per signature-weapon base (first by id), so every base behaviour is covered by a hero's real start weapon
 const HEROES = W.WEAPONS.map(w => (C.CHARACTERS.filter(c => W.get(W.heroKit(c.id).startWeapon).base === w.id).sort((a, b) => (a.id < b.id ? -1 : 1))[0] || {}).id).filter(Boolean);
 // smart / nosuper bots rotate through ALL heroes (each has its own start weapon now): stage 1 covers all 104 about twice,

@@ -11,7 +11,7 @@
   const ENUMS = {
     body: ['round', 'tall', 'stocky', 'tiny', 'wide', 'robot', 'blob', 'ghost', 'beast', 'slim'],
     head: ['none', 'spiky', 'long', 'bald', 'bun', 'mohawk', 'curly', 'helmet', 'knight', 'cap', 'tophat', 'wizard', 'crown', 'hood',
-      'bandana', 'ears', 'catears', 'horns', 'antennae', 'halo', 'mask', 'bucket', 'afro', 'ponytail'],
+      'bandana', 'ears', 'catears', 'horns', 'antennae', 'halo', 'mask', 'bucket', 'afro', 'ponytail', 'combover'],
     face: ['smile', 'grin', 'angry', 'derp', 'cool', 'grumpy', 'scared', 'sleepy', 'evil', 'robot', 'visor', 'beak', 'snout', 'fangs'],
     prop: ['none', 'sword', 'bigsword', 'lightblade', 'staff', 'wand', 'shield', 'blaster', 'bow', 'hammer', 'pan', 'book', 'bomb', 'axe',
       'spear', 'guitar', 'mic', 'claws', 'fists', 'trident', 'scythe', 'whip', 'phone', 'umbrella', 'broom', 'pizza', 'banana'],
@@ -89,7 +89,7 @@
       body: pick(l.body, ENUMS.body, 'round'), skin: col(l.skin, '#f4c49a'), outfit: col(l.outfit, '#3a7bd5'), outfit2: col(l.outfit2, '#f2b84b'),
       head: pick(l.head, ENUMS.head, 'none'), hairColor: col(l.hairColor, '#4a3020'), face: pick(l.face, ENUMS.face, 'smile'),
       prop, propColor: pc, extra: pick(l.extra, ENUMS.extra, 'none'), extra2: pick(l.extra2, ENUMS.extra, ''),
-      capColor: rgb(l.capColor) ? l.capColor : '', capBadge: rgb(l.capBadge) ? l.capBadge : '', custom: CUSTOM[l.custom] ? l.custom : '',
+      capColor: rgb(l.capColor) ? l.capColor : '', capBadge: rgb(l.capBadge) ? l.capBadge : '', custom: CUSTOM[l.custom] ? l.custom : '', suit: !!l.suit,
       size: Math.max(0.6, Math.min(1.8, Number(l.size) || 1))
     };
   }
@@ -144,7 +144,7 @@
     const b = new Bld();
     const { hx, hy, hr } = g;
     const isBlobby = L.body === 'blob' || L.body === 'ghost';
-    const shoe = dk(L.outfit2, 0.25), pants = dk(L.outfit, 0.38);
+    const shoe = L.suit ? '#23232b' : dk(L.outfit2, 0.25), pants = dk(L.outfit, 0.38);
     const armCol = L.body === 'beast' ? L.skin : L.body === 'robot' ? '#9aa6b6' : L.outfit;
 
     // ---- back layer
@@ -368,6 +368,17 @@
 
   function torso(b, g, L) {
     const o = L.outfit, o2 = L.outfit2, sY = g.sY, sW = g.sW;
+    if (L.suit) { // business suit: open jacket (outfit), white shirt, long tie (outfit2) hanging past the belt
+      b.sh(D`M17 41Q17 33.5 25 33.5H39Q47 33.5 47 41L44.5 53Q32 56.5 19.5 53Z`, o);
+      b.add(D`M26.4 33.6L32 47.5L37.6 33.6Z`, '#f4f6fa', { lw: 1.3 });
+      b.add(D`M26.4 33.6L29.6 36.8L32 34.6L34.4 36.8L37.6 33.6Z`, '#ffffff', { lw: 1.1 });
+      b.line(D`M25.4 34L28.6 41.6L31.2 47.6M38.6 34L35.4 41.6L32.8 47.6`, dk(o, 0.45), 1.3);
+      b.add(D`M30.7 34.6H33.3L32.8 36.9H31.2Z`, dk(o2, 0.15), { lw: 1.1 });
+      b.sh(D`M31.2 36.7H32.8L34.3 51.2L32 53.6L29.7 51.2Z`, o2, { lw: 1.3, so: 1.2 });
+      b.flat(circ(36.4, 39, 0.9), '#ffd34d');
+      b.flat(circ(37.3, 47.5, 0.75), dk(o, 0.5)); b.flat(circ(37.6, 50.6, 0.75), dk(o, 0.5));
+      g.sY = sY; g.sW = sW; return;
+    }
     switch (L.body) {
       case 'round':
         b.sh(ell(32, 46, 12.5, 9.5), o);
@@ -1001,6 +1012,12 @@
         break;
       }
       case 'curly': b.sh(cap(g, fy, 'wave'), hc); break;
+      case 'combover': { // big golden swept-over hairdo with a front flip
+        b.sh(D`M${hx - hr * 1.04} ${hy + hr * 0.05}Q${hx - hr * 1.2} ${top - hr * 0.1} ${hx - hr * 0.35} ${top - hr * 0.32}Q${hx + hr * 0.6} ${top - hr * 0.5} ${hx + hr * 1.22} ${top + hr * 0.12}Q${hx + hr * 1.32} ${top + hr * 0.55} ${hx + hr * 0.98} ${hy - hr * 0.36}Q${hx + hr * 0.7} ${top + hr * 0.42} ${hx + hr * 0.18} ${hy - hr * 0.42}Q${hx - hr * 0.5} ${hy - hr * 0.5} ${hx - hr * 0.82} ${hy - hr * 0.05}Z`, hc);
+        b.line(D`M${hx - hr * 0.72} ${top + hr * 0.18}Q${hx + hr * 0.1} ${top - hr * 0.2} ${hx + hr * 0.95} ${top + hr * 0.2}M${hx - hr * 0.55} ${top + hr * 0.5}Q${hx + hr * 0.2} ${top + hr * 0.1} ${hx + hr * 0.85} ${top + hr * 0.5}`, dk(hc, 0.22), 1);
+        b.flat(ell(hx - hr * 0.1, top - hr * 0.12, hr * 0.38, hr * 0.12), '#ffffff', { op: 0.35 });
+        break;
+      }
       case 'afro': b.sh(cap(g, fy + 0.5, 'wave', 0.4), hc); break;
       case 'ponytail': b.sh(cap(g, fy, 'swoop'), hc); b.add(circ(hx + hr * 0.62, top + hr * 0.3, 2.2), o2, { lw: 1.5 }); break;
       case 'helmet': {

@@ -233,10 +233,12 @@
   ].map(e => Object.assign({ icon: e.id, maxLevel: 1, evo: true }, e));
 
   // ---------------- signature weapons (v3) ----------------
-  // One per hero: [heroId, base weapon, glyph, glyph2, color, tweak, name, desc, evolution name, evolution desc].
+  // One per hero: [heroId, base weapon, glyph, glyph2, color, tweak, name, desc, evolution name, evolution desc, (evolution tweak)].
+  // The optional 11th entry is a second tweak applied to the evolution only (v4: Mykl, Drunk White Girl).
   // The sig behaves exactly like its base (same kind, levels, evolvesWith); tweak nudges the numbers so two heroes on the same
   // base still feel different. Tweak keys: 'dmg' multiplies damage (the only real power change); '+key' adds to a stat
-  // ('+count', '+pierce' (ignored when pierce is 99), '+bounce', '+slow', '+stun', '+crit', '+fire'); any other key multiplies that
+  // ('+count', '+pierce' (ignored when pierce is 99), '+bounce', '+slow', '+stun', '+crit', '+fire'; v4 puddle stats for spread:
+  // '+puddle', '+tick', '+radius', '+pdur'; projectile fire splash: '+burn'); any other key multiplies that
   // stat where the row has it (cd, area, speed, dur, knock, radius, range, length, width, homing, spread, hitCd, max...).
   // '+count' and 'cd' are power-neutral: dmg is rescaled so dmg * count / cd stays the same (orbits: count only).
   // On top of the tweak, SIG_BASE_TRIM scales the damage of every sig on a base (balance, see below).
@@ -558,7 +560,20 @@
     ['b_mykl', 'rubber_chicken', 'booty', '', '#3fd28a', { '+count': 1, knock: 1.35 }, 'Booty Quake',
       'Turns around, shakes it at the horde, and the shockwaves do the rest. Two or three rumbling rings per shake, with a big shove.',
       'Richter-Scale Rumpshaker', 'Bigger, faster rumble rings that briefly stun everything they roll over. The seismographs are blushing.',
-      { radius: 1.2, speed: 1.2, '+stun': 0.35 }]
+      { radius: 1.2, speed: 1.2, '+stun': 0.35 }],
+    // v4: Drunk White Girl (b_becky), epic. Fewer, chunkier, shorter-range blobs in a wide cone; every blob leaves a slowing puddle
+    // (puddle = puddle damage per tick as a share of dmg, radius / tick / pdur = puddle size, tick and life, slow = its slow).
+    ['b_becky', 'confetti_cannon', 'slime', '', '#a8d84a',
+      { '+count': -1, dur: 0.75, speed: 0.85, area: 1.35, spread: 1.4, dmg: 0.95, '+puddle': 0.35, '+slow': 0.3, '+tick': 0.5, '+radius': 24, '+pdur': 1.6 },
+      'Bottomless Brunch', 'Had one too many mimosas. Aims it at the horde. Mostly. Every splat leaves a slippery puddle that slows.',
+      'Bottomless Brunch: Round Two', 'A much wider spray of chunkier splats, and bigger puddles that linger. Somebody get her a water.',
+      { omni: 0, spread: 0.2, '+count': -8, '+radius': 12, '+pdur': 1.2 }],
+    // v4: Donald Rump (b_rump), legendary. Fireballs at the nearest foes; burn = radius of a small fire splash on every hit
+    // (35% of the hit's damage to foes around it).
+    ['b_rump', 'dodgeball', 'fireball', '', '#ff8a1e', { dmg: 0.85, speed: 0.92, '+burn': 34 },
+      "You're Fired!", 'Points dramatically. The horde is fired. Effective immediately. Every fireball splashes a little burn around it.',
+      'Tremendous Firing', 'More fireballs, and they are huge, and they explode. Tremendous explosions. Believe it.',
+      { '+count': 2, area: 1.35, '+burn': 30 }]
   ];
 
   const BASE_W = {}, BASE_E = {};
@@ -771,8 +786,8 @@
       'Three abduction beams sweep around you, reeling the horde into a stunned, slowed pile.',
       { dmg: 42, cd: 2.0, count: 3, area: 1.5, speed: 4.5, pierce: 99, dur: 1.4, knock: -2.2, length: 230, width: 30, hitCd: 1.4, slow: 0.45, stun: 0.3 }),
     ME('deep_tissue_eruption', 'Deep-Tissue Magma Massage', 'hot_stone', 'cucumber_eye_mask', 'ricochet', '#ffb067',
-      'Five molten stones ricochet everywhere and leave lava spots on every bounce. Book a second session.',
-      { dmg: 32, cd: 1.0, count: 5, area: 1.45, speed: 430, pierce: 99, dur: 3.6, knock: 1.4, bounce: 5, hitCd: 0.32, fire: 10 }),
+      'Five molten stones ricochet everywhere and leave hotter lava spots on their bounces. Book a second session.',
+      { dmg: 32, cd: 1.0, count: 5, area: 1.45, speed: 430, pierce: 99, dur: 3.6, knock: 1.4, bounce: 5, hitCd: 0.32, fire: 13 }),
     ME('sauna_apocalypse', 'Sauna Mode: Apocalypse', 'steam_vent', 'xl_hoodie', 'geyser', '#ffffff',
       'Five vents blast open at once and the whole screen becomes a sauna. Hoodie stays on.',
       { dmg: 34, cd: 1.8, count: 5, area: 1.5, speed: 0, pierce: 99, dur: 4, knock: 0.7, radius: 54, arm: 0.42, lift: 0.6, range: 360, cloud: 1, tick: 0.34, slow: 0.45 }),
@@ -954,7 +969,7 @@
     b_snip_crinkle_plop: 'Triple Rice Pop Blast', b_punch_bowlington: 'Fruit Punch Whirlpool', b_doughford: 'Giggly Dough Cushion',
     b_pork_chops: 'Three-Pig Housing Project', b_gingerbread_ran: 'Can\'t-Catch-Me Cookie Sprint', b_humpty_dumpsterfire: 'Great Fall Splatter',
     b_red_hoodie: 'Picnic Basket Barrage', b_zom_bob: 'Brain Break Lunch Hour', b_fluffle_tribs: 'Exponential Purr-liferation',
-    b_dah_leeks: 'Pepperpot Plunger Freeze', b_mykl: 'The Encore'
+    b_dah_leeks: 'Pepperpot Plunger Freeze', b_mykl: 'The Encore', b_becky: 'Last Call', b_rump: 'Mass Layoffs'
   };
   const superCache = {};
   // -> { type, name, desc, power, color, icon }

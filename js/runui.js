@@ -870,7 +870,7 @@
       const E = tagE && tagE.hp > 0 && (tagUid < 0 || tagE.uid === tagUid) ? tagE : null;
       if (E) { tagPX = E.x; tagPY = E.y - (E.size || 100) * 0.98 - 6; }
       const minY = camYNow + (Math.min(150, vh * 0.2) + 24) / Z;   // keep it below the HUD strip
-      const y = Math.max(minY, tagPY), tt = tagT;
+      const y = Math.max(minY + tagH, tagPY), tt = tagT;   // y is the tag's bottom edge
       const s = reduced ? 1 : tt < 0.1 ? 0.55 + tt * 6.5 : tt < 0.2 ? 1.2 - (tt - 0.1) * 2 : 1;
       ctx.globalAlpha = reduced ? Math.min(1, tt / 0.15, (TAG_LIFE - tt) / 0.35) : Math.min(1, (TAG_LIFE - tt) / 0.35);
       const w = tagW * s, h = tagH * s, rise = reduced ? 0 : Math.min(1, tt * 5) * 6;

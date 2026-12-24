@@ -77,7 +77,13 @@
                  column height (px, falls back to 0), foes inside are launched (E.lift). maxR > 0: it lingers as a cloud of radius
                  maxR until life (steam), ticking damage.
      tether      a beam from the hero (x,y) to a foe at tx,ty (updated every step); target = the foe. i/n = link index / links,
-                 life (snaps at life or when the foe dies / gets too far). vang > 0: it reels the foe in (claw).
+                 life (snaps at life or when it gets too far; when its foe dies it hops to the nearest foe in range).
+                 vang > 0: it reels the foe in (claw); maxR > 0: at life it drops the foe with a burst of radius maxR (a 'boom' event).
+     (nova rings of a weapon with a stun stat, e.g. Mykl's Richter-Scale Rumpshaker, also stun what they roll over: E.stunT.)
+     (spread blobs of a weapon with a puddle stat, i.e. Drunk White Girl's Bottomless Brunch, leave a 'zone' shot where they end:
+      a small slowing puddle, same fields as any zone, glyph 'slime', color '#a8d84a'; at most 10 per slot, oldest go first.)
+     (projectiles of a weapon with a burn stat, i.e. Donald Rump's fireballs, splash fire around each foe they hit; the
+      evolution, Tremendous Firing, also sends a 'boom' event per hit for an explosion puff.)
    R.fx[]: boss move records ({ kind:'boss', ... } below) and one super record per super use:
      { kind:'super', type, x, y, t, life, r, color, name, heroId, follow, maxR, ring, n, pts, pull, blastR, r0, w, h }
      t runs 0 -> life (the record is removed at life). follow = true: the engine keeps x,y on the hero every step.
@@ -139,7 +145,7 @@
               each pulse is a 'bossimpact' event.
      pull     x,y = the boss (rooted). During hit the hero is dragged toward x,y while within len (draw wind lines); at t = at
               (just before life) the boss chomps: a circle of radius r (draw it as the warning during the whole hit phase).
-     sweep    x,y = the boss (rooted). A laser of length len, width w. a0 = start angle, sweep = signed total angle (~140 deg);
+     sweep    x,y = the boss (rooted). A laser of length len, width w. a0 = start angle, sweep = signed total angle (~130 deg, starting ~20 deg to one side of the hero);
               ang = the beam angle now (a0 during the tell; turns to a0 + sweep during hit). Draw the wedge during the tell.
      meteor   pts = n impact centres (one on the hero), r = impact radius; all land at tell.
      clone    pts = 2 spawn markers on the hero's flanks (150 px out), r = marker radius; at tell 2 decoys (E.decoy) appear
@@ -325,7 +331,7 @@
     const chars = (HK.cards && HK.cards.CHARACTERS) || [];
     const sid = STAGE_IDS[idx] || 'x';
     // b_mykl (v4 hero) is excluded so adding him changes no stage's foes or bosses (the V4 boss table is fixed)
-    const EXCL = { b_mini_yuns: 1, b_fluffle_tribs: 1, b_stormtroopsies: 1, a_background_ninjas: 1, a_pixel_pests: 1, b_mykl: 1 };
+    const EXCL = { b_mini_yuns: 1, b_fluffle_tribs: 1, b_stormtroopsies: 1, a_background_ninjas: 1, a_pixel_pests: 1, b_mykl: 1, b_becky: 1, b_rump: 1 };
     const by = r => chars.filter(c => c.rarity === r && !EXCL[c.id]).sort((a, b) => hash(sid + a.id) - hash(sid + b.id));
     const byG = r => chars.filter(c => c.rarity === r && !EXCL[c.id]).sort((a, b) => hash(a.id) - hash(b.id)); // global order
     const shooter = c => c.role === 'ranged' || c.role === 'siege';
@@ -1067,7 +1073,7 @@
       case 'pull': f.r = E.r + 62; f.len = 340; f.at = M.tell + 1.5; f.life = f.at + 0.3; break;
       case 'sweep': {
         const sg = rnd(R) < 0.5 ? -1 : 1;
-        f.len = 290; f.w = 20; f.a0 = a - sg * 0.52; f.sweep = sg * 2.44; f.ang = f.a0; f.life = M.tell + 1.3;
+        f.len = 290; f.w = 20; f.a0 = a - sg * 0.35; f.sweep = sg * 2.3; f.ang = f.a0; f.life = M.tell + 1.3;
         break;
       }
       case 'meteor': {
@@ -1216,6 +1222,7 @@
     E.spdMul = ot;
     if (E.shieldT > 0) E.shieldT -= dt;
     if (E.vanish > 0) E.vanish -= dt;
+    if (!E.kit) initBoss(R, E); // a boss made some other way (tests, mods) gets its kit (or the default one) here
     const K = E.kit;
     if (E.final && !E.p2 && K.p2 && E.hp < E.max * 0.5) { // phase 2: unlock the 4th move and play it next
       E.p2 = true; E.mvNext = K.moves.indexOf(K.p2); E.ordI = E.ordN;
@@ -1599,6 +1606,7 @@
             const sp = Math.sqrt(S.vx * S.vx + S.vy * S.vy) || 1;
             hitEnemy(R, E, S.dmg, w, S.vx / sp, S.vy / sp, S.knock, 0);
             if (w && w.e.slow) slowEnemy(E, w.e.slow, 1.2);
+            if (w && w.e.burn > 0) burnSplash(R, E, S, w);
             if (S.n > 0) { // ricochet
               S.n--;
               const T = nearest(R, E.x, E.y, 260, E.uid);
@@ -1786,6 +1794,7 @@
           if (bounced) {
             S.n--;
             if (S.fire) {
+              capZones(R, w, FIRE_ZONE_CAP - 1, true); // keep at most FIRE_ZONE_CAP lingering puddles per slot (fill rate on phones)
               const Z = newShot(R, 'zone', w);
               Z.fire = true; Z.x = S.x; Z.y = S.y; Z.r = 28 * e.area; Z.life = 1.6 * (1 + R.st.duration); Z.dmg = e.fire * (1 + R.st.might) * R.lvlDmg; Z.tickT = 0.2;
               Z.color = '#ff6a00';
@@ -1874,7 +1883,10 @@
         }
       }
       if (dead || R.over) {
-        if (dead) { sh[i] = sh[sh.length - 1]; sh.pop(); S.target = null; S.w = null; R._spool.push(S); i--; }
+        if (dead) {
+          if (S.kind === 'spread' && w && S.gen === w.gen && w.e.puddle > 0) pukePuddle(R, S, w); // Drunk White Girl's splats
+          sh[i] = sh[sh.length - 1]; sh.pop(); S.target = null; S.w = null; R._spool.push(S); i--;
+        }
         if (R.over) return;
       }
     }
@@ -1891,11 +1903,43 @@
     }
   }
   // claw machine: a link that runs its full length slams its foe down in a stunning burst
+  // hot stone / its evolution (fire) and Drunk White Girl (puddles): the oldest lingering zones of a slot burn out early so
+  // at most `keep` stay on screen (fill rate on phones)
+  const FIRE_ZONE_CAP = 8, PUKE_CAP = 10;
+  function capZones(R, w, keep, fire) {
+    const sh = R.shots;
+    for (;;) {
+      let n = 0, old = null;
+      for (let i = 0; i < sh.length; i++) {
+        const Z = sh[i];
+        if (Z.kind !== 'zone' || Z.fire !== fire || Z.w !== w || Z.t >= Z.life) continue;
+        n++; if (!old || Z.t > old.t) old = Z;
+      }
+      if (n <= keep || !old) return;
+      old.life = old.t; // expires on its next update
+    }
+  }
+  // a spread blob with a puddle stat leaves a small slowing zone where it ends (hits like the slot's zone: dmg * puddle per tick)
+  function pukePuddle(R, S, w) {
+    const e = w.e;
+    capZones(R, w, PUKE_CAP - 1, false);
+    const Z = newShot(R, 'zone', w);
+    if (!Z.w) return;
+    Z.x = S.x; Z.y = S.y; Z.r = (e.radius || 24) * e.area; Z.life = (e.pdur || 1.5) * (1 + R.st.duration); Z.dmg = S.dmg * e.puddle; Z.tickT = 0.15;
+  }
+  // a projectile of a weapon with a burn stat (Donald Rump's fireballs) splashes 35% of its damage around the foe it hits
+  function burnSplash(R, E, S, w) {
+    const r = w.e.burn * w.e.area;
+    splash(R, E.x, E.y, r, S.dmg * 0.35, w, 0.4, null);
+    if (R.recordEvents && w.evo) ev(R, { type: 'boom', x: E.x, y: E.y, r, weapon: w.id });
+  }
+  const _clawOpt = { stun: 0.5 };
   function clawDrop(R, S) {
     const w = S.w, T = S.target;
     if (!w || !T || T.dead || T.uid !== S.tu) return;
     const e = w.e;
-    splash(R, T.x, T.y, S.maxR, S.dmg * e.drop, w, 1.2, { stun: e.stun });
+    _clawOpt.stun = e.stun || 0;
+    splash(R, T.x, T.y, S.maxR, S.dmg * e.drop, w, 1.2, _clawOpt);
     ev(R, { type: 'boom', x: T.x, y: T.y, r: S.maxR, weapon: w.id });
   }
   function updateSummon(R, S, w, dt) {
