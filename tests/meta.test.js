@@ -105,7 +105,7 @@ ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges su
 // ------------------------------------------------------------------ mythic rarity (Mykl)
 {
   const C = HK.cards;
-  ok(C.byId('b_mykl').rarity === 'mythic' && C.CHARACTERS.filter(c => c.rarity === 'mythic').length === 1, 'Mykl is the only Mythic');
+  ok(C.byId('b_mykl').rarity === 'mythic' && C.CHARACTERS.filter(c => c.rarity === 'mythic' && !c.shopOnly).length === 1, 'Mykl is the only earnable Mythic');
   ok(M.RARITIES[M.RARITIES.length - 1] === 'mythic' && M.ODDS.mythic < M.ODDS.legendary && Math.abs(Object.values(M.ODDS).reduce((a, b) => a + b, 0) - 100) < 1e-9, 'Mythic summon odds below Legendary, odds add to 100');
   ok(M.JACKPOT_ODDS.mythic < M.JACKPOT_ODDS.legendary && Object.values(M.JACKPOT_ODDS).reduce((a, b) => a + b, 0) === 100, 'Mythic jackpot share below Legendary');
   // summons: about 0.25% of pulls roll mythic
@@ -144,7 +144,7 @@ ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges su
   const r = M.redeemCode('FRESHSTART');
   ok(r.reason === 'toomany' && M.redeemCode('FRESHSTART').reason === 'toomany', 'FRESHSTART refused with 7+ heroes (and stays unused)');
   ok(M.redeemCode('MERRYMAYHEM').ok, 'old MERRYMAYHEM still works (legacy hash)');
-  ok(M.SHOP.length >= 4 && M.SHOP.every(p => p.price && p.amount > 0 && (p.kind === 'gold' || p.kind === 'tokens')), 'shop packs');
+  ok(M.SHOP.length >= 4 && M.SHOP.every(p => p.price && p.amount > 0 && (p.kind === 'gold' || p.kind === 'tokens' || p.kind === 'hero')), 'shop packs');
   ok(M.SHOP_READY ? /^https:\/\/venmo\.com\//.test(M.shopLink(M.SHOP[0].id)) : M.shopLink(M.SHOP[0].id) === '', 'shop link is Venmo when set up, empty otherwise');
 }
 
@@ -180,6 +180,33 @@ ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges su
   ok(!o.bet.won && M.state.unlocked.length === 1, 'quitting loses the bet');
   ok(!M.betInfo().canBet, 'with one hero left you cannot bet');
   M.save(); M.load(); ok(M.state.bet === null, 'bet cleared after settling, save ok');
+}
+
+// ------------------------------------------------------------------ shop-exclusive heroes
+{
+  const paid = HK.cards.CHARACTERS.filter(c => c.shopOnly).map(c => c.id);
+  ok(paid.includes('b_rod_wavy') && paid.includes('b_dart_vapor'), 'two shop-exclusive heroes');
+  ok(M.SHOP.filter(p => p.kind === 'hero').every(p => paid.includes(p.heroId)), 'hero packs point at shop heroes');
+  M.reset(); M.state.gold = 1e9; let got = new Set();
+  for (let i = 0; i < 300; i++) M.summon(10, 1000 + i).results.forEach(r => got.add(r.id));
+  ok(paid.every(id => !got.has(id)), 'summons never give a shop hero (' + got.size + ' distinct heroes seen)');
+  ok(M.earnable().every(c => !c.shopOnly), 'earnable pool excludes shop heroes');
+  // hero code: unlocks, a second copy refunds as gold
+  store['mashup.surv.codes'] = '[]'; M.reset();
+  M._test.addCode('TEST-ROD-1', { hero: 'b_rod_wavy', label: 'Rod Wavy (hero)' }); M._test.addCode('TEST-ROD-2', { hero: 'b_rod_wavy', label: 'Rod Wavy (hero)' });
+  let r = M.redeemCode('test-rod-1');
+  ok(r.ok && r.hero && r.hero.id === 'b_rod_wavy' && M.isUnlocked('b_rod_wavy'), 'hero code unlocks the hero');
+  const g = M.state.gold; r = M.redeemCode('TEST-ROD-2');
+  ok(r.ok && M.state.gold === g + 20000, 'a second hero code for an owned hero refunds gold');
+  // bets never put a paid hero at risk, even as the highest rarity
+  M.state.gold = 5000;
+  ok(M.betInfo().atRisk && !M.betInfo().atRisk.shopOnly, 'bet: the paid mythic is not at risk');
+  M.placeBet(100, 240); const o = M.recordRun({ won: false, time: 10, kills: 0, level: 1, gold: 0 }, M.runOpts());
+  ok(!o.bet.won && M.isUnlocked('b_rod_wavy'), 'losing a bet keeps the paid hero');
+  M.state.unlocked = [M.state.unlocked.find(id => !paid.includes(id)), 'b_rod_wavy'];
+  ok(M.betInfo().canBet && !M.betInfo().atRisk.shopOnly, 'one earnable hero + a paid one: the earnable one is at risk');
+  M.state.unlocked = ['b_rod_wavy', 'b_dart_vapor'];
+  ok(!M.betInfo().canBet, 'only paid heroes: nothing can be bet');
 }
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nALL OK');
