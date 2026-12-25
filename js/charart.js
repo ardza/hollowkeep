@@ -359,6 +359,69 @@
       b.line(D`M49.4 33.8L52.6 35.4M49.8 32.6L52.2 36.6`, '#8b93a6', 0.5);
       return b.s;
     },
+    // Dart Vapor (shop exclusive): glossy flared helmet with angular lenses and a grille mouthpiece, shoulder armour, chest panel
+    // with blinking-free coloured lights, belt boxes, long black cape and a red laser sword in the right hand.
+    dartvapor(L) {
+      const b = new Bld();
+      const blk = '#17171c', blkL = '#34343f', blkG = '#5b5f6e', gray = '#8a90a0', saber = L.propColor || '#ff2a2a';
+      // cape: floor-length, slightly flared
+      b.L = 'back';
+      b.add(D`M19 27Q32 23.6 45 27Q50.4 42 53.6 59.6Q43 62.6 32 62Q21 62.6 10.4 59.6Q13.6 42 19 27Z`, blk, { sd: '#000000', so: 3 });
+      b.line(D`M44.6 31Q47.6 45 49.4 59M19.4 31Q16.4 45 14.6 59M32 30V61`, blkL, 0.9, { op: 0.8 });
+      b.line(D`M46 28.4Q50.6 42 53 59`, '#8a7cff', 0.8, { op: 0.55 });
+      // legs: dark armoured boots under the robe
+      for (const [sx, lay] of [[-1, 'legL'], [1, 'legR']]) {
+        b.L = lay; const x = 32 + sx * 4.2;
+        b.sh(rr(x - 3, 48, 6, 9, 2), blk);
+        b.sh(D`M${x - 3.6 + sx * 0.4} 61Q${x - 3.8 + sx * 0.4} 56.4 ${x + sx * 0.6} 56.2Q${x + 4.2 + sx * 1.3} 56.4 ${x + 4.4 + sx * 1.5} 61Z`, blkL);
+        b.flat(D`M${x - 2 + sx * 0.5} 57.6Q${x + sx * 0.6} 57 ${x + 2.4 + sx * 1} 57.8`, blkG, { op: 0.8 });
+      }
+      b.L = 'main';
+      // left arm, gloved fist
+      b.sh(D`M21 28.6Q16.4 29.8 15.4 35.4L14.8 44L19.4 44.8L20.6 36.6Z`, blk, { sd: '#000000' });
+      b.sh(circ(17.2, 46.4, 2.8), blkL);
+      // robed torso + armour
+      b.sh(D`M20.6 28.4Q26 25.6 32 25.6Q38 25.6 43.4 28.4Q45 30.6 44.6 35L45.6 50.4Q32 53 18.4 50.4L19.4 35Q19 30.6 20.6 28.4Z`, blk, { sd: '#000000', so: 2.6 });
+      b.line(D`M27.4 39V50.6M36.6 39V50.6`, blkL, 0.8, { op: 0.8 });
+      // shoulder armour + collar plates
+      b.sh(D`M20 27.4Q24.6 24.8 28.6 26.2L27.6 31.4Q23 31 19.4 32.6Z`, blkL, { lw: 1.3 }); b.sh(D`M44 27.4Q39.4 24.8 35.4 26.2L36.4 31.4Q41 31 44.6 32.6Z`, blkL, { lw: 1.3 });
+      b.flat(D`M21.6 27.8Q24.2 26.4 26.8 26.8`, blkG, { op: 0.7 }); b.flat(D`M42.4 27.8Q39.8 26.4 37.2 26.8`, blkG, { op: 0.7 });
+      b.line(D`M44.2 33Q45 41 45.4 49.6`, '#8a7cff', 0.7, { op: 0.55 });
+      // chest control panel (steady lights, no blinking)
+      b.add(rr(27.4, 31.8, 9.2, 6.2, 1), '#2a2b33', { lw: 1.1 });
+      b.flat(rr(28.4, 32.8, 2.2, 1.6, 0.4), '#e23b3b'); b.flat(rr(31.2, 32.8, 2.2, 1.6, 0.4), '#3bd16f'); b.flat(rr(34, 32.8, 1.6, 1.6, 0.4), '#3b8bff');
+      b.flat(rr(28.4, 35.2, 7.2, 1, 0.3), gray); b.flat(rr(28.4, 36.6, 4.4, 0.6, 0.3), blkG);
+      // belt with silver boxes
+      b.add(rr(19.4, 43.4, 25.2, 3.4, 1.2), '#22232a', { lw: 1.2 });
+      for (const bx of [22.4, 26.2, 35.4, 39.2]) b.flat(rr(bx, 43.9, 2.4, 2.4, 0.4), gray);
+      b.add(rr(29.4, 43.1, 5.2, 4, 0.8), '#b9c0cc', { lw: 0.9 }); b.flat(rr(30.4, 44.2, 3.2, 1.8, 0.4), '#e23b3b');
+      // helmet: glossy dome flaring out into a wide skirt at the neck
+      b.add(D`M19.6 26.6L22.4 15.6Q22.6 3.4 32 3.2Q41.4 3.4 41.6 15.6L44.4 26.6Q38.6 28.6 32 28.4Q25.4 28.6 19.6 26.6Z`, blk, { sd: '#000000', so: 1.6, lw: 1.8 });
+      b.flat(D`M25 7.6Q28.4 4.6 32 4.6Q30.4 5.6 29.2 8.6Q27.4 9.6 25 7.6Z`, blkG, { op: 0.9 }); // gloss
+      b.line(D`M32 4V12.4`, blkL, 1, { op: 0.9 }); // centre ridge
+      b.line(D`M41.2 13.4Q41 5.4 34.6 3.8M41.8 17.4L44 26`, '#8a7cff', 0.7, { op: 0.75 }); // cool rim light
+      // face plate: angular brow, lenses, nose ridge, triangular grille
+      b.add(D`M23.6 12.4Q32 10.4 40.4 12.4L39.4 22.6L35.6 26.4H28.4L24.6 22.6Z`, '#26272e', { lw: 1.3 });
+      b.add(D`M24.8 13.6L31 13.4L30.4 17.6Q27.6 18.4 25.4 17Z`, '#0b0b0e', { lw: 0.8 });
+      b.add(D`M39.2 13.6L33 13.4L33.6 17.6Q36.4 18.4 38.6 17Z`, '#0b0b0e', { lw: 0.8 });
+      b.flat(D`M25.8 14.2L28.6 14.1L27 15.6Z`, '#8a90a0', { op: 0.7 }); b.flat(D`M34 14.1L36.8 14.2L35.4 15.6Z`, '#8a90a0', { op: 0.7 });
+      b.add(D`M30.6 17.6H33.4L34 20.6H30Z`, blkL, { lw: 0.7 });
+      b.add(D`M28.2 21.4H35.8L32 26.2Z`, '#3a3c46', { lw: 0.9 });
+      b.line(D`M30 22.4L31.2 25M32 22.4V25.6M34 22.4L32.8 25`, '#111116', 0.55);
+      b.flat(rr(24.6, 21.6, 2.6, 1.6, 0.4), gray, { op: 0.8 }); b.flat(rr(36.8, 21.6, 2.6, 1.6, 0.4), gray, { op: 0.8 });
+      b.s.meta = { hipL: [27.8, 48], hipR: [36.2, 48], shoulderR: [42.8, 29.4], headTop: 3.2, hx: 32, hy: 14, hr: 10, noLegs: false, float: false, body: 'tall' };
+      // right arm holding a red laser sword (swings when attacking)
+      b.L = 'prop';
+      b.sh(D`M43 28.6Q47.6 29.8 48.6 35.4L49.2 43L44.6 43.8L43.4 36.6Z`, blk, { sd: '#000000' });
+      b.flat(D`M48.6 42.4L56.4 8.6Q59.4 6.8 62.4 9.6L55.4 43.6Z`, saber, { op: 0.22 }); // soft glow
+      b.flat(D`M49.8 42.2L57.2 10.2Q59.4 8.8 61.2 10.6L54.2 43.2Z`, saber, { op: 0.3 });
+      b.add(D`M50.8 41.8L57.8 11.4Q59.4 9.8 60.4 11.8L53.4 42.6Z`, saber, { lw: 1.1 });
+      b.flat(D`M51.9 41.6L58.5 13Q59.1 12.2 59.4 13.2L52.7 41.9Z`, '#fff3f3', { op: 0.95 });
+      b.add(D`M49.8 47.4L51.4 40.8L54.4 41.6L52.8 48.2Z`, '#b9c0cc', { lw: 1 }); // hilt
+      b.flat(D`M50.6 45.2L53.6 46`, '#22232a');
+      b.sh(circ(47.4, 45.8, 2.8), blkL);
+      return b.s;
+    },
     // Mykl from behind, for Booty Quake: the run screen swaps to this while he shakes it (cartoon jeans, PG-13)
     mykl_back(L) {
       const b = new Bld();
