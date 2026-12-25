@@ -209,5 +209,15 @@ ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges su
   ok(!M.betInfo().canBet, 'only paid heroes: nothing can be bet');
 }
 
+// ------------------------------------------------------------------ owner test code (reusable)
+{
+  M.reset(); const n = HK.cards.CHARACTERS.length;
+  const r1 = M.redeemCode('ardza admin');
+  ok(r1.ok && r1.admin && M.state.unlocked.length === n && M.isUnlocked('b_kanye_best') && M.isUnlocked('b_dart_vapor'), 'admin code unlocks every hero, shop ones included');
+  M.reset(); const r2 = M.redeemCode('ARDZAADMIN');
+  ok(r2.ok && M.state.unlocked.length === n, 'admin code works again (after a reset too)');
+  ok(M.redeemCode('ARDZAADMIN').ok, 'admin code works a third time');
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nALL OK');
 process.exit(fails ? 1 : 0);

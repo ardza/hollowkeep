@@ -26,7 +26,15 @@
   box-shadow:0 4px 0 #1a1e30;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;touch-action:manipulation}
 .ru-pause:active{transform:translateY(3px);box-shadow:0 1px 0 #1a1e30}
 .ru-pause b{display:block;width:6px;height:18px;background:#fff;border-radius:2px;margin:0 2.5px;box-shadow:0 0 0 1.5px ${OL}}
-.ru-row{display:flex;align-items:flex-start;gap:6px;margin-top:6px}
+.ru-row{display:flex;align-items:flex-start;gap:6px;margin-top:6px;position:relative}
+.ru-bet{position:absolute;right:0;top:34px;display:flex;align-items:center;gap:5px;height:24px;padding:0 9px 0 4px;border-radius:12px;background:#1c1526d9;
+  border:2.5px solid ${OL};font-weight:900;font-size:12px;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:#ffd86b;text-shadow:0 1px 0 #000;white-space:nowrap;
+  box-shadow:0 2px 0 #0006;transition:background-color .35s,color .35s}
+.ru-bet[hidden]{display:none}
+.ru-bet i{width:16px;height:16px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:#ffd34d;border:2px solid ${OL};font:900 10px/1 system-ui;font-style:normal;color:#5a3a00;text-shadow:none}
+.ru-bet em{font-style:normal;color:#fff;opacity:.9}
+.ru-bet.safe{background:#1f6a3ae6;color:#bfffcf}
+.ru-bet.safe i{background:#5fe06f;color:#0f3a1c}
 .ru-pill{display:flex;align-items:center;gap:4px;height:28px;padding:0 9px 0 5px;border-radius:14px;background:#1c1526cc;border:2.5px solid ${OL};
   font-weight:900;font-size:15px;font-variant-numeric:tabular-nums;text-shadow:0 1px 0 #000}
 .ru-pill svg{width:20px;height:20px;flex:none}
@@ -245,6 +253,7 @@
   function hashStr(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
   function fmtTime(s) { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = s % 60; return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r; }
+  function fmtGold(n) { return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
   function fmtNum(n) { n = Math.round(n || 0); return n >= 100000 ? Math.round(n / 1000) + 'k' : n >= 10000 ? (n / 1000).toFixed(1) + 'k' : String(n); }
   function W() { return HK.weapons || {}; }
   // deterministic 0..1 noise for effect layouts (no per-frame state)
@@ -548,7 +557,7 @@
     el.innerHTML = `<canvas class="ru-cv"></canvas>
       <div class="ru-hud">
         <div class="ru-top"><div class="ru-lv">1</div><div class="ru-xp"><i></i></div><button class="ru-pause" aria-label="Pause"><b></b><b></b></button></div>
-        <div class="ru-row"><div class="ru-pill">${UI_ICON.skull}<span class="ru-k">0</span></div><div class="ru-time">00:00</div><div class="ru-pill gold">${UI_ICON.coin}<span class="ru-g">0</span></div></div>
+        <div class="ru-row"><div class="ru-pill">${UI_ICON.skull}<span class="ru-k">0</span></div><div class="ru-time">00:00</div><div class="ru-pill gold">${UI_ICON.coin}<span class="ru-g">0</span></div><div class="ru-bet" hidden role="status"><i>$</i><span></span></div></div>
         <div class="ru-build"></div>
         <div class="ru-boss" hidden><b></b><div class="ru-bbar"><i></i></div></div>
       </div>
@@ -564,6 +573,19 @@
     const $ = (s) => el.querySelector(s);
     const cv = $('.ru-cv'), ctx = cv.getContext('2d', { alpha: false });
     const hud = { xpBox: $('.ru-xp'), lv: $('.ru-lv'), xp: $('.ru-xp i'), k: $('.ru-k'), g: $('.ru-g'), time: $('.ru-time'), build: $('.ru-build'), boss: $('.ru-boss'), bname: $('.ru-boss b'), bbar: $('.ru-bbar i') };
+    // v6 coin bet: read once when the run opens; the chip turns green with a check once the run passes the target time
+    let bet = null;
+    try { const b0 = HK.meta && typeof HK.meta.currentBet === 'function' ? HK.meta.currentBet() : null; if (b0 && b0.amount > 0 && b0.sec > 0) bet = { amount: b0.amount, sec: b0.sec, safe: -1 }; } catch (e) { bet = null; }
+    const betEl = $('.ru-bet'), betTx = $('.ru-bet span'), betIc = $('.ru-bet i');
+    function betHUD() {
+      if (!bet) return;
+      const safe = R.t >= bet.sec ? 1 : 0;
+      if (safe === bet.safe) return;
+      bet.safe = safe; betEl.hidden = false; betEl.classList.toggle('safe', !!safe);
+      betIc.textContent = safe ? '\u2713' : '$';
+      betTx.innerHTML = safe ? 'BET SAFE <em>\u00b7 ' + fmtGold(bet.amount) + '</em>' : 'BET ' + fmtGold(bet.amount) + ' <em>\u00b7 ' + fmtTime(bet.sec).replace(/^0/, '') + '</em>';
+      betEl.setAttribute('aria-label', safe ? 'Bet safe' : 'Bet of ' + bet.amount + ' coins: survive ' + fmtTime(bet.sec).replace(/^0/, ''));
+    }
     const supBtn = $('.ru-sup'), supFill = $('.ru-sup .fl'), supLb = $('.ru-sup .lb'), sban = $('.ru-sban'), tutEl = $('.ru-tut');
     const comboEl = $('.ru-combo'), comboN = $('.ru-combo span'), comboG = $('.ru-combo em');
     const banner = $('.ru-banner'), hint = $('.ru-hint'), stick = $('.ru-stick'), knob = $('.ru-stick i'), arrow = $('.ru-stick b'), modal = $('.ru-modal');
@@ -700,7 +722,7 @@
       const g = h.gold || 0;
       if (g !== lastHud.g || force) { lastHud.g = g; hud.g.textContent = fmtNum(g); }
       const s = Math.floor(R.t);
-      if (s !== lastHud.s || force) { lastHud.s = s; hud.time.textContent = fmtTime(R.t); hud.time.classList.toggle('late', R.t >= 540); }
+      if (s !== lastHud.s || force) { lastHud.s = s; hud.time.textContent = fmtTime(R.t); hud.time.classList.toggle('late', R.t >= 540); betHUD(); }
       const b = R.boss && R.boss.hp > 0 ? R.boss : null;
       const bh = b ? Math.round(100 * b.hp / (b.max || 1)) : -1;
       if (bh !== lastHud.bossHp || force) {
@@ -1043,6 +1065,7 @@
       const col = (info && info.type === type && info.color) || SUP_COL[type] || '#ffd34d';
       hitStop = Math.max(hitStop, 0.12);
       showSuperBanner(e.name || (info && info.name) || 'Super', type, col);
+      if (type === 'choke') chokeA = 1;   // one soft dark-purple vignette swell (fades out, never blinks)
       let sv = null;
       for (let i = 0; i < SV.length; i++) if (!SV[i].on) { sv = SV[i]; break; }
       if (!sv) { sv = SV[0]; for (let i = 1; i < SV.length; i++) if (SV[i].t / SV[i].life > sv.t / sv.life) sv = SV[i]; }
@@ -1174,7 +1197,7 @@
     // just before the hero (over the crowd): ice on frozen foes, dash after-images, rage flames behind the hero
     function isFrozen(e) { return e.frozen > 0 || e.frozenT > 0; }   // only checked while a freeze super is on (the vortex also pins foes)
     function drawSupersMid(t, k) {
-      if (supOn.freeze) {
+      if (supOn.freeze || stasisOn) {
         let fa = 1; for (let i = 0; i < SV.length; i++) if (SV[i].on && SV[i].type === 'freeze') fa = Math.min(1, (SV[i].life - SV[i].t) / 0.4, SV[i].t / 0.12);
         ctx.globalAlpha = fa;
         for (let i = 0; i < vis.length; i++) {
@@ -1774,9 +1797,14 @@
     // ---------------- render
     const vis = [];
     const byY = (a, b) => (a.y < b.y ? -1 : a.y > b.y ? 1 : 0);
-    const GROUND_KINDS = { zone: 1, aura: 1, mine: 1, nova: 1, puddle: 1, trail: 1, geyser: 1 };
+    const GROUND_KINDS = { zone: 1, aura: 1, mine: 1, nova: 1, puddle: 1, trail: 1, geyser: 1, dash: 1, grid: 1, chalk: 1, popcorn: 1, leap: 1, vortex: 1, stasis: 1, cage: 1, tripwire: 1 };
+    // ground kinds that also have an air part (drawn again over the crowd with layer 1)
+    const TWO_LAYER = { geyser: 1, puddle: 1, leap: 1, vortex: 1, stasis: 1, cage: 1, tripwire: 1 };
     // drawn in the helper pass (under the crowd, not y-sorted) / never culled by their x,y (they reach far from it)
-    const HELPER_KINDS = { summon: 1, turret: 1 }, LONG_KINDS = { beam: 1, chain: 1, whip: 1, sweep: 1, tether: 1 };
+    const HELPER_KINDS = { summon: 1, turret: 1, decoy: 1 }, LONG_KINDS = { beam: 1, chain: 1, whip: 1, sweep: 1, tether: 1,
+      yoyo: 1, kite: 1, flail: 1, racket: 1, cone: 1, dash: 1, tripwire: 1, chalk: 1, serpent: 1, wave: 1, static: 1, reflect: 1, cannon: 1, firework: 1, grab: 1, leap: 1, echo: 1, focus: 1, vortex: 1 };
+    // v6: per-frame state the shots hand to the hero / crowd drawing (leap height, foes held by a claw, stasis bubbles)
+    let heroZ = 0, stasisOn = false;
 
     // landmarks (v5): on the ground, under shots, pickups and the crowd
     function drawPois(t) {
@@ -1998,10 +2026,16 @@
       if (ns) { ctx.globalAlpha = 0.75; ctx.fillStyle = '#58c4ff'; ctx.fill(); ctx.globalAlpha = 1; }
     }
     function drawEnemy(e, t, k) {
-      const size = e.size || (e.r || 12) * 3, ex = e.x;
+      const size = e.size || (e.r || 12) * 3;
+      let ex = e.x;
       // launched by a geyser (any foe): drawn raised, with its shadow left on the ground
-      const lift = e.lift > 0 && e.lift < 0.6 ? Math.sin(Math.PI * e.lift / 0.6) * 30 : 0;
+      let lift = e.lift > 0 && e.lift < 0.6 ? Math.sin(Math.PI * e.lift / 0.6) * 30 : 0;
+      if (e.choked > 0) lift = e.lift > 1 ? Math.min(70, e.lift) : 26;             // grip super: hoisted into the air
+      if (e._gzN === frameN) lift += e._gz;                                          // held up by the claw machine
+      else if (e.bubbled > 0) lift += 8 + (reduced ? 0 : Math.sin(t * 2.4 + ex * 0.05) * 2);   // floating in a bubble
       let ey = e.y - lift;
+      const choked = e.choked > 0;
+      if (choked && !reduced) ex = e.x + Math.sin(t * 15 + e.y * 0.1) * 1.6;      // a gentle wiggle while held
       if (lift > 0) { ctx.globalAlpha = 0.3; ellA('#000', ex, e.y + size * 0.08, size * 0.26, size * 0.08, 1, k); ctx.globalAlpha = 1; }
       if (e.boss || size > 88) {
         // boss: pulsing aura + full animation (stun stars, hurt fade); few on screen, drawn directly
@@ -2032,11 +2066,26 @@
       if (e.hurtT > 0) fi = 6;
       else { const ph = ((e.max || 1) * 0.618 + (e.speed || 1) * 0.37) % 1; fi = Math.floor(((t / WALK_P) + ph) * 6) % 6; }
       const f = enemyFrame(e.id, sq, face, fi, k);
-      ctx.drawImage(f.c, f.sx, f.sy, f.sw, f.sh, ex + f.ox, ey + 0.1 * sq + f.oy, f.w, f.h);
+      if (e.flung > 0) {
+        // knocked flying: tumbling, with dizzy stars circling the head
+        const cy = ey - sq * 0.4, rot = reduced ? 0.5 * face : (t * 13 + (e.max || 0)) * face;
+        ctx.save(); ctx.translate(ex, cy); ctx.rotate(rot); ctx.drawImage(f.c, f.sx, f.sy, f.sw, f.sh, f.ox, ey + 0.1 * sq + f.oy - cy, f.w, f.h); ctx.restore();
+        for (let j = 0; j < 3; j++) { const a = (reduced ? 0 : t * 5) + j * TAU / 3; spr('twinkle', ex + Math.cos(a) * sq * 0.34, ey - sq * 0.95 + Math.sin(a) * sq * 0.1, 10, 0); }
+      } else ctx.drawImage(f.c, f.sx, f.sy, f.sw, f.sh, ex + f.ox, ey + 0.1 * sq + f.oy, f.w, f.h);
+      if (choked) chokeGrip(ex, ey - sq * 0.46, sq, t);
+      if (e.tauntT > 0) spr('heart', ex + sq * 0.28, ey - sq * 0.98 + (reduced ? 0 : Math.sin(t * 5 + ex * 0.03) * 2), 13, 0);
       // little crown so elites read at a glance
       if (e.elite) { const c = atlasCrown(k); ctx.drawImage(c.c, c.sx, c.sy, c.sw, c.sh, ex - 10, ey - sq * 0.95 - 8, c.w, c.h); }
     }
 
+    // grip super: a purple aura ring squeezing the top of a held foe
+    function chokeGrip(x, y, sq, t) {
+      const W = HK.worldart, p = reduced ? 0 : Math.sin(t * 6 + x * 0.05) * 0.06;
+      if (W && W.drawGlow) W.drawGlow(ctx, '#9b4dff', x, y, sq * 0.55, 0.8);
+      ctx.beginPath(); ctx.ellipse(x, y, sq * (0.3 + p), sq * 0.11, 0, 0, TAU);
+      ctx.globalAlpha = 0.9; ctx.lineWidth = 5; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 2.6; ctx.strokeStyle = '#c89bff'; ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     // Turn-and-shake (Mykl's Booty Quake; any hero with a from-behind look): when its signature fires the hero turns
     // round (back sprite), does 3 punchy hip shakes in time with little shockwave rings, then turns back. 0.55 s.
     const SHAKE_T = 0.55, BEAT0 = 0.08, BEAT = 0.13;
@@ -2112,12 +2161,12 @@
       }
     }
     function drawHero(t, moving) {
-      const h = R.hero, x = h.x, y = h.y, size = 58;
+      const h = R.hero, x = h.x, y = h.y - heroZ, size = 58;
       // ring
       ctx.save();
-      ctx.globalAlpha = 0.25 + 0.15 * levelGlow; ctx.fillStyle = '#3d8bff'; ctx.beginPath(); ctx.ellipse(x, y + 6, 26, 9, 0, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 0.25 + 0.15 * levelGlow; ctx.fillStyle = '#3d8bff'; ctx.beginPath(); ctx.ellipse(x, h.y + 6, 26, 9, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = 0.9; ctx.lineWidth = 3; ctx.strokeStyle = '#7ec0ff'; ctx.stroke();
-      if (levelGlow > 0) { ctx.globalAlpha = levelGlow * 0.7; ctx.lineWidth = 4; ctx.strokeStyle = '#bff0ff'; ctx.beginPath(); ctx.ellipse(x, y + 6, 26 + (1 - levelGlow) * 40, 9 + (1 - levelGlow) * 14, 0, 0, TAU); ctx.stroke(); }
+      if (levelGlow > 0) { ctx.globalAlpha = levelGlow * 0.7; ctx.lineWidth = 4; ctx.strokeStyle = '#bff0ff'; ctx.beginPath(); ctx.ellipse(x, h.y + 6, 26 + (1 - levelGlow) * 40, 9 + (1 - levelGlow) * 14, 0, 0, TAU); ctx.stroke(); }
       ctx.restore();
       const inv = h.inv && h.inv.t > 0 ? Math.min(1, h.inv.t * 2) : 0;
       const dead = R.over && !R.won;
@@ -2283,7 +2332,20 @@
       } catch (err) { /* art error */ }
       ctx.restore();
     }
-    let vig = null;
+    let vig = null, vigP = null, chokeA = 0;
+    function drawChokeVignette(dt) {
+      if (chokeA <= 0) return;
+      chokeA = Math.max(0, chokeA - dt * 1.1);
+      if (!vigP || vigP.w !== vw || vigP.h !== vh) {
+        const c = mkCanvas(Math.ceil(vw / 2), Math.ceil(vh / 2)), x = c.getContext('2d');
+        const g = x.createRadialGradient(c.width / 2, c.height / 2, Math.min(c.width, c.height) * 0.3, c.width / 2, c.height / 2, Math.max(c.width, c.height) * 0.72);
+        g.addColorStop(0, 'rgba(40,10,70,0)'); g.addColorStop(1, 'rgba(40,10,70,1)');
+        x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
+        vigP = { c, w: vw, h: vh };
+      }
+      const q = 1 - chokeA, a = Math.sin(Math.min(1, q * 1.6) * Math.PI) * 0.45;
+      ctx.globalAlpha = Math.max(0, a); ctx.drawImage(vigP.c, 0, 0, vw, vh); ctx.globalAlpha = 1;
+    }
     function drawVignette() {
       const h = R.hero, low = h.hp / (h.max || 1);
       const a = Math.max(hurtGlow * 0.5, low < 0.3 ? (0.3 - low) * 1.2 : 0);
@@ -2312,10 +2374,21 @@
       drawPois(t);
       // ground-level shots
       const shots = R.shots;
+      heroZ = 0; stasisOn = false;
+      for (let i = 0; i < shots.length; i++) {
+        const s = shots[i], kd = s.kind;
+        if (kd === 'leap') { if (s.phase !== 1 && s.z > heroZ && !(s.delay > 0)) heroZ = s.z; }
+        else if (kd === 'grab') {   // the held foe rides up with the claw once it has been grabbed (not while the claw drops)
+          if (s.t < 0.05 || s.phase === 1) s._held = 0; else if (s.z < 2) s._held = 1;
+          const T = s.target; if (T && s._held === 1 && s.z > 0) { T._gz = s.z; T._gzN = frameN; }
+        }
+        else if (kd === 'stasis') stasisOn = true;
+      }
+      if (HK.worldart && HK.worldart.setHero) HK.worldart.setHero(h.x, h.y - heroZ);
       // trails get a shared outline underlay first so consecutive blobs merge into one ribbon
       for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (s.kind !== 'trail') continue; const r = (s.r || 10) + 20; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 || s.y - r > y1) continue; drawShot(s, t, 2); }
       if (heroBack) { if (bootyT > 0) bootyT = Math.max(0, bootyT - dt); watchSig(shots); }
-      for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (!GROUND_KINDS[s.kind]) continue; const r = (s.r || 10) + (s.maxR || 0) + 20; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 || s.y - r > y1) continue; drawShot(s, t, 0); }
+      for (let i = 0; i < shots.length; i++) { const s = shots[i]; if (!GROUND_KINDS[s.kind]) continue; const r = (s.r || 10) + (s.maxR || 0) + 20; if (LONG_KINDS[s.kind] !== 1 && (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 || s.y - r > y1)) continue; drawShot(s, t, 0); }
       // engine fx (boss dash telegraphs)
       camYNow = camY; camXNow = camX;
       if (R.fx && R.fx.length) for (let i = 0; i < R.fx.length; i++) { const f = R.fx[i]; if (f.kind === 'boss' && f._ph !== f.phase) onBossFx(f); drawFx(f); }
@@ -2340,7 +2413,7 @@
       drawHero(t, moving);
       // air shots
       for (let i = 0; i < shots.length; i++) {
-        const s = shots[i], kd = s.kind; if (HELPER_KINDS[kd] === 1 || (GROUND_KINDS[kd] === 1 && kd !== 'geyser' && kd !== 'puddle')) continue;
+        const s = shots[i], kd = s.kind; if (HELPER_KINDS[kd] === 1 || (GROUND_KINDS[kd] === 1 && TWO_LAYER[kd] !== 1)) continue;
         if (LONG_KINDS[kd] !== 1) { const r = (s.r || 10) + (s.maxR || 0) + 30; if (s.x + r < x0 || s.x - r > x1 || s.y + r < y0 - 200 || s.y - r > y1) continue; }
         drawShot(s, t, GROUND_KINDS[kd] === 1 ? 1 : undefined);
       }
@@ -2356,6 +2429,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawSupersScreen();
       drawEdgeMarkers(camX, camY);
+      drawChokeVignette(dt);
       drawVignette();
     }
 
