@@ -331,6 +331,10 @@
 .ms-qa b{display:block;font-size:15px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ms-qa span{display:block;font-size:12px;font-weight:700;color:var(--tx3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ms-qa .ms-badge{top:6px;right:6px}
+.ms-qa.ms-qawide{grid-column:1/-1}
+.ms-qa .ms-qacount{font-style:normal;font-size:12px;font-weight:800;color:#ffcf3d;margin-left:6px;padding:1px 7px;border-radius:99px;background:rgba(255,207,61,.14)}
+.ms-qa .ms-qamarks{flex:none;display:flex;align-items:center;gap:4px;font-size:12px;font-weight:800;color:var(--tx2);margin:0;padding:4px 9px;border-radius:99px;background:rgba(255,255,255,.06)}
+.ms-qa .ms-qamarks .ms-ico{width:16px;height:16px}
 .ms-qa.on{box-shadow:var(--e1),inset 0 0 0 1.5px rgba(255,205,60,.55);background:linear-gradient(135deg,rgba(255,205,60,.12),transparent 60%),var(--s1)}
 .ms-qa.on span{color:#ffe08a}
 .ms-betbar{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--rad-l);background:linear-gradient(120deg,rgba(255,205,60,.16),rgba(255,91,97,.1)),var(--s1);box-shadow:inset 0 0 0 1px rgba(255,205,60,.4)}
@@ -1172,6 +1176,7 @@
         ${canBetUI ? `<button class="ms-qa${bet ? ' on' : ''}" data-bet style="--qc:rgba(255,205,60,.14)"><span class="ms-qi">${ICON.dice}</span><div><b>${bet ? 'Your bet' : 'Place a bet'}</b><span>${bet ? `${fmt(bet.amount)} on ${esc(bet.label || tLabel(bet.sec))}` : 'Win up to 3x'}</span></div></button>` : ''}
         <button class="ms-qa" data-upg style="--qc:rgba(63,207,108,.14)"><span class="ms-qi">${ICON.upgrades}</span><div><b>Upgrades</b><span>${upg ? 'Ready to buy' : 'Boost every hero'}</span></div>${upg ? '<i class="ms-badge dot" aria-hidden="true"></i>' : ''}</button>
         ${canBetUI ? '' : `<button class="ms-qa" data-go="stages" style="--qc:rgba(91,155,255,.14)"><span class="ms-qi">${ICON.map}</span><div><b>Stages</b><span>Pick where to fight</span></div></button>`}
+        ${chTileHTML(sg)}
       </div>
       ${M().missionList ? `<section class="ms-panel ms-mis" data-missions>${missionsHTML()}</section>` : ''}
       ${goal ? `<section class="ms-panel tight ms-goal r-${goal.reward}">${ICON.gift}<div>Free <em style="color:var(--rc)">${RNAME[goal.reward]}</em> hero: ${esc(goal.text)}</div></section>` : ''}
@@ -1181,6 +1186,7 @@
     el.querySelectorAll('.ms-scene [data-go], .ms-qas [data-go]').forEach(b => b.addEventListener('click', () => nav.go(b.dataset.go)));
     el.querySelectorAll('[data-sheet]').forEach(b => b.addEventListener('click', () => heroSheet(b.dataset.sheet, nav, () => nav.go('home'))));
     el.querySelector('[data-upg]').addEventListener('click', () => nav.go('upgrades'));
+    const cht = el.querySelector('[data-chtile]'); if (cht) cht.addEventListener('click', () => challengeSheet(sg.index));
     const bb = el.querySelector('[data-bet]'); if (bb) bb.addEventListener('click', () => betSheet(nav));
     const bc = el.querySelector('[data-betcancel]');
     if (bc) bc.addEventListener('click', () => {
@@ -1663,13 +1669,23 @@
   function stageMarks(sg) { try { return M().landmarkList ? M().landmarkList(sg.id) : []; } catch (e) { return []; } }
   const poiIcon = (kind, size, dim) => { try { return HK.worldart.poiSVG(kind, size, dim); } catch (e) { return ''; } };
   const chList = i => { try { return M().challengeList ? M().challengeList(i) : []; } catch (e) { return []; } };
+  // Play screen: the selected stage's challenges and landmarks, one tap away
+  function chTileHTML(sg) {
+    const ch = chList(sg.index), marks = stageMarks(sg);
+    if (!ch.length && !marks.length) return '';
+    const done = ch.filter(c => c.done).length, found = marks.filter(m => m.found).length;
+    const next = ch.find(c => !c.done);
+    return `<button class="ms-qa ms-qawide" data-chtile style="--qc:rgba(255,207,61,.14)" aria-label="Challenges for ${esc(sg.short)}: ${done} of ${ch.length} done, ${found} of ${marks.length} landmarks found">
+      <span class="ms-qi">${ICON.trophy}</span><div><b>Challenges <em class="ms-qacount">${done}/${ch.length}</em></b><span>${next ? esc(next.name + ': ' + next.text) : 'All done here. Nice!'}</span></div>
+      <span class="ms-qamarks" aria-hidden="true">${ICON.map}${found}/${marks.length}</span></button>`;
+  }
   function stageStrip(sg) {
     const bosses = stageBosses(sg.index), marks = stageMarks(sg), ch = chList(sg.index);
     const done = ch.filter(c => c.done).length, found = marks.filter(m => m.found).length;
     const bh = bosses.map((c, k) => `<span class="ms-sxb${k === bosses.length - 1 ? ' fin' : ''}">${framed(c.id, 32)}</span>`).join('');
     const lh = marks.map(m => `<span class="ms-sxl${m.found ? '' : ' lk'}">${m.found ? poiIcon(m.kind, 24) : '<b class="ms-sxq">?</b>'}</span>`).join('');
     const label = `${sg.short}: bosses, landmarks (${found} of ${marks.length} found) and challenges, ${done} of ${ch.length} done`;
-    return `<button class="ms-scx" data-ch="${sg.index}" aria-label="${esc(label)}">${bh ? `<div class="ms-sxg"><em>Bosses</em><div>${bh}</div></div>` : ''}${lh ? `<div class="ms-sxg"><em>Landmarks ${found}/${marks.length}</em><div>${lh}</div></div>` : ''}
+    return `<button class="ms-scx" data-ch="${sg.index}" aria-label="${esc(label)}">${bh ? `<div class="ms-sxg"><em>Bosses</em><div>${bh}</div></div>` : ''}${lh ? `<div class="ms-sxg"><em>Challenges &middot; landmarks ${found}/${marks.length}</em><div>${lh}</div></div>` : ''}
       ${ch.length ? `<div class="ms-sxc${done === ch.length ? ' all' : ''}">${ICON.trophy}<b>${done}/${ch.length}</b></div>` : ''}</button>`;
   }
   function challengeSheet(i) {
@@ -1680,10 +1696,10 @@
     const chRows = ch.map(c => `<div class="ms-chrow${c.done ? ' done' : ''}"><span class="ms-chchk">${c.done ? ICON.check : ICON.trophy}</span><div><b>${esc(c.name)}</b><p>${esc(c.text)}</p>
       <span class="ms-chrw">${c.reward.tickets ? ICON.ticket : ICON.coin}${esc(c.rewardText)}${c.done ? ' &middot; claimed' : ''}</span></div></div>`).join('');
     const done = ch.filter(c => c.done).length;
-    sheet(`<h2 class="ms-shtitle">${ICON.map}${esc(sg.short)}</h2><p class="ms-shsub">${esc(sg.name)}</p>
-      ${bossRows ? `<h3 class="ms-chh">Bosses</h3><div class="ms-panel ms-chbosses">${bossRows}</div>` : ''}
+    sheet(`<h2 class="ms-shtitle">${ICON.trophy}Challenges</h2><p class="ms-shsub">Stage ${i + 1} &middot; ${esc(sg.name)}</p>
+      ${chRows ? `<h3 class="ms-chh">Goals <small>${done}/${ch.length} done &middot; checked when a run here ends</small></h3><div class="ms-chlist">${chRows}</div>` : ''}
       ${lootRows ? `<h3 class="ms-chh">Landmarks <small>${marks.filter(m => m.found).length}/${marks.length} found &middot; follow the arrows, stand in the ring to claim</small></h3><div class="ms-panel tight">${lootRows}</div>` : ''}
-      ${chRows ? `<h3 class="ms-chh">Challenges <small>${done}/${ch.length} done &middot; checked when a run here ends</small></h3><div class="ms-chlist">${chRows}</div>` : ''}`, 'epic');
+      ${bossRows ? `<h3 class="ms-chh">Bosses</h3><div class="ms-panel ms-chbosses">${bossRows}</div>` : ''}`, 'epic');
   }
   function showStages(mainEl, nav) {
     const s = S(), M_ = M();
@@ -1699,7 +1715,7 @@
         </button>${stageStrip(sg)}</div>`;
     }).join('');
     const el = mount(mainEl, 'ms-stages', `${header({ title: 'Stages', back: true })}
-      <div class="ms-sub">Tap a stage to pick it. Tap the strip below a stage for its bosses, landmarks and challenges.</div>
+      <div class="ms-sub">Tap a stage to pick it. Tap the strip below a stage for its challenges, landmarks and bosses.</div>
       ${cards}
       ${tabBar('home')}`);
     wireChrome(el, nav, 'stages', 'home');
