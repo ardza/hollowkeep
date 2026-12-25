@@ -1198,7 +1198,9 @@
     let d = DEFS.get(id);
     if (d !== undefined) return d;
     const W = wdata(); if (!W) return null;
-    d = findIn(W.WEAPONS, id) || findIn(W.PASSIVES, id) || findIn(W.EVOLUTIONS, id) || findIn(W.MAP_WEAPONS, id) || findIn(W.MAP_EVOLUTIONS, id) || findIn(W.MAP_PASSIVES, id);
+    if (typeof W.get === 'function') { try { d = W.get(id) || null; } catch (e) { d = null; } if (d) { DEFS.set(id, d); return d; } }
+    const A = (typeof HK !== 'undefined' && HK.arsenal) || {};
+    d = findIn(A.WEAPONS, id) || findIn(A.EVOLUTIONS, id) || findIn(A.SIGS, id) || findIn(A.SIG_EVOS, id) || findIn(W.WEAPONS, id) || findIn(W.PASSIVES, id) || findIn(W.EVOLUTIONS, id) || findIn(W.MAP_WEAPONS, id) || findIn(W.MAP_EVOLUTIONS, id) || findIn(W.MAP_PASSIVES, id);
     if (!d && typeof W.get === 'function') { try { d = W.get(id) || null; } catch (e) { d = null; } }
     if (d) DEFS.set(id, d); // misses are not cached (data may load later)
     return d;
@@ -4066,7 +4068,7 @@
         if (!gnd) break;
         const P = s.pts, n = Math.min(s.n | 0, P ? (P.length >> 1) : 0);
         if (n < 2) break;
-        const a0 = onset(s, st), fa = a0 >= 0 ? clamp01(1 - a0 / 0.7) : 0, fade = life - st < 0.3 ? clamp01((life - st) / 0.3) : 1;
+        const a0 = onset(s, st), fin = s.i === 1, fa = a0 >= 0 ? (fin ? Math.max(0.55, clamp01(1 - a0 / 0.7)) : clamp01(1 - a0 / 0.7)) : 0, fade = life - st < 0.3 ? clamp01((life - st) / 0.3) : 1;
         ctx.beginPath(); ctx.moveTo(P[0] + ox, P[1] + oy);
         for (let i = 1; i < n; i++) ctx.lineTo(P[2 * i] + ox, P[2 * i + 1] + oy);
         if (fa > 0) {
@@ -4075,10 +4077,10 @@
           ctx.globalAlpha = ga * fade * fa * 0.25; ctx.fillStyle = '#ffffff'; ctx.fill();
         }
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-        ctx.globalAlpha = ga * fade * 0.55; ctx.lineWidth = 7; ctx.strokeStyle = OL; ctx.stroke();
-        ctx.globalAlpha = ga * fade; ctx.lineWidth = 3.6; ctx.strokeStyle = evo ? '#ffe98a' : lt3(col); ctx.stroke();
-        ctx.setLineDash(DASH_RAIN); ctx.lineWidth = 1.6; ctx.strokeStyle = '#ffffff'; ctx.stroke(); ctx.setLineDash(NODASH);
-        if (fa > 0) for (let i = 0; i < 5; i++) { const j = Math.floor(hf(i, idx + 7) * n), px = P[2 * j] + ox, py = P[2 * j + 1] + oy; ctx.globalAlpha = ga * fade * fa; drawDefK(ctx, evo ? TWINKLE_D : FXS.bolt, px, py - 8 - (1 - fa) * 10, 16, 0.6 + 0.5 * fa, 0); }
+        ctx.globalAlpha = ga * fade * 0.8; ctx.lineWidth = 9; ctx.strokeStyle = OL; ctx.stroke();
+        ctx.globalAlpha = ga * fade; ctx.lineWidth = 5.4; ctx.strokeStyle = evo ? '#ffe98a' : col; ctx.stroke();
+        ctx.setLineDash(DASH_RAIN); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke(); ctx.setLineDash(NODASH);
+        if (fa > 0 && !(fin && a0 > 0.7)) for (let i = 0; i < 5; i++) { const j = Math.floor(hf(i, idx + 7) * n), px = P[2 * j] + ox, py = P[2 * j + 1] + oy; ctx.globalAlpha = ga * fade * fa; drawDefK(ctx, evo ? TWINKLE_D : FXS.bolt, px, py - 8 - (1 - fa) * 10, 16, 0.6 + 0.5 * fa, 0); }
         break;
       }
       case 'stasis': {
@@ -4210,7 +4212,7 @@
       case 'dash': {   // a ground-layer kind: drawn before the hero, so the hero runs out of the front of the streak
         if (!gnd) break;
         const sx = s.sx != null ? s.sx + ox : x - Math.cos(ang) * 60, sy = s.sy != null ? s.sy + oy : y - Math.sin(ang) * 60;
-        const dx = x - sx, dy = y - sy, Ld = Math.hypot(dx, dy) || 1, nx = -dy / Ld, ny = dx / Ld, a = clamp01(1 - st / life), wd = 16 * E, cy = -18;
+        const dx = x - sx, dy = y - sy, Ld = Math.hypot(dx, dy) || 1, nx = -dy / Ld, ny = dx / Ld, a = clamp01(1 - st / life), wd = (s.wid > 0 ? Math.max(10, Math.min(28, s.wid * 0.4)) : 16) * E, cy = -18;
         ctx.beginPath(); ctx.moveTo(sx, sy + cy); ctx.lineTo(x + nx * wd, y + ny * wd + cy); ctx.lineTo(x - nx * wd, y - ny * wd + cy); ctx.closePath();
         ctx.globalAlpha = ga * a * 0.6; ctx.fillStyle = lt3(col); ctx.fill(); ctx.globalAlpha = ga * a * 0.8; ctx.lineWidth = 2.4; ctx.strokeStyle = OL; ctx.stroke();
         ctx.beginPath(); ctx.moveTo(sx + dx * 0.25, sy + dy * 0.25 + cy); ctx.lineTo(x, y + cy);
@@ -4222,10 +4224,11 @@
       case 'static': {
         if (!air) break;
         const p = clamp01(s.phase || 0), full = p >= 0.98;
-        ctx.beginPath(); ctx.ellipse(hx, hy + 5, 27, 9.5, 0, 0, TAU);
-        ctx.globalAlpha = ga * (0.25 + 0.6 * p); ctx.lineWidth = 2.6; ctx.strokeStyle = col; ctx.setLineDash(DASH_AURA); ctx.lineDashOffset = REDUCED ? 0 : -t * 50; ctx.stroke(); ctx.setLineDash(NODASH);
+        ctx.beginPath(); ctx.ellipse(hx, hy + 5, 32, 11.5, 0, 0, TAU);
+        ctx.globalAlpha = ga * (0.3 + 0.5 * p); ctx.lineWidth = 6; ctx.strokeStyle = OL; ctx.stroke();
+        ctx.globalAlpha = ga * (0.4 + 0.6 * p); ctx.lineWidth = 3.4; ctx.strokeStyle = col; ctx.setLineDash(DASH_AURA); ctx.lineDashOffset = REDUCED ? 0 : -t * 50; ctx.stroke(); ctx.setLineDash(NODASH);
         const n = 1 + Math.floor(p * 5);
-        for (let i = 0; i < n; i++) { const a = (REDUCED ? 0 : t * 2.6) + i * TAU / n, px = hx + Math.cos(a) * 26, py = hy - 18 + Math.sin(a) * 20; ctx.globalAlpha = ga * (0.6 + 0.4 * p); drawDefK(ctx, i & 1 ? SPARK_D : FXS.bolt, px, py, 12, 0.6 + 0.5 * p, a); }
+        for (let i = 0; i < n; i++) { const a = (REDUCED ? 0 : t * 2.6) + i * TAU / n, px = hx + Math.cos(a) * 30, py = hy - 18 + Math.sin(a) * 24; ctx.globalAlpha = ga * (0.7 + 0.3 * p); drawDefK(ctx, i & 1 ? SPARK_D : FXS.bolt, px, py, 16, 0.7 + 0.5 * p, a); }
         if (full) { ctx.globalAlpha = ga; drawGlow(ctx, col, hx, hy - 22, 40, 0.7); }
         break;
       }
@@ -4285,13 +4288,13 @@
         if (gnd) { ctx.globalAlpha = ga * fade * 0.18; ctx.fillStyle = '#ffffff'; ctx.fillRect(x - hw, y - fy, hw * 2, fy * 2); }
         if (!air) break;
         const top = y - fy - h * k, ec = a0 >= 0 ? col : '#ffffff';
-        ctx.globalAlpha = ga * fade * 0.12; ctx.fillStyle = '#e8f4ff'; ctx.fillRect(x - hw, top + fy * 2, hw * 2, y + fy - (top + fy * 2));
+        ctx.globalAlpha = ga * fade * 0.22; ctx.fillStyle = '#d8ecff'; ctx.fillRect(x - hw, top + fy * 2, hw * 2, y + fy - (top + fy * 2));
         ctx.beginPath();
         ctx.rect(x - hw, top, hw * 2, fy * 2);                              // lid
         ctx.moveTo(x - hw, top + fy * 2); ctx.lineTo(x - hw, y + fy); ctx.lineTo(x + hw, y + fy); ctx.lineTo(x + hw, top + fy * 2);   // front
         ctx.moveTo(x - hw, top); ctx.lineTo(x - hw, y - fy); ctx.moveTo(x + hw, top); ctx.lineTo(x + hw, y - fy);
-        ctx.globalAlpha = ga * fade * 0.7; ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = OL; ctx.stroke();
-        ctx.globalAlpha = ga * fade; ctx.lineWidth = 2.6; ctx.strokeStyle = ec; ctx.stroke();
+        ctx.globalAlpha = ga * fade * 0.9; ctx.lineJoin = 'round'; ctx.lineWidth = 6.4; ctx.strokeStyle = OL; ctx.stroke();
+        ctx.globalAlpha = ga * fade; ctx.lineWidth = 3.4; ctx.strokeStyle = ec; ctx.stroke();
         ctx.beginPath(); ctx.moveTo(x - hw + 6, y + fy - 8); ctx.lineTo(x - hw + 18, top + fy * 2 + 6); ctx.moveTo(x - hw + 16, y + fy - 6); ctx.lineTo(x - hw + 24, y + fy - 22);
         ctx.globalAlpha = ga * fade * 0.7; ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
         if (a0 >= 0) { const q = clamp01(a0 / 0.4); for (let i = 0; i < 4; i++) { const ax = i < 2 ? x + (i ? hw : -hw) * (1.25 - 0.2 * q) : x, ay = i < 2 ? y : y + (i === 2 ? -fy - h * 0.6 : fy) * (1.3 - 0.2 * q); arrowHead(ctx, ax, ay - (i < 2 ? h * 0.4 : 0), i === 0 ? 0 : i === 1 ? Math.PI : i === 2 ? Math.PI / 2 : -Math.PI / 2, 8, col, ga * fade); } }
@@ -4431,7 +4434,7 @@
       }
       case 'tide': {   // shop hero sig: a thick ring of bass (phase 0 booming out, 1 coming back, tinted cooler)
         if (!air) break;
-        const R0 = Math.max(8, r), wd = Math.max(10, Math.min(34, s.w || 18)) * E, back = s.phase === 1, fade = v6fade(st, life, 0.08, 0.25);
+        const R0 = Math.max(8, r), wd = Math.max(10, Math.min(30, (+s.wid || 24) * 0.6)) * E, back = s.phase === 1, fade = v6fade(st, life, 0.08, 0.25);
         const c1 = back ? '#5a5aff' : '#7a2ad8', c2 = back ? '#9fe0ff' : '#ffd34d';
         ctx.beginPath(); ctx.ellipse(x, y, R0, R0 * 0.7, 0, 0, TAU);
         ctx.globalAlpha = ga * fade * 0.85; ctx.lineWidth = wd + 5; ctx.strokeStyle = OL; ctx.stroke();
@@ -4456,7 +4459,7 @@
       }
       case 'saber': {   // shop hero sig: a spinning energy blade (out, hover, return) with a soft glow and a short arc trail
         if (!air) break;
-        const len = Math.max(30, Math.min(110, s.len || 56)) * E, spin = st * (REDUCED ? 6 : 16), c = Math.cos(spin), sn = Math.sin(spin);
+        const len = Math.max(30, Math.min(110, s.len || 56)) * E, spin = REDUCED ? st * 6 : (typeof s.ang === 'number' ? s.ang : st * 16), c = Math.cos(spin), sn = Math.sin(spin);
         const bc = col && col !== '#ffffff' ? col : '#ff2a3a', yy = y - 14, hx0 = x - c * len * 0.32, hy0 = yy - sn * len * 0.32, tx = x + c * len * 0.68, ty = yy + sn * len * 0.68;
         ctx.globalAlpha = ga; drawGlow(ctx, bc, x, yy, len * 0.9, 0.85);
         if (!REDUCED) for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(x, yy, len * 0.62, spin - i * 0.32, spin - (i - 1) * 0.32); ctx.globalAlpha = ga * (0.55 - i * 0.15); ctx.lineCap = 'round'; ctx.lineWidth = 7 - i; ctx.strokeStyle = bc; ctx.stroke(); }

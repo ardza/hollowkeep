@@ -162,6 +162,10 @@
 .ru-chest.open .glow{opacity:1}
 .ru-chest .rays{transform-origin:75px 64px;animation:ru-spin 9s linear infinite}
 @keyframes ru-spin{to{transform:rotate(360deg)}}
+.ru-chest.many{width:104px;height:90px;margin-top:0}
+.ru-cards.many{gap:8px}.ru-cards.many .ru-card{min-height:0;padding:8px 12px 8px 8px}
+.ru-cards.many .ru-ic{width:56px;height:56px;border-radius:13px}.ru-cards.many .ru-ic svg{width:46px;height:46px}
+.ru-cards.many .ru-cn{font-size:16px}.ru-cards.many .ru-cd{font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ru-reveal{opacity:0;transform:translateY(10px);transition:opacity .35s,transform .35s;width:100%;max-width:420px}
 .ru-reveal.on{opacity:1;transform:none}
 .ru-row2{display:flex;gap:10px;width:100%;max-width:420px}
@@ -269,21 +273,29 @@
   function tutGet() { try { const o = JSON.parse((root.localStorage && root.localStorage.getItem(TUT_KEY)) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
   function tutSet(k) { try { const o = tutGet(); o[k] = 1; root.localStorage.setItem(TUT_KEY, JSON.stringify(o)); } catch (e) { /* private mode */ } }
   const PIG_SIZE = 40;
-  const SUP_COL = { nova: '#ff8a3d', dash: '#3bd3ff', freeze: '#7fe6ff', barrage: '#ff5c8a', heal: '#5dd84a', rage: '#ffb21e', army: '#b07cff', vortex: '#8a5cff', bubble: '#5ac8ff' };
-  const SUP_LIFE = { nova: 1.25, dash: 1.15, freeze: 3.8, barrage: 2.3, heal: 1.9, rage: 6, army: 8, vortex: 1.8, bubble: 5 };
+  const SUP_COL = { nova: '#ff8a3d', dash: '#3bd3ff', freeze: '#7fe6ff', barrage: '#ff5c8a', heal: '#5dd84a', rage: '#ffb21e', army: '#b07cff', vortex: '#8a5cff', bubble: '#5ac8ff', choke: '#9b4dff' };
+  const SUP_LIFE = { nova: 1.25, dash: 1.15, freeze: 3.8, barrage: 2.3, heal: 1.9, rage: 6, army: 8, vortex: 1.8, bubble: 5, choke: 3 };
   const SUP_SHORT = { nova: 1, heal: 1 };   // purely visual lengths, shortened for reduced motion
   const ROCKS = ['rock1', 'rock2', 'rock3'];
   // signature weapons ('sig_<hero>', 'sigevo_<hero>') may live outside the lists: fall back to HK.weapons.get
   const isSig = id => typeof id === 'string' && id.lastIndexOf('sig', 0) === 0 && (id[3] === '_' || id.lastIndexOf('sigevo_', 0) === 0);
   function findDef(id) {
     const w = W();
-    const lists = [w.WEAPONS, w.EVOLUTIONS, w.PASSIVES, w.MAP_WEAPONS, w.MAP_EVOLUTIONS, w.MAP_PASSIVES];
+    if (id && typeof w.get === 'function') { try { const g = w.get(id); if (g) return g; } catch (e) { /* fall through to the lists */ } }
+    const A = HK.arsenal || {};
+    const lists = [w.WEAPONS, w.EVOLUTIONS, w.PASSIVES, w.MAP_WEAPONS, w.MAP_EVOLUTIONS, w.MAP_PASSIVES, A.WEAPONS, A.EVOLUTIONS, A.SIGS, A.SIG_EVOS];
     for (const L of lists) if (L) for (const d of L) if (d.id === id) return d;
     if (id && typeof w.get === 'function') { try { return w.get(id) || null; } catch (e) { return null; } }
     return null;
   }
   function defKind(id) { const d = findDef(id); return d ? (d.kind || (d.stat ? 'p_' + d.stat : '')) : ''; }
-  function isEvo(id) { const w = W(); if (typeof id === 'string' && id.lastIndexOf('sigevo_', 0) === 0) return true; return !!((w.EVOLUTIONS && w.EVOLUTIONS.some(e => e.id === id)) || (w.MAP_EVOLUTIONS && w.MAP_EVOLUTIONS.some(e => e.id === id))); }
+  function isEvo(id) {
+    const w = W(), A = HK.arsenal || {};
+    if (typeof id === 'string' && id.lastIndexOf('sigevo_', 0) === 0) return true;
+    const has = L => !!(L && L.some(e => e.id === id));
+    if (has(w.EVOLUTIONS) || has(w.MAP_EVOLUTIONS) || has(A.EVOLUTIONS) || has(A.SIG_EVOS)) return true;
+    const d = findDef(id); return !!(d && (d.evo || (d.from && d.from !== id)));
+  }
   // v4 map gear: offered only on its own stage (def.stage, or an evolution of a map weapon)
   function isMapGear(id) { const d = findDef(id); if (!d) return false; if (d.stage) return true; const f = d.from || d.base; return !!(f && f !== id && findDef(f) && findDef(f).stage); }
   const PIN_SVG = `<svg viewBox="0 0 10 12"><path d="M5 11.5C2 8 1 6.2 1 4.6a4 4 0 0 1 8 0c0 1.6-1 3.4-4 6.9z" fill="#fff" stroke="${OL}" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="4.6" r="1.5" fill="#ff4d6a"/></svg>`;
@@ -798,6 +810,8 @@
           case 'bossimpact': onBossImpact(e); break;
           case 'boom': {
             if (e.weapon === 'super') { superBoom(e.x, e.y, e.r || 120); break; }
+            if (e.weapon === 'lucky_penny') { luckyPop(e.x, e.y, e.r || 60); break; }
+            if (e.weapon === 'phoenix_feather') { phoenixBlast(e.x, e.y, e.r || 200); break; }
             const g = glyphOf(e.weapon);
             if (g && HK.worldart && HK.worldart.drawLanding) { addLanding(e.x, e.y, e.r || 50, g); addP(2, e.x, e.y, 0, 0, 0.3, (e.r || 50) * 1.05, '#fff6d8'); if ((e.r || 50) > 60) kick(2.5, 0.12); }
             else boom(e.x, e.y, e.r || 50);
@@ -808,6 +822,7 @@
           case 'swarm': case 'wave': case 'event': case 'special': if (e.text || e.name) showBanner(e.text || e.name, '', e.sub || ''); break;
           case 'revive': showBanner('Back from the dead!', 'evo', 'Revive used'); addP(2, R.hero.x, R.hero.y - 10, 0, 0, 0.7, 160, '#bff0ff'); break;
           case 'chest': break;
+          case 'perk': onPerk(e); break;
           default: break;
         }
       }
@@ -822,6 +837,28 @@
         case 'coin': if (e.v >= 5) addWord(x, y - 24, '+' + e.v, '#ffd34d'); for (let k = 0; k < (reduced ? 1 : 4); k++) addP(4, x, y - 6, (Math.random() - 0.5) * 60, -60 - Math.random() * 40, 0.5, 3, '#ffd34d'); break;
         default: break;
       }
+    }
+    // passive perks (v6): small readable pops, no flashes
+    function onPerk(e) {
+      const h = R.hero, x = e.x != null ? e.x : h.x, y = e.y != null ? e.y : h.y;
+      switch (e.id) {
+        case 'piggy_bank': addWord(x, y - 64, '+' + (e.gold || 1) + ' interest', '#ffd34d'); for (let k = 0; k < (reduced ? 1 : 4); k++) addP(4, x, y - 20, (Math.random() - 0.5) * 70, -70 - Math.random() * 40, 0.6, 3, '#ffd34d'); break;
+        case 'thick_skull': addWord(x, y - 64, 'BONK! Blocked', '#d8dce8'); addP(2, x, y - 24, 0, 0, 0.35, 70, '#e8ecf8'); break;
+        case 'second_wind': addWord(x, y - 64, 'SECOND WIND!', '#8de8ff'); addP(2, x, y - 20, 0, 0, 0.6, 110, '#bff0ff'); break;
+        case 'phoenix_feather': addWord(x, y - 74, 'REBORN!', '#ffb347'); break;
+        default: if (e.gold) addWord(x, y - 60, '+' + e.gold, '#ffd34d'); break;
+      }
+    }
+    function luckyPop(x, y, r) {
+      addP(2, x, y - 10, 0, 0, 0.4, r, '#9cff7a');
+      const n = reduced ? 2 : 5;
+      for (let i = 0; i < n; i++) { const a = i / n * TAU; addP(4, x, y - 10, Math.cos(a) * r * 1.6, Math.sin(a) * r * 1.2 - 40, 0.55, 4, i & 1 ? '#ffd34d' : '#6fe05a'); }
+    }
+    function phoenixBlast(x, y, r) {
+      kick(8, 0.4);
+      addP(2, x, y - 10, 0, 0, 0.6, r, '#ff8a3d'); addP(2, x, y - 10, 0, 0, 0.8, r * 1.25, '#ffd34d');
+      const n = reduced ? 6 : 18;
+      for (let i = 0; i < n; i++) { const a = i / n * TAU; addP(0, x + Math.cos(a) * 20, y - 10 + Math.sin(a) * 14, Math.cos(a) * r * 1.4, Math.sin(a) * r - 30, 0.6, 16 + (i % 3) * 5, i % 3 === 0 ? '#ffd34d' : i % 3 === 1 ? '#ff8a3d' : '#ff4a2a'); }
     }
     function boom(x, y, r) {
       addP(2, x, y, 0, 0, 0.35, r * 1.1, '#ffe48a');
@@ -1100,6 +1137,7 @@
           break;
         case 'vortex': kick(3, 0.2); break;
         case 'bubble': addP(2, h.x, h.y - 24, 0, 0, 0.5, 120, '#bdf2ff'); break;
+        case 'choke': kick(3, 0.2); addP(2, h.x, h.y - 24, 0, 0, 0.6, 150, '#c89bff'); break;
         default: break;
       }
     }
@@ -1678,9 +1716,10 @@
       const ch = R.choices || [];
       const multiPick = R.chestPick === true;     // engine may ask to pick one; default: all granted on collect
       const evo = ch.some(c => c.type === 'evolve');
+      const many = ch.length >= 4 ? ' many' : '';
       modal.innerHTML = `<div class="ru-h">${evo ? 'EVOLUTION!' : 'TREASURE!'}</div><div class="ru-sub">${multiPick ? 'Pick one' : 'Tap to open'}</div>
-        <div class="ru-chest">${chestSVG()}</div>
-        <div class="ru-reveal"><div class="ru-cards">${ch.map(cardHTML).join('')}</div></div>
+        <div class="ru-chest${many}">${chestSVG()}</div>
+        <div class="ru-reveal"><div class="ru-cards${many}">${ch.map(cardHTML).join('')}</div></div>
         <div class="ru-reveal" style="max-width:420px">${multiPick ? '' : '<button class="ru-btn yellow" data-collect>Collect!</button>'}</div>`;
       modal.hidden = false;
       const chest = modal.querySelector('.ru-chest'), rev = modal.querySelectorAll('.ru-reveal');
@@ -2030,12 +2069,12 @@
       let ex = e.x;
       // launched by a geyser (any foe): drawn raised, with its shadow left on the ground
       let lift = e.lift > 0 && e.lift < 0.6 ? Math.sin(Math.PI * e.lift / 0.6) * 30 : 0;
-      if (e.choked > 0) lift = e.lift > 1 ? Math.min(70, e.lift) : 26;             // grip super: hoisted into the air
+      if (e.chokeY > 0) lift += e.chokeY * 1.5;                                     // grip super: hoisted into the air (chokeY 0..16 px)
       if (e._gzN === frameN) lift += e._gz;                                          // held up by the claw machine
       else if (e.bubbled > 0) lift += 8 + (reduced ? 0 : Math.sin(t * 2.4 + ex * 0.05) * 2);   // floating in a bubble
       let ey = e.y - lift;
       const choked = e.choked > 0;
-      if (choked && !reduced) ex = e.x + Math.sin(t * 15 + e.y * 0.1) * 1.6;      // a gentle wiggle while held
+      if (choked && !reduced && e.chokeY > 2) ex = e.x + Math.sin(t * 15 + e.y * 0.1) * 1.6;      // a gentle wiggle while held
       if (lift > 0) { ctx.globalAlpha = 0.3; ellA('#000', ex, e.y + size * 0.08, size * 0.26, size * 0.08, 1, k); ctx.globalAlpha = 1; }
       if (e.boss || size > 88) {
         // boss: pulsing aura + full animation (stun stars, hurt fade); few on screen, drawn directly
