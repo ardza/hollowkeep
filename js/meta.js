@@ -494,23 +494,104 @@
   const oddsOf = t => { const tot = t.reduce((a, o) => a + o.w, 0); return t.map(o => ({ id: o.id, label: o.label, pct: o.w / tot * 100, gold: o.gold || 0, shards: o.shards || 0, tickets: o.tickets || 0, hero: !!o.hero })); };
 
   // ---------------------------------------------------------------- locker codes (Settings)
-  /* Codes are stored as hashes, not plain text. Redeemed codes are remembered under their own storage key,
-     which Reset account does not clear, so each code works once per device. */
+  /* Codes are stored as hashes, never plain text: a 64-bit hash of 'code|' + the code (capitals and digits only), so codes
+     can't be read from or easily forged against this public file. Redeemed codes are remembered under their own storage key,
+     which Reset account does not clear, so each code works once per device. maxHeroes: only works while you own at most that
+     many heroes. Shop purchase codes (one batch per pack) are handed out by Zach after a Venmo payment. */
   const CODES_KEY = 'mashup.surv.codes';
-  const CODES = { 1622145300: { gold: 9000, label: '9,000 gold' } };
+  const CODES_LEGACY = { 1622145300: { gold: 9000, label: '9,000 gold' } }; // MERRYMAYHEM (32-bit hash, kept so its use stays recorded)
+  const CODES = {"e808983556132b8e":{"label":"5,000 gold","pack":"gold5k","gold":5000},"dfa00b59e7561eb6":{"label":"5,000 gold","pack":"gold5k","gold":5000},"841ed1dd5d662b6c":{"label":"5,000 gold","pack":"gold5k","gold":5000},"ad40dca7908ab2d3":{"label":"5,000 gold","pack":"gold5k","gold":5000},"54d83d22263adbe1":{"label":"5,000 gold","pack":"gold5k","gold":5000},"200027be163f3895":{"label":"5,000 gold","pack":"gold5k","gold":5000},"9cff971650c0a1ca":{"label":"5,000 gold","pack":"gold5k","gold":5000},"4300dad02f7ca967":{"label":"5,000 gold","pack":"gold5k","gold":5000},"88facb3e1b6fa801":{"label":"5,000 gold","pack":"gold5k","gold":5000},"73204fa628a078ec":{"label":"5,000 gold","pack":"gold5k","gold":5000},"768af4ad70864165":{"label":"5,000 gold","pack":"gold5k","gold":5000},"163af225209f1f2b":{"label":"5,000 gold","pack":"gold5k","gold":5000},"9f1a307ed4a8ae2c":{"label":"5,000 gold","pack":"gold5k","gold":5000},"5768152fc7bd3ed1":{"label":"5,000 gold","pack":"gold5k","gold":5000},"bc482f492b533d6d":{"label":"5,000 gold","pack":"gold5k","gold":5000},"f3768edc1f73554f":{"label":"5,000 gold","pack":"gold5k","gold":5000},"6528f126511ea571":{"label":"5,000 gold","pack":"gold5k","gold":5000},"264d731c5aa65c27":{"label":"5,000 gold","pack":"gold5k","gold":5000},"47f3da784f8cc437":{"label":"5,000 gold","pack":"gold5k","gold":5000},"1c82aa65516dcb22":{"label":"5,000 gold","pack":"gold5k","gold":5000},"f8e4f56705f0ddcd":{"label":"30,000 gold","pack":"gold30k","gold":30000},"919324d35a4cfb23":{"label":"30,000 gold","pack":"gold30k","gold":30000},"786ffb8e38ead128":{"label":"30,000 gold","pack":"gold30k","gold":30000},"bb6afadaa45260b4":{"label":"30,000 gold","pack":"gold30k","gold":30000},"e2405d3f3d9ae768":{"label":"30,000 gold","pack":"gold30k","gold":30000},"ddd0499b74fc866c":{"label":"30,000 gold","pack":"gold30k","gold":30000},"0598f9f872771048":{"label":"30,000 gold","pack":"gold30k","gold":30000},"e2f329f48e71f724":{"label":"30,000 gold","pack":"gold30k","gold":30000},"3d883e17f3b65ed3":{"label":"30,000 gold","pack":"gold30k","gold":30000},"0269cd38de8512e9":{"label":"30,000 gold","pack":"gold30k","gold":30000},"9a9f63df8d735520":{"label":"30,000 gold","pack":"gold30k","gold":30000},"84aea7f2e2fd18ec":{"label":"30,000 gold","pack":"gold30k","gold":30000},"5bd81aa316690b75":{"label":"30,000 gold","pack":"gold30k","gold":30000},"93f033edaaa75982":{"label":"30,000 gold","pack":"gold30k","gold":30000},"c0e63ed3d2efa28f":{"label":"30,000 gold","pack":"gold30k","gold":30000},"759b498c8de47e7f":{"label":"30,000 gold","pack":"gold30k","gold":30000},"c5ffd81e3de7623d":{"label":"30,000 gold","pack":"gold30k","gold":30000},"2109cad815f1f08a":{"label":"30,000 gold","pack":"gold30k","gold":30000},"ae0ad30795bec6d0":{"label":"30,000 gold","pack":"gold30k","gold":30000},"231c5f941f8d0cb0":{"label":"30,000 gold","pack":"gold30k","gold":30000},"0f7b3fe88bee536e":{"label":"75,000 gold","pack":"gold75k","gold":75000},"077a9166d179fd9d":{"label":"75,000 gold","pack":"gold75k","gold":75000},"9eff98d60f50558e":{"label":"75,000 gold","pack":"gold75k","gold":75000},"62b544198a8ea526":{"label":"75,000 gold","pack":"gold75k","gold":75000},"d1cfe609931ee1ef":{"label":"75,000 gold","pack":"gold75k","gold":75000},"bf9f609625c47647":{"label":"75,000 gold","pack":"gold75k","gold":75000},"f9734fd1313c9f73":{"label":"75,000 gold","pack":"gold75k","gold":75000},"940716340149b1cf":{"label":"75,000 gold","pack":"gold75k","gold":75000},"413a69a8e9d9c0f2":{"label":"75,000 gold","pack":"gold75k","gold":75000},"661d4b011c9efd53":{"label":"75,000 gold","pack":"gold75k","gold":75000},"5772eb9a0791774d":{"label":"75,000 gold","pack":"gold75k","gold":75000},"5028b003ac42dbfe":{"label":"75,000 gold","pack":"gold75k","gold":75000},"a452ba27f7801d49":{"label":"75,000 gold","pack":"gold75k","gold":75000},"389c1079c6ec2c48":{"label":"75,000 gold","pack":"gold75k","gold":75000},"2c3af2b39f7fc14e":{"label":"75,000 gold","pack":"gold75k","gold":75000},"7a816b8d8079dd14":{"label":"75,000 gold","pack":"gold75k","gold":75000},"082b7f43f10e9300":{"label":"75,000 gold","pack":"gold75k","gold":75000},"b401966d0cbb4f80":{"label":"75,000 gold","pack":"gold75k","gold":75000},"a23842aa15f00cef":{"label":"75,000 gold","pack":"gold75k","gold":75000},"0567aa1a42e878a9":{"label":"75,000 gold","pack":"gold75k","gold":75000},"e7c7a93b48773913":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"5780c3e97f280acd":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"87210870331203c6":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"d0ada3d759a7aaea":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"6d2d345e5ed82b0d":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"67f65672320ec5d0":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"7b4f9cdbde5cd153":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"b612507c0a570528":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"c853b2a0108367de":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"f0772f938334c29b":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"1335d85c851fd11d":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"5ad63e88b4bd63e2":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"31cebad77beeedc2":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"5bf22020c18a69ba":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"f9dee31fd702e97e":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"1bf0a79235538b7e":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"85147a92d4561cb2":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"06345030fce7749d":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"82001b3b97dd2573":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"f28b7c4683910528":{"label":"10 Prize Tokens","pack":"tok10","tokens":10},"aa278f994f584bb7":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"943a6b8a36deda51":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"cbd669fb01a04d82":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"1c1ee26abedb83ed":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"fa6d54e53f6a7e95":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"7ec65ae75ed79e01":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"2d2ed094db579a04":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"d773cbb34db046c2":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"fa40e25c5f215bb4":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"f5b7e44202103bba":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"53c3f0f5556b2ccb":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"05bd48ecd22d3b93":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"509381b97ec314ef":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"3033ba7cd05b85fe":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"0c37064cf43ef020":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"e91b7ef2795535ff":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"7f95a29a0accf6a3":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"f713454c4974f249":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"2666a3757ff54f0e":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"a0cb60dd8376c87a":{"label":"60 Prize Tokens","pack":"tok60","tokens":60},"d82e4ec7f8b52a44":{"label":"20,000 gold","gold":20000,"maxHeroes":6}};
+  function hash64(str) {
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+  }
   const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   function usedCodes() { try { const j = JSON.parse((root.localStorage && root.localStorage.getItem(CODES_KEY)) || '[]'); return Array.isArray(j) ? j : []; } catch (e) { return []; } }
   function redeemCode(input) {
     const c = normCode(input);
     if (!c) return { ok: false, reason: 'empty' };
-    const h = hash('code|' + c), def = CODES[h];
+    const h32 = hash('code|' + c), h = hash64('code|' + c);
+    const key = CODES[h] ? h : CODES_LEGACY[h32] ? h32 : null, def = key == null ? null : (CODES[h] || CODES_LEGACY[h32]);
     if (!def) return { ok: false, reason: 'invalid' };
     const used = usedCodes();
-    if (used.includes(h)) return { ok: false, reason: 'used' };
-    used.push(h);
+    if (used.includes(key)) return { ok: false, reason: 'used' };
+    const s = st();
+    if (def.maxHeroes != null && s.unlocked.length > def.maxHeroes) return { ok: false, reason: 'toomany', max: def.maxHeroes };
+    used.push(key);
     try { if (root.localStorage) root.localStorage.setItem(CODES_KEY, JSON.stringify(used)); } catch (e) { return { ok: false, reason: 'storage' }; }
-    const s = st(); s.gold += def.gold || 0; save();
-    return { ok: true, gold: def.gold || 0, label: def.label, total: s.gold };
+    if (def.gold) s.gold += def.gold;
+    if (def.tokens) s.tokens = Math.min(999, s.tokens + def.tokens);
+    save();
+    return { ok: true, gold: def.gold || 0, tokens: def.tokens || 0, label: def.label, total: s.gold };
+  }
+
+  // ---------------------------------------------------------------- shop (real money, paid by Venmo; delivered as a locker code)
+  /* No payment code runs in the game. Buy opens a Venmo payment to Zach with the pack in the note; Zach then sends the buyer a
+     code for that pack, redeemed in Settings > Locker codes. Set VENMO_USER to the Venmo username (without @) to open the shop. */
+  const VENMO_USER = '';
+  const SHOP = [
+    { id: 'gold5k', kind: 'gold', amount: 5000, price: '$0.99', usd: 0.99, label: '5,000 gold', bonus: '' },
+    { id: 'gold30k', kind: 'gold', amount: 30000, price: '$4.99', usd: 4.99, label: '30,000 gold', bonus: '+20% bonus', best: false },
+    { id: 'gold75k', kind: 'gold', amount: 75000, price: '$9.99', usd: 9.99, label: '75,000 gold', bonus: '+50% bonus', best: true },
+    { id: 'tok10', kind: 'tokens', amount: 10, price: '$0.99', usd: 0.99, label: '10 Prize Tokens', bonus: '' },
+    { id: 'tok60', kind: 'tokens', amount: 60, price: '$4.99', usd: 4.99, label: '60 Prize Tokens', bonus: '+20% bonus', best: true }
+  ];
+  const SHOP_READY = !!VENMO_USER;
+  function shopLink(id) {
+    const p = SHOP.find(x => x.id === id);
+    if (!p || !SHOP_READY) return '';
+    const note = 'Mashup Mayhem: ' + p.label + ' (' + p.id + ')';
+    return 'https://venmo.com/?txn=pay&audience=private&recipients=' + encodeURIComponent(VENMO_USER) + '&amount=' + p.usd.toFixed(2) + '&note=' + encodeURIComponent(note);
+  }
+
+  // ---------------------------------------------------------------- bets (coin wager on the next run)
+  /* Pay the bet up front. Win: your run lasts at least `sec` (dying after the mark still wins) -> get amount x mult back.
+     Lose (dying or quitting before the mark): the coins are gone AND your highest unlocked hero is relocked (highest rarity,
+     then highest level, then name; never your last hero). Levels and shards of a relocked hero are kept for when you get it back. */
+  const BET_AMOUNTS = [100, 250, 500, 1000, 2500, 5000, 10000];
+  const BET_TARGETS = [{ sec: 240, label: '4:00', mult: 2 }, { sec: 480, label: '8:00', mult: 3 }];
+  function atRiskHero() {
+    const s = st(); if (s.unlocked.length < 2) return null;
+    const list = s.unlocked.map(byId).filter(Boolean);
+    list.sort((a, b) => (RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity)) || (heroLevel(b.id) - heroLevel(a.id)) || a.name.localeCompare(b.name));
+    return list[0] || null;
+  }
+  function betInfo() {
+    const s = st(), hero = atRiskHero(), amounts = BET_AMOUNTS.filter(a => a <= s.gold);
+    let reason = '';
+    if (s.bet) reason = 'You already have a bet on your next run.';
+    else if (!hero) reason = 'You need at least 2 heroes to bet (one of them is on the line).';
+    else if (!amounts.length) reason = 'You need at least ' + BET_AMOUNTS[0] + ' gold to bet.';
+    return { canBet: !reason, reason, atRisk: hero, amounts, allAmounts: BET_AMOUNTS.slice(), targets: BET_TARGETS.map(t => Object.assign({}, t)), gold: s.gold };
+  }
+  function placeBet(amount, sec) {
+    const s = st(), info = betInfo(), t = BET_TARGETS.find(x => x.sec === sec);
+    amount = Math.floor(+amount || 0);
+    if (!info.canBet || !t || !BET_AMOUNTS.includes(amount) || amount > s.gold) return false;
+    s.gold -= amount; s.bet = { amount, sec: t.sec, mult: t.mult, atRisk: info.atRisk.id };
+    save(); return true;
+  }
+  function clearBet() { const s = st(); if (!s.bet) return false; s.gold += s.bet.amount; s.bet = null; save(); return true; }
+  function currentBet() { const b = st().bet; return b ? { amount: b.amount, sec: b.sec, mult: b.mult, label: (BET_TARGETS.find(t => t.sec === b.sec) || {}).label, atRisk: byId(b.atRisk) || null } : null; }
+  function settleBet(time) {
+    const s = st(), b = s.bet; if (!b) return null;
+    s.bet = null;
+    const won = time >= b.sec, out = { amount: b.amount, sec: b.sec, mult: b.mult, won, payout: 0, lostHero: null };
+    if (won) { out.payout = b.amount * b.mult; s.gold += out.payout; s.stats.goldEarned += out.payout - b.amount; s.stats.betsWon = (s.stats.betsWon || 0) + 1; }
+    else {
+      s.stats.betsLost = (s.stats.betsLost || 0) + 1;
+      // the hero shown when the bet was placed; if it is gone by now, the current highest one (never the last hero)
+      const h = s.unlocked.length < 2 ? null : (s.unlocked.includes(b.atRisk) && byId(b.atRisk)) || atRiskHero();
+      if (h) {
+        s.unlocked = s.unlocked.filter(id => id !== h.id);
+        if (s.hero === h.id) s.hero = s.unlocked[0];
+        out.lostHero = h;
+      }
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- state
@@ -520,7 +601,7 @@
     return { v: 1, gold: 150, gems: 0, unlocked: sts.slice(), hero: sts[0] || (heroes()[0] || {}).id, stage: 0, sel: 0, best: {}, cleared: [],
       upgrades: { might: 0, maxhp: 0, speed: 0, magnet: 0, luck: 0, growth: 0, revive: 0 }, milestones: {}, seen: {},
       // v2 fields (added to old saves with these defaults; the save key and v stay the same so nothing is wiped)
-      levels: {}, shards: {}, tickets: 0, missions: null, challenges: {}, tokens: START_TOKENS, freeSpin: '', pois: {},
+      levels: {}, shards: {}, tickets: 0, missions: null, challenges: {}, tokens: START_TOKENS, freeSpin: '', pois: {}, bet: null,
       stats: { runs: 0, wins: 0, kills: 0, bestLevel: 0, timePlayed: 0, summons: 0, goldEarned: 0, goldSpent: 0,
         bestCombo: 0, supersUsed: 0, piggies: 0, minibossKills: 0, evolutions: 0, missions: 0, heroLevelUps: 0 } };
   }
@@ -547,6 +628,7 @@
     s.tickets = clamp(Math.floor(+j.tickets || 0), 0, 99);
     s.tokens = j.tokens == null ? START_TOKENS : clamp(Math.floor(+j.tokens || 0), 0, 999);
     s.freeSpin = typeof j.freeSpin === 'string' ? j.freeSpin : '';
+    const bj = j.bet; s.bet = bj && typeof bj === 'object' && BET_AMOUNTS.includes(+bj.amount) && BET_TARGETS.some(t => t.sec === +bj.sec) ? { amount: +bj.amount, sec: +bj.sec, mult: BET_TARGETS.find(t => t.sec === +bj.sec).mult, atRisk: String(bj.atRisk || '') } : null;
     s.challenges = {}; Object.keys(obj(j.challenges)).forEach(id => { if (CHALLENGES.some(c => c.id === id)) s.challenges[id] = 1; });
     s.pois = {}; Object.keys(obj(j.pois)).forEach(sid => { if (STAGES.some(x => x.id === sid) && Array.isArray(j.pois[sid])) s.pois[sid] = j.pois[sid].filter(id => typeof id === 'string' && id.indexOf(sid + '.') === 0).slice(0, 10); });
     const ms = j.missions;
@@ -632,13 +714,14 @@
     arr(r.poiIds).forEach(id => { if (typeof id !== 'string' || id.indexOf(sg.id + '.') !== 0) return; const L = s.pois[sg.id] || (s.pois[sg.id] = []); if (!L.includes(id)) { L.push(id); newPois.push(id); } });
     const shardsGot = heroesGot.reduce((a, h) => a + (h.shards || 0), 0);
     const tokensGot = quit && time < 180 ? 0 : tokensForRun(time, minibossKills, won);
+    const bet = settleBet(time);
     s.tokens = Math.min(999, s.tokens + tokensGot);
     save();
     lastOpts = null;
     return { won, quit, time, kills, level, heroId: heroIdRun, stage: sg, stageIndex: sg.index,
       comboBest, newBestCombo: comboBest > prevCombo && comboBest >= 10, supersUsed, piggies, minibossKills, evolutions,
       heroLevel: opts.heroLevel || heroLevel(heroIdRun), missions: missionsMoved, missionsClaimable: missionsClaimable(), shards: shardsGot,
-      canLevel: canLevelUp(heroIdRun), challenges: challengesGot, tokens: tokensGot, pois: n0(r.pois), newPois,
+      canLevel: canLevelUp(heroIdRun), challenges: challengesGot, tokens: tokensGot, pois: n0(r.pois), newPois, bet,
       gold: { run: runGold, time: timeBonus, kills: killBonus, clear: clearBonus, total }, totalGold: s.gold,
       best: Math.max(prevBest, Math.floor(time)), prevBest, newBest: newBest && time > 0, firstClear, unlockedStage, heroes: heroesGot,
       weapons: Array.isArray(r.weapons) ? r.weapons.slice() : [], passives: Array.isArray(r.passives) ? r.passives.slice() : [], result: r, opts };
@@ -655,7 +738,8 @@
     summon, runOpts, recordRun, metaLevels, metaValues,
     CHALLENGES, challengeList, challengeCount, challengeDone, poisFound, landmarkList,
     SLOT_COST, SCRATCH_COST, SLOT_SYMS, SCRATCH_SYMS, JACKPOT_ODDS, tokens, tokensForRun, freeSpinReady, spin, scratch,
-    slotOdds: () => oddsOf(SLOT_TABLE), scratchOdds: () => oddsOf(SCRATCH_TABLE), redeemCode
+    slotOdds: () => oddsOf(SLOT_TABLE), scratchOdds: () => oddsOf(SCRATCH_TABLE), redeemCode,
+    SHOP, SHOP_READY, shopLink, BET_AMOUNTS, BET_TARGETS, betInfo, placeBet, clearBet, currentBet, atRiskHero
   };
   HK.meta = api;
   if (typeof module !== 'undefined') module.exports = api;

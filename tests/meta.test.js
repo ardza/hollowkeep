@@ -133,5 +133,54 @@ ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges su
   ok(M.redeemCode('MERRYMAYHEM').reason === 'used', 'still used after Reset account');
 }
 
+// ------------------------------------------------------------------ FRESHSTART + shop codes
+{
+  M.reset(); const g = M.state.gold;
+  ok(M.state.unlocked.length < 7 && M.redeemCode('fresh start').ok && M.state.gold === g + 20000, 'FRESHSTART gives 20,000 gold with fewer than 7 heroes');
+  ok(M.redeemCode('FRESHSTART').reason === 'used', 'FRESHSTART works once');
+  // a second device-state with 7 heroes: refused, and NOT marked used
+  store['mashup.surv.codes'] = '[]'; M.reset();
+  HK.cards.CHARACTERS.slice(0, 12).forEach(c => { if (!M.state.unlocked.includes(c.id)) M.state.unlocked.push(c.id); });
+  const r = M.redeemCode('FRESHSTART');
+  ok(r.reason === 'toomany' && M.redeemCode('FRESHSTART').reason === 'toomany', 'FRESHSTART refused with 7+ heroes (and stays unused)');
+  ok(M.redeemCode('MERRYMAYHEM').ok, 'old MERRYMAYHEM still works (legacy hash)');
+  ok(M.SHOP.length >= 4 && M.SHOP.every(p => p.price && p.amount > 0 && (p.kind === 'gold' || p.kind === 'tokens')), 'shop packs');
+  ok(M.SHOP_READY ? /^https:\/\/venmo\.com\//.test(M.shopLink(M.SHOP[0].id)) : M.shopLink(M.SHOP[0].id) === '', 'shop link is Venmo when set up, empty otherwise');
+}
+
+// ------------------------------------------------------------------ bets
+{
+  M.reset();
+  ok(!M.betInfo().canBet && /2 heroes/.test(M.betInfo().reason) || M.state.unlocked.length >= 2, 'bet needs 2 heroes');
+  const leg = HK.cards.CHARACTERS.find(c => c.rarity === 'legendary').id;
+  if (!M.state.unlocked.includes(leg)) M.state.unlocked.push(leg);
+  M.state.gold = 3000;
+  const info = M.betInfo();
+  ok(info.canBet && info.atRisk.id === leg && info.amounts.every(a => a <= 3000) && info.targets.length === 2, 'bet info: the legendary is at risk');
+  ok(!M.placeBet(777, 240) && !M.placeBet(1000, 123), 'odd amounts / targets refused');
+  ok(M.placeBet(1000, 240) && M.state.gold === 2000 && M.currentBet().amount === 1000 && !M.betInfo().canBet, 'bet placed, coins taken');
+  ok(M.clearBet() && M.state.gold === 3000 && !M.currentBet(), 'cancelling refunds');
+  // win: died at 4:01 with a 4:00 bet
+  M.placeBet(1000, 240); M.selectStage(0);
+  let o = M.recordRun({ won: false, time: 241, kills: 0, level: 3, gold: 0 }, M.runOpts());
+  ok(o.bet && o.bet.won && o.bet.payout === 2000 && M.isUnlocked(leg), 'dying at 4:01 still wins a 4:00 bet: 2x back');
+  // 8:00 pays 3x
+  const g1 = M.state.gold; M.placeBet(500, 480);
+  o = M.recordRun({ won: false, time: 500, kills: 0, level: 3, gold: 0 }, M.runOpts());
+  ok(o.bet.won && o.bet.payout === 1500, '8:00 bet pays 3x');
+  // lose: coins gone and the legendary relocked, even if it was selected
+  M.selectHero && M.selectHero(leg);
+  const g2 = M.state.gold; M.placeBet(500, 240);
+  o = M.recordRun({ won: false, time: 200, kills: 0, level: 3, gold: 0 }, M.runOpts());
+  ok(!o.bet.won && o.bet.lostHero && o.bet.lostHero.id === leg && !M.isUnlocked(leg) && M.state.hero !== leg, 'losing relocks the at-risk hero and reselects');
+  ok(M.state.gold <= g2 - 500 + o.gold.total + 1, 'losing keeps the coins taken');
+  // quitting before the mark loses too; never relocks your last hero
+  M.state.unlocked = M.state.unlocked.slice(0, 2); M.state.gold = 5000; M.placeBet(100, 240);
+  o = M.recordRun({ won: false, quit: true, time: 30, kills: 0, level: 1, gold: 0 }, M.runOpts());
+  ok(!o.bet.won && M.state.unlocked.length === 1, 'quitting loses the bet');
+  ok(!M.betInfo().canBet, 'with one hero left you cannot bet');
+  M.save(); M.load(); ok(M.state.bet === null, 'bet cleared after settling, save ok');
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nALL OK');
 process.exit(fails ? 1 : 0);
