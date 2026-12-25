@@ -1279,6 +1279,7 @@
       const full = n => (+n || 0).toLocaleString('en-US');
       if (r.gold) bits.push(`+${full(r.gold)} gold`);
       if (r.tokens) bits.push(`+${full(r.tokens)} Prize Token${r.tokens === 1 ? '' : 's'}`);
+      if (r.admin) return `Test code: all heroes unlocked${r.heroesAdded ? ' (' + r.heroesAdded + ' new)' : ''}. Reopen Heroes to see them.`;
       if (r.hero) return `${(hero(r.hero.id) || r.hero).name || 'A new hero'} unlocked!` + (bits.length ? ' Plus ' + bits.join(' and ') + '.' : '');
       return 'Code accepted! ' + (bits.join(' and ') || r.label || '');
     }
