@@ -556,7 +556,7 @@
     ['b_dah_leeks', 'laser_pointer', 'lightning', '', '#ffd23f', { cd: 0.9, knock: 1.3 }, 'Plunger-Ray of Disapproval',
       'A zappy ray from a pepperpot. It disapproves of you specifically.', 'Ex-Terminating Plunger Storm',
       'Four sweeping plunger rays. Very shouty.'],
-    // v4: Mykl (b_mykl), an original legendary. 11th entry = an extra tweak for the evolution only (bigger, faster rings that stun).
+    // v4: Mykl (b_mykl), an original mythic (the only one). 11th entry = an extra tweak for the evolution only (bigger, faster rings that stun).
     ['b_mykl', 'rubber_chicken', 'booty', '', '#3fd28a', { '+count': 1, knock: 1.35 }, 'Booty Quake',
       'Turns around, shakes it at the horde, and the shockwaves do the rest. Two or three rumbling rings per shake, with a big shove.',
       'Richter-Scale Rumpshaker', 'Bigger, faster rumble rings that briefly stun everything they roll over. The seismographs are blushing.',
@@ -870,8 +870,8 @@
     lifesteal: [null, { regen: 0.3 }], explode: ['barrel_toss', { might: 0.08 }], energy: ['group_chat', { haste: 0.06 }],
     drain: [null, { growth: 0.08 }], revive: [null, { revive: 1 }], fear: [null, { speed: 0.08 }]
   };
-  const RAR = { common: 1, rare: 1.2, epic: 1.4, legendary: 1.7 };
-  const RAR_HP = { common: 0, rare: 5, epic: 10, legendary: 15 };
+  const RAR = { common: 1, rare: 1.2, epic: 1.4, legendary: 1.7, mythic: 1.9 };
+  const RAR_HP = { common: 0, rare: 5, epic: 10, legendary: 15, mythic: 20 };
   function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   const kitCache = {};
   function heroKit(charId) {
@@ -898,8 +898,8 @@
       const v = src[k] * (k === 'revive' ? 1 : mult);
       bonus[k] = k === 'armor' || k === 'maxhp' ? Math.round(v) : k === 'revive' ? 1 : Math.round(v * 100) / 100;
     });
-    if (c.rarity === 'epic' || c.rarity === 'legendary') {
-      const extra = c.rarity === 'legendary' ? 0.08 : 0.04;
+    if (c.rarity === 'epic' || c.rarity === 'legendary' || c.rarity === 'mythic') {
+      const extra = c.rarity === 'mythic' ? 0.1 : c.rarity === 'legendary' ? 0.08 : 0.04;
       bonus.might = Math.round(((bonus.might || 0) + extra) * 100) / 100;
     }
     const spd = Math.max(-12, Math.min(12, ((+c.speed || 45) - 45) * 0.4));
@@ -931,7 +931,7 @@
     pull: 'vortex', taunt: 'vortex', shield: 'bubble'
   };
   const SUPER_BY_ROLE = { tank: 'bubble', melee: 'nova', ranged: 'barrage', support: 'heal', swarm: 'army', siege: 'vortex', assassin: 'dash' };
-  const SUPER_POWER = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5 };
+  const SUPER_POWER = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5, mythic: 1.65 };
   // hero id -> signature super name (parody puns, no lines lifted from the source works)
   const SUPER_NAMES = {
     a_gokoo: 'Over-Nine-Thousand Yell', a_okay_punch: 'Three Punches, Zero Effort', a_gandalf_greige: 'Bridge Closed for Maintenance',

@@ -14,6 +14,7 @@ heroes: parodies (plumber brothers, speedy hedgehogs, space knights, cereal masc
 - Catch the **Piggy Bandit** when it shows up for a pile of gold and a chest. Long kill **combos** pay bonus gold.
 - Every one of the 107 heroes starts with their **own signature weapon** (Molotovs, grenades, anvils, shurikens...) that evolves into a themed super-version.
 - Gold from runs buys **Summons** (1,000 gold; new heroes are meant to be earned) and permanent **Upgrades**.
+- Heroes come in 5 classes: Common, Rare, Epic, Legendary and **Mythic**. Mythic is the rarest: 0.25% per summon or 1% of Arcade jackpots, and stage rewards never give one. Mykl is the only Mythic.
 - Duplicate summons give **shards** that level heroes up (to level 10). **Daily missions** pay gold, plus a free summon for finishing all 3.
 - **Bosses** each have their own themed moves (charges, leaps, bullet spirals, breath, lasers, meteors, clones...). Every move
   is painted on the ground first, so you can see it coming and step out of it. Final bosses learn a new move at half health.

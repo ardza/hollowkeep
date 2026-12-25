@@ -9,7 +9,7 @@
   function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const heroes = () => (HK.cards && HK.cards.CHARACTERS) || [];
   const byId = id => heroes().find(c => c.id === id) || null;
-  const RARITIES = ['common', 'rare', 'epic', 'legendary'];
+  const RARITIES = ['common', 'rare', 'epic', 'legendary', 'mythic'];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   // ---------------------------------------------------------------- starters: one per role flavour
@@ -75,11 +75,11 @@
   // ---------------------------------------------------------------- summons
   // heroes are meant to be earned: about one summon per two stage-1 wins (plus the daily free ticket)
   const SUMMON_COST = 1000, SUMMON10_COST = 9000;
-  const ODDS = { common: 60, rare: 28, epic: 10, legendary: 2 };
-  const DUP_GOLD_V1 = { common: 60, rare: 120, epic: 250, legendary: 500 };
+  const ODDS = { common: 59.75, rare: 28, epic: 10, legendary: 2, mythic: 0.25 }; // mythic: rarer than legendary (Mykl)
+  const DUP_GOLD_V1 = { common: 60, rare: 120, epic: 250, legendary: 500, mythic: 1000 };
   // v2: a duplicate mostly becomes hero shards; a little gold (about 30% of the old amount) still comes back
-  const DUP_GOLD = { common: 20, rare: 35, epic: 75, legendary: 150 };
-  const DUP_SHARDS = { common: 5, rare: 8, epic: 12, legendary: 20 };
+  const DUP_GOLD = { common: 20, rare: 35, epic: 75, legendary: 150, mythic: 300 };
+  const DUP_SHARDS = { common: 5, rare: 8, epic: 12, legendary: 20, mythic: 30 };
   function rollRarity(r, min) {
     const tot = RARITIES.reduce((a, k) => a + ODDS[k], 0); let x = r() * tot, out = 'common';
     for (const k of RARITIES) { if ((x -= ODDS[k]) < 0) { out = k; break; } }
@@ -168,7 +168,7 @@
     volley: 'barrage', snipe: 'barrage', energy: 'barrage', heal: 'heal', lifesteal: 'heal', drain: 'heal', revive: 'heal', rage: 'rage', summon: 'army', clone: 'army',
     pull: 'vortex', taunt: 'vortex', shield: 'bubble' };
   const ROLE_SUPER = { tank: 'bubble', melee: 'nova', ranged: 'barrage', support: 'heal', swarm: 'army', siege: 'vortex', assassin: 'dash' };
-  const RAR_POWER = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5 };
+  const RAR_POWER = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5, mythic: 1.65 };
   /* heroSuper(id): { type, name, desc, power, color, typeName } — HK.weapons.heroSuper when the engine has it */
   function heroSuper(id) {
     const c = byId(id) || {};
@@ -293,7 +293,7 @@
   function milestoneHero(m) {
     const r = rng(hash(m.id + '|' + S.unlocked.length));
     const i = RARITIES.indexOf(m.reward);
-    const order = RARITIES.slice(i).concat(RARITIES.slice(0, i).reverse());
+    const order = RARITIES.slice(i).concat(RARITIES.slice(0, i).reverse()).filter(k => k !== 'mythic' || m.reward === 'mythic'); // stage rewards never hand out a mythic
     for (const rar of order) { const pool = heroes().filter(c => c.rarity === rar && !S.unlocked.includes(c.id)); if (pool.length) return pool[Math.floor(r() * pool.length)]; }
     const any = heroes().filter(c => c.rarity === m.reward); return any[Math.floor(r() * any.length)] || heroes()[0];
   }
@@ -436,7 +436,7 @@
     { id: 'ticket', w: 32, tickets: 1, label: '3 tickets' },
     { id: 'crown', w: 8, hero: true, label: '3 crowns: JACKPOT' }
   ];
-  const JACKPOT_ODDS = { rare: 55, epic: 33, legendary: 12 };
+  const JACKPOT_ODDS = { rare: 55, epic: 33, legendary: 11, mythic: 1 };
   let arcadeN = 0;
   const arcadeRng = seed => rng(seed != null ? seed >>> 0 : (Date.now() ^ Math.imul(++arcadeN, 2654435761)) >>> 0);
   function rollTable(t, r) { let x = r() * t.reduce((a, o) => a + o.w, 0); for (const o of t) { x -= o.w; if (x < 0) return o; } return t[0]; }
@@ -446,8 +446,9 @@
   function jackpotHero(r) {
     const owned = new Set(S.unlocked);
     let rar = 'rare', x = r() * 100;
-    for (const k of ['rare', 'epic', 'legendary']) { x -= JACKPOT_ODDS[k]; if (x < 0) { rar = k; break; } }
-    const order = [rar].concat(['legendary', 'epic', 'rare', 'common'].filter(k => k !== rar));
+    for (const k of ['rare', 'epic', 'legendary', 'mythic']) { x -= JACKPOT_ODDS[k]; if (x < 0) { rar = k; break; } }
+    // a mythic only comes from its own 1% roll, or once every other hero is owned
+    const order = [rar].concat(['legendary', 'epic', 'rare', 'common', 'mythic'].filter(k => k !== rar));
     for (const k of order) { const pool = heroes().filter(c => c.rarity === k && !owned.has(c.id)); if (pool.length) return pool[Math.floor(r() * pool.length)]; }
     return null;
   }
@@ -651,7 +652,7 @@
 
   const api = {
     KEY, state: null, load, save, reset, byId, starters,
-    STAGES, UPGRADES, MILESTONES, ODDS, DUP_GOLD, DUP_GOLD_V1, DUP_SHARDS, SUMMON_COST, SUMMON10_COST, RARITIES,
+    STAGES, UPGRADES, MILESTONES, milestoneHero, ODDS, DUP_GOLD, DUP_GOLD_V1, DUP_SHARDS, SUMMON_COST, SUMMON10_COST, RARITIES,
     MAX_HERO_LEVEL, LEVEL_SHARDS, LEVEL_STEP, heroLevel, heroShards, levelShards, levelGold, levelBonus, levelUpCost, canLevelUp, levelUpHero, anyCanLevel,
     SUPER_TYPES: SUPER_BASE, heroSuper,
     MISSION_TPL, todayKey, missions, missionList, missionsClaimable, missionBonusReady: bonusReady, claimMission, claimMissionBonus,

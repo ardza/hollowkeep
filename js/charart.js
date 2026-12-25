@@ -1701,7 +1701,8 @@
     common: { fr: ['#d6deee', '#9aa7c2', '#66738f'], rib: '#6c7a98', bg: ['#4a5a82', '#1f263f'], edge: '#46506a' },
     rare: { fr: ['#ffe0a6', '#f7a234', '#c25e0a'], rib: '#e07b12', bg: ['#4f6aa6', '#1f2440'], edge: '#8a4208' },
     epic: { fr: ['#efd2ff', '#b06cf5', '#6a25b8'], rib: '#8a3fe0', bg: ['#6a4ab0', '#211a44'], edge: '#4a1a86' },
-    legendary: { fr: ['#fff7c8', '#ffd34d', '#f0a020'], rib: '#d48a0a', bg: ['#8a6a2a', '#2a1c10'], edge: '#8a5a06' }
+    legendary: { fr: ['#fff7c8', '#ffd34d', '#f0a020'], rib: '#d48a0a', bg: ['#8a6a2a', '#2a1c10'], edge: '#8a5a06' },
+    mythic: { fr: ['#ffd1ec', '#ff4fa0', '#7a2bd6'], rib: '#c2287a', bg: ['#7a2a8a', '#180f33'], edge: '#5a1290' }
   };
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   const FONT = 'system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif';
@@ -1735,6 +1736,8 @@
     s += '<defs>';
     if (rarity === 'legendary') {
       s += `<linearGradient id="${p}fr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff7c8"/><stop offset="0.22" stop-color="#ffcf3a"/><stop offset="0.42" stop-color="#ff9e1a"/><stop offset="0.55" stop-color="#fff3a6"/><stop offset="0.7" stop-color="#ffc93a"/><stop offset="0.86" stop-color="#f08a10"/><stop offset="1" stop-color="#ffe680"/></linearGradient>`;
+    } else if (rarity === 'mythic') {
+      s += `<linearGradient id="${p}fr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd1ec"/><stop offset="0.2" stop-color="#ff4fa0"/><stop offset="0.4" stop-color="#a64dff"/><stop offset="0.55" stop-color="#e9f8ff"/><stop offset="0.7" stop-color="#2fd6ff"/><stop offset="0.86" stop-color="#8a3cff"/><stop offset="1" stop-color="#ff8ac8"/></linearGradient>`;
     } else s += `<linearGradient id="${p}fr" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="${R.fr[0]}"/><stop offset="0.45" stop-color="${R.fr[1]}"/><stop offset="1" stop-color="${R.fr[2]}"/></linearGradient>`;
     s += `<radialGradient id="${p}bg" cx="0.5" cy="0.42" r="0.7"><stop offset="0" stop-color="${R.bg[0]}"/><stop offset="1" stop-color="${R.bg[1]}"/></radialGradient>`;
     s += `<linearGradient id="${p}gem" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#e9a6ff"/><stop offset="0.5" stop-color="#b04cff"/><stop offset="1" stop-color="#6a1fc0"/></linearGradient>`;
@@ -1748,14 +1751,14 @@
     const ph = small ? 186 : 154;
     s += `<rect x="11" y="11" width="128" height="${ph}" rx="10" fill="url(#${p}bg)" stroke="${R.edge}" stroke-width="2.5"/>`;
     s += `<g clip-path="url(#${p}pc)">`;
-    if (rarity === 'legendary' || rarity === 'epic') {
-      const n = rarity === 'legendary' ? 14 : 10, cx = 75, cy = 82;
+    if (rarity === 'legendary' || rarity === 'epic' || rarity === 'mythic') {
+      const n = rarity === 'mythic' ? 18 : rarity === 'legendary' ? 14 : 10, cx = 75, cy = 82;
       let rays = '';
       for (let i = 0; i < n; i++) {
         const a0 = i / n * Math.PI * 2, a1 = a0 + Math.PI / n * 0.9;
         rays += D`M${cx} ${cy}L${cx + Math.cos(a0) * 160} ${cy + Math.sin(a0) * 160}L${cx + Math.cos(a1) * 160} ${cy + Math.sin(a1) * 160}Z`;
       }
-      s += `<path d="${rays}" fill="${rarity === 'legendary' ? '#ffe680' : '#d6a6ff'}" opacity="${rarity === 'legendary' ? 0.22 : 0.12}"/>`;
+      s += `<path d="${rays}" fill="${rarity === 'mythic' ? '#9ff0ff' : rarity === 'legendary' ? '#ffe680' : '#d6a6ff'}" opacity="${rarity === 'mythic' ? 0.26 : rarity === 'legendary' ? 0.22 : 0.12}"/>`;
     }
     s += `<ellipse cx="75" cy="${small ? 150 : 140}" rx="56" ry="13" fill="#000" opacity="0.18"/>`;
     s += '</g>';
@@ -1768,6 +1771,9 @@
       s += `<svg x="${75 - ps / 2}" y="${py}" width="${ps}" height="${ps}" viewBox="${SVG_VB}" overflow="visible">${charInner(c.look || id, p + 'c')}</svg>`;
     }
     // sparkles for legendary
+    if (rarity === 'mythic') {
+      s += `<path d="${star(128, 30, 7, 2.2, 4)}${star(22, 34, 5, 1.7, 4)}${star(18, 122, 4.5, 1.6, 4)}${star(132, 116, 4.2, 1.4, 4)}" fill="#ffffff" stroke="#c2287a" stroke-width="1"/>`;
+    }
     if (rarity === 'legendary') {
       s += `<path d="${star(128, 30, 6, 2, 4)}${star(20, 120, 4.5, 1.6, 4)}${star(130, 118, 3.6, 1.3, 4)}" fill="#fffbe0" stroke="#d48a0a" stroke-width="1"/>`;
     }

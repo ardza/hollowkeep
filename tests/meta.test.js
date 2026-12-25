@@ -103,6 +103,26 @@ ok(jp && jp.isNew, 'jackpot hero is a new one (' + (jp && jp.name) + ')');
 M.state.tokens = 42; M.state.challenges['cul_de_sac.1'] = 1; M.save(); M.load();
 ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges survive save/load');
 
+// ------------------------------------------------------------------ mythic rarity (Mykl)
+{
+  const C = HK.cards;
+  ok(C.byId('b_mykl').rarity === 'mythic' && C.CHARACTERS.filter(c => c.rarity === 'mythic').length === 1, 'Mykl is the only Mythic');
+  ok(M.RARITIES[M.RARITIES.length - 1] === 'mythic' && M.ODDS.mythic < M.ODDS.legendary && Math.abs(Object.values(M.ODDS).reduce((a, b) => a + b, 0) - 100) < 1e-9, 'Mythic summon odds below Legendary, odds add to 100');
+  ok(M.JACKPOT_ODDS.mythic < M.JACKPOT_ODDS.legendary && Object.values(M.JACKPOT_ODDS).reduce((a, b) => a + b, 0) === 100, 'Mythic jackpot share below Legendary');
+  // summons: about 0.25% of pulls roll mythic
+  M.reset(); M.state.gold = 1e9; let pulls = 0, myth = 0;
+  for (let i = 1; i <= 2000; i++) { const r = M.summon(10, i); r.results.forEach(x => { pulls++; if (C.byId(x.id).rarity === 'mythic') myth++; }); }
+  ok(myth > 20 && myth < 90, 'summons: ' + myth + ' mythic pulls in ' + pulls + ' (~0.25%)');
+  // stage rewards never give a mythic, even with every legendary owned
+  M.reset(); C.CHARACTERS.forEach(c => { if (c.rarity === 'legendary' && !M.state.unlocked.includes(c.id)) M.state.unlocked.push(c.id); });
+  let gaveMyth = false; for (let i = 0; i < M.MILESTONES.length; i++) { const h = M.milestoneHero(M.MILESTONES[i]); if (h && h.rarity === 'mythic') gaveMyth = true; }
+  ok(!gaveMyth, 'stage rewards never hand out the Mythic');
+  // jackpots: mythic about 1% of new-hero jackpots
+  M.reset(); M.state.tokens = 1e6; let jps = 0, jm = 0;
+  for (let i = 1; i <= 300000 && jps < 600; i++) { const r = M.spin({ seed: i }); if (r.prize.hero) { jps++; if (r.prize.hero.rarity === 'mythic') jm++; M.state.unlocked = M.state.unlocked.filter(id => id !== r.prize.hero.id); } }
+  ok(jm <= 20, 'jackpot mythics: ' + jm + ' of ' + jps);
+}
+
 // ------------------------------------------------------------------ locker codes
 {
   M.reset(); const g = M.state.gold;

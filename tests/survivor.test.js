@@ -491,7 +491,7 @@ function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.ab
     volley: 'barrage', snipe: 'barrage', energy: 'barrage', heal: 'heal', lifesteal: 'heal', drain: 'heal', revive: 'heal', rage: 'rage', summon: 'army', clone: 'army',
     pull: 'vortex', taunt: 'vortex', shield: 'bubble' };
   const ROLE = { tank: 'bubble', melee: 'nova', ranged: 'barrage', support: 'heal', swarm: 'army', siege: 'vortex', assassin: 'dash' };
-  const POW = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5 };
+  const POW = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5, mythic: 1.65 };
   const names = {}, byType = {};
   C.CHARACTERS.forEach(c => {
     const s = W.heroSuper(c.id);
@@ -968,10 +968,10 @@ function soloArenaR(R, id) {
   return { dmg: R.weapons[0].dmgDealt, seen };
 }
 
-// ---------- 3f2. v4: Mykl (legendary, b_mykl) ----------
+// ---------- 3f2. v4: Mykl (mythic, b_mykl) ----------
 (function mykl() {
   const ch = C.CHARACTERS.find(c => c.id === 'b_mykl'), k = W.heroKit('b_mykl'), sg = W.get('sig_b_mykl'), se = W.get('sigevo_b_mykl');
-  ok(ch && ch.rarity === 'legendary' && k.startWeapon === 'sig_b_mykl' && k.role === 'melee', 'Mykl: legendary melee hero starting with his own sig');
+  ok(ch && ch.rarity === 'mythic' && k.startWeapon === 'sig_b_mykl' && k.role === 'melee', 'Mykl: mythic melee hero starting with his own sig');
   ok(sg && sg.name === 'Booty Quake' && sg.kind === 'nova' && sg.glyph === 'booty' && sg.color === '#3fd28a' && sg.levels.every(l => l.count >= 2 && l.count <= 3) && sg.levels[4].count === 3,
     'Booty Quake: 2-3 shockwave rings per shake');
   ok(sg.levels[0].knock > W.get('rubber_chicken').levels[0].knock * 1.3, 'Booty Quake shoves harder than the chicken nova');

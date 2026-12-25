@@ -5,7 +5,7 @@
   const HK = (root.HK = root.HK || {});
 
   const ROLES = ['tank', 'melee', 'ranged', 'swarm', 'support', 'siege', 'assassin'];
-  const RARITIES = ['common', 'rare', 'epic', 'legendary'];
+  const RARITIES = ['common', 'rare', 'epic', 'legendary', 'mythic'];
   const PASSIVES = { aura: 1, explode: 1, lifesteal: 1, revive: 1 };
   const KINDS = ['taunt', 'charge', 'heal', 'shield', 'stomp', 'summon', 'rage', 'aura', 'slow', 'volley', 'snipe', 'blink',
     'stun', 'freeze', 'energy', 'drain', 'explode', 'lifesteal', 'revive', 'clone', 'fear', 'pull'];
@@ -184,7 +184,7 @@
     MAX_LEVEL: 10,
     copiesNeeded(level) { return COPIES[Math.max(1, Math.min(9, level | 0))]; },
     upgradeGold(level) { return GOLD[Math.max(1, Math.min(9, level | 0))]; },
-    RARITY: { common: { startLevel: 1 }, rare: { startLevel: 3 }, epic: { startLevel: 6 }, legendary: { startLevel: 9 } },
+    RARITY: { common: { startLevel: 1 }, rare: { startLevel: 3 }, epic: { startLevel: 6 }, legendary: { startLevel: 9 }, mythic: { startLevel: 10 } },
     abilityText, mult,
     normChar,
     rebuild() { built = null; return build(); }

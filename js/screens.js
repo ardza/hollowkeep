@@ -9,9 +9,9 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const hero = id => (C() && C().byId && C().byId(id)) || (M() && M().byId(id)) || null;
   const heroes = () => (C() && C().CHARACTERS) || [];
-  const RORD = { common: 0, rare: 1, epic: 2, legendary: 3 };
-  const RNAME = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
-  const RCOL = { common: '#9aa7c0', rare: '#ff9f2e', epic: '#b366ff', legendary: '#ffd34d' };
+  const RORD = { common: 0, rare: 1, epic: 2, legendary: 3, mythic: 4 };
+  const RNAME = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary', mythic: 'Mythic' };
+  const RCOL = { common: '#9aa7c0', rare: '#ff9f2e', epic: '#b366ff', legendary: '#ffd34d', mythic: '#ff4fa0' };
   const ROLE = { tank: 'Tank', melee: 'Brawler', ranged: 'Shooter', support: 'Support', siege: 'Bomber', assassin: 'Speedster', swarm: 'Crowd' };
   const fmt = n => { n = Math.round(+n || 0); return n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + 'k' : n.toLocaleString('en-US'); };
   const fmtT = s => M().fmtTime(s);
@@ -153,7 +153,7 @@
 
   // ---------------------------------------------------------------- CSS
   const CSS = `
-.ms{--r-common:#9aa7c0;--r-rare:#ff9f2e;--r-epic:#b366ff;--r-legendary:#ffd34d;--blue:#3d8bff;--green:#46c35a;
+.ms{--r-common:#9aa7c0;--r-rare:#ff9f2e;--r-epic:#b366ff;--r-legendary:#ffd34d;--r-mythic:#ff4fa0;--blue:#3d8bff;--green:#46c35a;
   position:relative;flex:1;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
   display:flex;flex-direction:column;gap:12px;padding:0 12px 104px;color:var(--ink,#f2ead8);
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none}
@@ -165,7 +165,7 @@
 .ms-ico{width:1em;height:1em;display:inline-block;vertical-align:-.15em;flex:none}
 .ms-t{font-weight:900;letter-spacing:.02em;text-shadow:0 2px 0 #000a}
 .ms-muted{color:var(--muted,#9aa0b8)}
-.r-common{--rc:var(--r-common,#9aa7c0)}.r-rare{--rc:var(--r-rare,#ff9f2e)}.r-epic{--rc:var(--r-epic,#b366ff)}.r-legendary{--rc:var(--r-legendary,#ffd34d)}
+.r-common{--rc:var(--r-common,#9aa7c0)}.r-rare{--rc:var(--r-rare,#ff9f2e)}.r-epic{--rc:var(--r-epic,#b366ff)}.r-legendary{--rc:var(--r-legendary,#ffd34d)}.r-mythic{--rc:var(--r-mythic,#ff4fa0)}
 /* top bar */
 .ms-top{position:sticky;top:0;z-index:20;display:flex;gap:8px;align-items:center;padding:8px 0 8px;margin:0 -2px;background:linear-gradient(var(--bg,#151826) 72%,#15182600)}
 .ms-pill{display:flex;align-items:center;gap:6px;background:#0d1015;border:2px solid #2d3440;border-radius:999px;padding:4px 12px 4px 6px;font-weight:900;font-size:17px;font-variant-numeric:tabular-nums;box-shadow:inset 0 -3px 0 #0007;white-space:nowrap}
@@ -298,6 +298,9 @@
 .r-rare .ms-tface{background:radial-gradient(circle at 50% 38%,#ffffff2e,#0000 60%),linear-gradient(#a8622a,#4a2a14)}
 .r-epic .ms-tface{background:radial-gradient(circle at 50% 38%,#ffffff2e,#0000 60%),linear-gradient(#7a3fc0,#33175a)}
 .r-legendary .ms-tface{background:radial-gradient(circle at 50% 38%,#fff6,#0000 60%),linear-gradient(#e0a52a,#7a4a08)}
+.r-mythic .ms-tface{background:radial-gradient(circle at 50% 38%,#fff7,#0000 60%),linear-gradient(160deg,#e0368a,#5a1fb0 55%,#0f6a9a)}
+.ms-tile.r-mythic{border-color:#ff4fa0;box-shadow:0 0 0 2px #2fd6ff88,0 0 14px #ff4fa088}
+.ms-sec.r-mythic{background:linear-gradient(135deg,#ff4f9a,#8a3cff 55%,#2fd6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
 .ms-tface svg{width:128%;height:128%;margin-bottom:-14%;flex:none}
 .ms-tname{font-size:12px;font-weight:800;line-height:1.12;text-align:center;height:27px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-shadow:0 1px 0 #000}
 .ms-tile.locked .ms-tface{background:linear-gradient(#1a1e27,#0f1217);border-color:#2b313c}
@@ -318,6 +321,8 @@
 .r-rare .ms-dpic{background:radial-gradient(circle at 50% 40%,#ffffff35,#0000 62%),linear-gradient(#a8622a,#4a2a14)}
 .r-epic .ms-dpic{background:radial-gradient(circle at 50% 40%,#ffffff35,#0000 62%),linear-gradient(#7a3fc0,#33175a)}
 .r-legendary .ms-dpic{background:radial-gradient(circle at 50% 40%,#fff7,#0000 62%),linear-gradient(#e0a52a,#7a4a08)}
+.r-mythic .ms-dpic{background:radial-gradient(circle at 50% 40%,#fff8,#0000 62%),linear-gradient(160deg,#e0368a,#5a1fb0 55%,#0f6a9a)}
+.r-mythic .ms-tag.rar{background:linear-gradient(135deg,#ff4f9a,#8a3cff 55%,#2fd6ff);color:#fff}
 .ms-dpic svg{width:135%;height:135%;margin-bottom:-16%;flex:none}
 .ms-dpic.locked svg{filter:brightness(0) opacity(.65)}
 .ms-rpic .ms-fr-in svg{filter:brightness(0);transition:filter .6s .35s}
@@ -358,10 +363,11 @@
 .ms-sumbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .ms-sumbtns .ms-btn{flex-direction:column;gap:4px;min-height:84px;font-size:18px;line-height:1;white-space:nowrap;padding:8px 6px}
 .ms-sumbtns .ms-btn small{font-size:11px;letter-spacing:.04em;opacity:.9}
-.ms-odds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.ms-odd{border-radius:12px;background:#0b0d11aa;border:2px solid var(--rc);padding:6px 4px;text-align:center;font-weight:900}
-.ms-odd b{display:block;font-size:19px;color:var(--rc)}
-.ms-odd span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#cfd6ee}
+.ms-odds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.ms-odd{min-width:0;overflow:hidden;border-radius:12px;background:#0b0d11aa;border:2px solid var(--rc);padding:6px 2px;text-align:center;font-weight:900}
+.ms-odd b{display:block;font-size:15px;color:var(--rc);white-space:nowrap}
+.ms-odd.r-mythic{background:linear-gradient(160deg,#ff4fa033,#2fd6ff22),#0b0d11aa}
+.ms-odd span{display:block;font-size:9.5px;text-transform:uppercase;letter-spacing:.02em;color:#cfd6ee;white-space:nowrap}
 .ms-odd small{display:flex;align-items:center;justify-content:center;gap:1px;font-size:12px;color:#e2c4ff;margin-top:2px}
 .ms-odd small .ms-ico{width:14px;height:14px}
 .ms-hint .ms-ico{width:18px;height:18px}
@@ -390,7 +396,7 @@
 .ms-rpic{position:relative;width:220px;height:220px;border-radius:34px;border:5px solid var(--glow);background:radial-gradient(circle at 50% 40%,#fff6,#0000 62%),linear-gradient(#3a4772,#232a48);
   display:flex;align-items:flex-end;justify-content:center;overflow:visible;box-shadow:0 0 40px var(--glow),0 8px 0 #0009}
 .ms-rpic svg{width:125%;height:125%;margin-bottom:-12%;flex:none;filter:brightness(0);transition:filter .6s .35s}
-.r-rare .ms-rpic{background:radial-gradient(circle at 50% 40%,#fff6,#0000 62%),linear-gradient(#a8622a,#4a2a14)}.r-epic .ms-rpic{background:radial-gradient(circle at 50% 40%,#fff6,#0000 62%),linear-gradient(#7a3fc0,#33175a)}.r-legendary .ms-rpic{background:radial-gradient(circle at 50% 40%,#fff8,#0000 62%),linear-gradient(#e0a52a,#7a4a08)}
+.r-rare .ms-rpic{background:radial-gradient(circle at 50% 40%,#fff6,#0000 62%),linear-gradient(#a8622a,#4a2a14)}.r-epic .ms-rpic{background:radial-gradient(circle at 50% 40%,#fff6,#0000 62%),linear-gradient(#7a3fc0,#33175a)}.r-legendary .ms-rpic{background:radial-gradient(circle at 50% 40%,#fff8,#0000 62%),linear-gradient(#e0a52a,#7a4a08)}.r-mythic .ms-rpic{background:radial-gradient(circle at 50% 40%,#fff9,#0000 62%),linear-gradient(160deg,#e0368a,#5a1fb0 55%,#0f6a9a)}
 .ms-sumscr.lit .ms-rpic svg{filter:none}
 .ms-rpic.fly{animation:ms-fly .55s cubic-bezier(.2,1.3,.4,1) both}
 .ms-rrar{font-weight:900;text-transform:uppercase;letter-spacing:.16em;color:var(--glow);text-shadow:0 2px 0 #000;font-size:16px;margin-top:10px;opacity:0;transition:opacity .3s .6s}
@@ -1082,7 +1088,7 @@
     const s = S(), all = heroes(), own = s.unlocked.length;
     const list = all.filter(c => view.filter === 'all' || (view.filter === 'owned' ? s.unlocked.includes(c.id) : c.role === view.filter));
     let grid = '';
-    ['common', 'rare', 'epic', 'legendary'].forEach(r => {
+    ['common', 'rare', 'epic', 'legendary', 'mythic'].forEach(r => {
       const cs = list.filter(c => c.rarity === r).sort((a, b) => (s.unlocked.includes(b.id) - s.unlocked.includes(a.id)) || a.name.localeCompare(b.name));
       if (!cs.length) return;
       const have = cs.filter(c => s.unlocked.includes(c.id)).length;
@@ -1163,7 +1169,7 @@
         ${k.hp ? `<span>HP</span><i><b style="width:${(frac(k.hp, r.hp) * 100).toFixed(0)}%"></b></i><em>${Math.round(k.hp * (1 + (own ? M().levelBonus(lv) : 0)))}</em>` : ''}
         ${spd ? `<span>Speed</span><i class="sp"><b style="width:${(frac(spd, r.sp) * 100).toFixed(0)}%"></b></i><em>${spd < 5 ? 'x' + (+spd).toFixed(2) : Math.round(spd)}</em>` : ''}</div>` : ''}
         ${bon ? `<div class="ms-bon" style="margin-top:${k && (k.hp || spd) ? 10 : 0}px">${bon}</div>` : ''}</div>` : ''}
-      ${own ? '' : `<div class="ms-hint">Locked. Summon heroes with gold (${RNAME[c.rarity]}: ${M().ODDS[c.rarity]}% per pull), or clear stages for a free Epic or Legendary.</div>`}
+      ${own ? '' : c.rarity === 'mythic' ? `<div class="ms-hint">Locked. Mythic is the rarest class there is: ${M().ODDS.mythic}% per summon, or a ${M().JACKPOT_ODDS.mythic}% share of Arcade jackpots. Stage rewards never give one.</div>` : `<div class="ms-hint">Locked. Summon heroes with gold (${RNAME[c.rarity]}: ${M().ODDS[c.rarity]}% per pull), or clear stages for a free Epic or Legendary.</div>`}
       <div class="ms-dact">${own
         ? (sel ? `<button class="ms-btn grey" disabled>${ICON.check} Selected</button><button class="ms-btn yellow" data-play>PLAY</button>`
                : `<button class="ms-btn green" data-sel>${ICON.check} Select hero</button>`)
@@ -1202,7 +1208,7 @@
   }
 
   // ---------------------------------------------------------------- SUMMON
-  const PORTAL_COL = { common: ['#7fb2ff', '#c8e0ff'], rare: ['#ff9f2e', '#ffe08a'], epic: ['#b366ff', '#ff8af0'], legendary: ['#ffd34d', '#ff7a2b'] };
+  const PORTAL_COL = { common: ['#7fb2ff', '#c8e0ff'], rare: ['#ff9f2e', '#ffe08a'], epic: ['#b366ff', '#ff8af0'], legendary: ['#ffd34d', '#ff7a2b'], mythic: ['#ff4fa0', '#2fd6ff'] };
   function portalHTML(peek) {
     const gems = [[50, -3], [97, 50], [50, 103], [3, 50]].map(([x, y]) => `<i class="ms-gemst" style="left:calc(${x}% - 11px);top:calc(${y}% - 11px)"></i>`).join('');
     return `<div class="ms-portal"><div class="ms-arch"></div><div class="ms-swirl"></div>${gems}${peek ? `<div class="ms-peek">${portrait(peek, 96)}</div>` : ''}</div>`;
