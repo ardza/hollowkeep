@@ -228,7 +228,7 @@
   const STAGE_IDS = ['cul_de_sac', 'food_court', 'haunted_mall', 'space_dump', 'volcano_spa', 'retro_arcade'];
   // hp/dmg/rate multipliers per stage (stage 1 = index 0)
   // v5: the last stage is 6% tougher (the shared upgrade library made it a little easier)
-  const STAGES = STAGE_IDS.map((id, i) => ({ id, index: i, hp: (1 + 0.12 * i + 0.016 * i * i) * (i === 5 ? 1.06 : 1), dmg: (1 + 0.08 * i) * (i === 5 ? 1.03 : 1), rate: 1 + 0.03 * i, speed: 1 + 0.015 * i }));
+  const STAGES = STAGE_IDS.map((id, i) => ({ id, index: i, hp: (1 + 0.12 * i + 0.016 * i * i) * (i === 5 ? 1.16 : i === 4 ? 1.05 : 1), dmg: (1 + 0.08 * i) * (i === 5 ? 1.06 : 1), rate: 1 + 0.03 * i, speed: 1 + 0.015 * i }));
 
   // fodder tokens (survivor scale). xp = gem value.
   const FODDER = {
@@ -827,7 +827,7 @@
     E.dead = true;
     if (E.fxr) { E.fxr.life = E.fxr.t; E.fxr = null; } // a dead boss's telegraph goes away
     if (E.bslot >= 0 && R.stats.bossFights[E.bslot]) R.stats.bossFights[E.bslot].killT = Math.round(R.t * 10) / 10;
-    if (!drops) return;
+    if (!drops || R.over) return; // the run already ended this frame (e.g. thorns kill after the hero fell): no score after the result
     const H = R.hero;
     H.kills++; R.stats.kills++;
     ev(R, { type: 'kill', x: E.x, y: E.y, id: E.id, elite: E.elite, boss: E.boss }, E.boss || E.piggy);
