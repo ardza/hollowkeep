@@ -284,79 +284,76 @@
       b.tf = null;
       return b.s;
     },
-    // Rod Wavy (shop exclusive): soulful singer in an oversized hoodie, short twists on top with a taper fade, full beard,
-    // diamond studs, a heavy gold chain with a wave pendant, baggy jeans and chunky sneakers; mic in the right hand.
-    rodwavy(L) {
+    // Kanye Best (shop exclusive): buzz cut with a razor line-up, short beard, white shutter shades, a stern no-smile face,
+    // an oversized quilted puffer in stone, white tee, olive cargos and chunky foam runners; gold mic in the right hand.
+    kanyebest(L) {
       const b = new Bld();
-      const skin = L.skin, skD = dk(skin, 0.22), skL = lt(skin, 0.14), hood = L.outfit, hoodD = mix(hood, '#7d7396', 0.5), hoodL = lt(hood, 0.3);
-      const jeans = L.outfit2, jD = dk(jeans, 0.3), hair = L.hairColor, fade = mix(hair, skin, 0.45), gold = '#f2c14e', goldD = '#b9861b', line = '#1e1418';
-      // hood bunched behind the neck
-      b.L = 'back';
-      b.sh(D`M22.6 27.4Q22 20.4 32 20Q42 20.4 41.4 27.4Q32 30.4 22.6 27.4Z`, hoodD, { so: 1.4 });
-      // legs: baggy jeans stacked over chunky sneakers
+      const skin = L.skin, skD = dk(skin, 0.2), skL = lt(skin, 0.16), puf = L.outfit, pufD = dk(puf, 0.24), pufL = lt(puf, 0.22);
+      const cargo = L.outfit2, cD = dk(cargo, 0.3), hair = L.hairColor, shoe = '#ddd3c2', shoeD = '#a99f8e', line = '#1e1418', gold = '#f2c14e';
+      const SLIM = [0.86, 0, 0, 1, 32 * 0.14, 0];
+      // legs: baggy olive cargos with a side pocket, chunky foam runners
       for (const [sx, lay] of [[-1, 'legL'], [1, 'legR']]) {
-        b.L = lay; const x = 32 + sx * 4.4;
-        b.sh(D`M${x - 3.6} 47.6H${x + 3.6}L${x + 3.9} 55.4Q${x} 56.8 ${x - 3.9} 55.4Z`, jeans, { sd: jD });
-        b.line(D`M${x - 3.2} 53.4Q${x} 54.6 ${x + 3.2} 53.4`, jD, 0.6);
-        b.sh(D`M${x - 4.3 + sx * 0.4} 61Q${x - 4.6 + sx * 0.4} 56 ${x + sx * 0.6} 55.8Q${x + 4.8 + sx * 1.3} 56 ${x + 5 + sx * 1.5} 61Z`, '#f6f6f3');
-        b.flat(rr(x - 4 + sx * 0.4, 59.4, 8.8 + sx * 0.2, 1.4, 0.6), '#8b93a6');
-        b.flat(D`M${x - 1.6 + sx * 0.8} 57.4Q${x + 1 + sx * 0.8} 56.8 ${x + 3 + sx * 1.2} 58.2`, '#c9a227', { op: 0.9 });
+        b.L = lay; const x = 32 + sx * 4;
+        b.sh(D`M${x - 3.3} 48.4H${x + 3.3}L${x + 3.6} 56Q${x} 57.2 ${x - 3.6} 56Z`, cargo, { sd: cD });
+        b.add(rr(x + sx * 1.1 - 1.6, 50.6, 3.2, 3, 0.6), dk(cargo, 0.1), { lw: 0.7 });
+        b.line(D`M${x - 3.3} 55Q${x} 56 ${x + 3.3} 55`, cD, 0.6);
+        b.sh(D`M${x - 4.4 + sx * 0.4} 61.2Q${x - 4.8 + sx * 0.4} 56.2 ${x + sx * 0.6} 56Q${x + 5 + sx * 1.3} 56.2 ${x + 5.2 + sx * 1.5} 61.2Z`, shoe, { sd: shoeD, so: 1 });
+        b.flat(rr(x - 4.2 + sx * 0.4, 59.6, 9.2 + sx * 0.2, 1.6, 0.7), shoeD);
+        for (let k = 0; k < 3; k++) b.flat(ell(x - 1.4 + k * 1.9 + sx * 0.8, 57.8, 0.55, 0.4), shoeD);
       }
       b.L = 'main';
-      // left arm in a baggy sleeve, hand relaxed
-      b.sh(D`M22.4 28.4Q16.8 29.6 15.6 35.4L14.2 44.4Q17.6 46 20.8 45.2L21.8 36.4Z`, hood, { sd: hoodD, so: 1.8 });
-      b.flat(D`M15.2 42.4Q17.8 43.6 20.6 43`, hoodD, { op: 0.8 });
-      b.sh(circ(17.4, 47, 2.6), skin, { sd: skD });
-      // oversized hoodie body with a kangaroo pocket
-      b.sh(D`M22.4 27.6Q26.6 25.8 32 25.8Q37.4 25.8 41.6 27.6Q45.6 29.4 45.6 34L46 49.6Q32 52.4 18 49.6L18.4 34Q18.4 29.4 22.4 27.6Z`, hood, { sd: hoodD, so: 3 });
-      b.add(D`M24.2 41.4H39.8L41.2 48.4Q32 50 22.8 48.4Z`, lt(hood, 0.06), { sc: hoodD, lw: 0.8 });
-      b.line(D`M24.4 41.6L22.9 48.2M39.6 41.6L41.1 48.2`, hoodD, 0.7);
-      b.flat(rr(18.2, 48, 27.6, 2, 1), hoodD, { op: 0.8 }); // ribbed hem
-      b.flat(D`M23.6 29Q26.4 27.4 29.6 27.2`, hoodL, { op: 0.6 });
-      // neck + hood opening
-      b.flat(D`M28 20.4H36V26.4Q32 28.6 28 26.4Z`, skin);
-      b.flat(D`M28 23.4Q32 25.6 36 23.4V25Q32 27.2 28 25Z`, skD, { op: 0.6 });
-      b.add(D`M25.6 26.6Q32 31.6 38.4 26.6L39.6 27.4Q32 34 24.4 27.4Z`, hoodD, { lw: 1.1 });
-      b.line(D`M29.4 29.6V36.6M34.6 29.6V36.6`, '#f4f1fa', 0.8); b.flat(circ(29.4, 37, 0.6), '#c9ced8'); b.flat(circ(34.6, 37, 0.6), '#c9ced8');
-      // heavy gold chain with a round wave pendant
-      b.line(D`M26.4 27.6Q32 35.2 37.6 27.6`, goldD, 2.2); b.line(D`M26.4 27.6Q32 35.2 37.6 27.6`, gold, 1.4, { dash: '1.1 0.5' });
-      b.add(circ(32, 35.6, 2.9), gold, { lw: 1.1, sd: goldD, so: 0.7 });
-      b.flat(circ(32, 35.6, 2), '#2a6fd6');
-      b.line(D`M30.2 36.2Q31 34.6 32 35.6Q33 36.6 33.8 35`, '#ffffff', 0.6);
-      // ears with diamond studs
-      b.sh(ell(23.1, 14.8, 2.2, 3), skin, { sd: skD, lw: 1.5 }); b.sh(ell(40.9, 14.8, 2.2, 3), skin, { sd: skD, lw: 1.5 });
-      for (const ex of [22.9, 41.1]) { b.add(circ(ex, 17.4, 0.95), '#eaf6ff', { lw: 0.6 }); b.flat(circ(ex - 0.3, 17.1, 0.35), '#ffffff'); }
-      // head: rounded face
-      b.add(D`M24.2 12Q24.4 5 32 5Q39.6 5 39.8 12L39.6 17.6Q39 23.4 32 24.6Q25 23.4 24.4 17.6Z`, skin, { sd: mix(skin, skD, 0.5), so: 1.4, lw: 1.7 });
-      b.flat(ell(29, 9, 3.2, 1.4), skL, { op: 0.35 });
-      // taper fade at the temples, short twists on top
-      b.flat(D`M24.3 13.4Q24 7.6 26.4 6.2L27.6 9.4Q25.6 10.6 25.4 13.8Z`, fade); b.flat(D`M39.7 13.4Q40 7.6 37.6 6.2L36.4 9.4Q38.4 10.6 38.6 13.8Z`, fade);
-      b.sh(D`M24.8 9.2Q24.6 2.2 32 1.8Q39.4 2.2 39.2 9.2Q36 7.2 32 7.4Q28 7.2 24.8 9.2Z`, hair, { so: 1 });
-      for (const [tx, ty] of [[26.6, 3.6], [29.4, 1.8], [32.4, 1.2], [35.4, 1.8], [38, 3.8], [28, 5.4], [31, 4.6], [34, 4.6], [36.6, 5.6]]) {
-        b.add(ell(tx, ty, 1.55, 1.9), hair, { lw: 0.8 }); b.flat(circ(tx - 0.4, ty - 0.6, 0.45), lt(hair, 0.4), { op: 0.7 });
-      }
-      // full beard joining the sideburns, neat line-up
-      b.flat(D`M24.6 13.6L25.6 13.6Q26 19.4 29.6 20.6Q32 21.4 34.4 20.6Q38 19.4 38.4 13.6L39.4 13.6L39.4 17.6Q38.8 23.6 32 25Q25.2 23.6 24.6 17.6Z`, hair);
-      b.flat(D`M28.6 19.4Q32 18.2 35.4 19.4Q34.4 20.2 32 20.1Q29.6 20.2 28.6 19.4Z`, hair); // mustache
-      // brows + soulful, slightly heavy-lidded eyes looking down and away
-      b.line(D`M26.6 10.8Q28.6 10.2 30.6 11M33.4 11Q35.4 10.2 37.4 10.8`, hair, 1.25);
-      for (const ex of [28.6, 35.4]) {
-        b.flat(ell(ex, 13.9, 1.85, 1.2), '#ffffff');
-        b.flat(circ(ex - 0.4, 14.3, 0.95), '#3b2418'); b.flat(circ(ex - 0.4, 14.3, 0.5), '#120c0e'); b.flat(circ(ex - 0.7, 13.95, 0.28), '#ffffff');
-        b.add(D`M${ex - 2} ${13.6}Q${ex} ${12} ${ex + 2} ${13.6}L${ex + 2} ${13.3}Q${ex} ${12.9} ${ex - 2} ${13.3}Z`, skin, { sc: line, lw: 0.6 }); // heavy lid
-      }
-      // nose + calm mouth
-      b.line(D`M32.5 14.6L31.7 17.8Q31.5 18.6 32.5 18.6`, skD, 0.8);
-      b.line(D`M30.4 21.6Q32 22 33.6 21.5`, '#3a2520', 0.7);
-      b.s.meta = { hipL: [27.6, 48], hipR: [36.4, 48], shoulderR: [42, 29.4], headTop: 0, hx: 32, hy: 13, hr: 10, noLegs: false, float: false, body: 'stocky' };
-      // right arm: sleeve bent up, holding a mic near the chest (swings when attacking)
+      b.tf = SLIM;
+      // oversized puffer: big rounded body, horizontal quilting, high zipped collar
+      b.sh(D`M22.6 26.4Q27 24.6 32 24.6Q37 24.6 41.4 26.4Q46.4 28.4 46.6 34L46.8 49Q32 52.4 17.2 49L17.4 34Q17.6 28.4 22.6 26.4Z`, puf, { sd: pufD, so: 3.2 });
+      b.line(D`M17.6 33.2Q32 35.6 46.4 33.2M17.4 38.8Q32 41.2 46.6 38.8M17.3 44.2Q32 46.6 46.7 44.2`, pufD, 0.85);
+      b.flat(D`M19.4 30.6Q24 28 29 27.6`, pufL, { op: 0.7 }); b.flat(D`M19 36.4Q22.6 35.8 26 36.4`, pufL, { op: 0.5 });
+      b.line(D`M32 29.4V49.8`, dk(puf, 0.35), 0.9); // zip
+      b.flat(rr(31.2, 31.4, 1.6, 2.6, 0.5), '#c9ced8');
+      b.flat(rr(17.4, 47.6, 29.4, 2.2, 1), pufD, { op: 0.85 }); // hem band
+      // left arm over the jacket: a puffy quilted sleeve, hand out of the cuff
+      b.sh(D`M23.4 27Q16.6 28.2 15.2 34.6L14 44.2Q18 46.2 21.8 45L22.8 35.4Z`, puf, { sd: pufD, so: 1.6 });
+      b.line(D`M15.2 34.4Q18.6 35.6 22.4 34.8M14.6 39.4Q18.2 40.6 22.2 39.8`, pufD, 0.75);
+      b.flat(D`M17 31.4Q19 29.4 21.6 29`, pufL, { op: 0.6 });
+      b.sh(circ(17.8, 47, 2.6), skin, { sd: skD });
+      b.tf = null;
+      // neck, white tee and the tall collar
+      b.flat(D`M28.4 20.5H35.6V26.4Q32 29.2 28.4 26.4Z`, skin);
+      b.flat(D`M28.4 23.6Q32 25.8 35.6 23.6V25.2Q32 27.4 28.4 25.2Z`, skD, { op: 0.6 });
+      b.flat(D`M28.6 26Q32 29.6 35.4 26L35.8 27.6Q32 31 28.2 27.6Z`, '#f6f6f3');
+      b.add(D`M24.8 25.4Q27.4 24.2 28.8 26.2Q30 29.6 32 29.8Q34 29.6 35.2 26.2Q36.6 24.2 39.2 25.4L40.6 29.4Q36 31.4 32 31.4Q28 31.4 23.4 29.4Z`, lt(puf, 0.06), { sd: pufD, so: 1, lw: 1.3 });
+      // ears
+      b.sh(ell(23.4, 15.4, 2.3, 3), skin, { sd: skD, lw: 1.6 }); b.sh(ell(40.6, 15.4, 2.3, 3), skin, { sd: skD, lw: 1.6 });
+      b.line(D`M22.9 14Q23.9 15.4 23.3 16.8M41.1 14Q40.1 15.4 40.7 16.8`, skD, 0.7);
+      // face
+      b.add(D`M24.4 12Q24.6 5.6 32 5.6Q39.4 5.6 39.6 12L39.4 17.6Q38.8 23.6 32 24.8Q25.2 23.6 24.6 17.6Z`, skin, { sd: mix(skin, skD, 0.6), so: 1.4, lw: 1.7 });
+      b.flat(ell(29.4, 8.6, 3, 1.2), skL, { op: 0.3 });
+      // buzz cut with a sharp, squared line-up
+      b.flat(D`M24.5 12.6Q24.3 5.8 32 5.7Q39.7 5.8 39.5 12.6L38.6 12.4L38.4 9.2Q35.4 8.5 32 8.5Q28.6 8.5 25.6 9.2L25.4 12.4Z`, hair);
+      b.line(D`M27.2 7.2Q32 6.2 36.8 7.2`, lt(hair, 0.35), 0.5, { op: 0.6 });
+      // short, neat beard + mustache (thin and close)
+      b.flat(D`M24.7 14.6H25.4Q25.6 20.6 29.4 22.6Q32 23.4 34.6 22.6Q38.4 20.6 38.6 14.6H39.3L39.3 17.6Q38.8 23.6 32 24.9Q25.2 23.6 24.7 17.6Z`, hair, { op: 0.9 });
+      b.flat(D`M29.2 20.2Q32 19.4 34.8 20.2Q34 20.8 32 20.7Q30 20.8 29.2 20.2Z`, hair, { op: 0.9 });
+      // brows: low and flat (serious)
+      b.line(D`M26.4 10.9L30.6 10.6M33.4 10.6L37.6 10.9`, hair, 1.3);
+      // white shutter shades
+      b.add(D`M24.4 11.8H31.2Q31.6 11.8 31.6 12.4V16Q31.4 16.8 30.6 16.8H25.6Q24.6 16.8 24.4 15.8Z`, '#1a1820', { sc: '#f4f4f2', lw: 1 });
+      b.add(D`M39.6 11.8H32.8Q32.4 11.8 32.4 12.4V16Q32.6 16.8 33.4 16.8H38.4Q39.4 16.8 39.6 15.8Z`, '#1a1820', { sc: '#f4f4f2', lw: 1 });
+      for (const sy of [12.9, 14.1, 15.3]) { b.flat(rr(24.8, sy, 6.4, 0.6, 0.2), '#f4f4f2'); b.flat(rr(32.8, sy, 6.4, 0.6, 0.2), '#f4f4f2'); }
+      b.line(D`M31.6 12.6H32.4`, '#f4f4f2', 1); b.line(D`M24.4 12.4L23.2 13.4M39.6 12.4L40.8 13.4`, '#f4f4f2', 0.9);
+      // nose + a flat, unimpressed mouth
+      b.line(D`M32.4 17L31.7 18.6Q31.6 19.1 32.4 19.1`, skD, 0.75);
+      b.flat(D`M30.4 21.4Q32 21.1 33.6 21.4Q32 22.2 30.4 21.4Z`, mix(skin, '#c47a6a', 0.35)); // lips under the mustache
+      b.s.meta = { hipL: [28, 48.6], hipR: [36, 48.6], shoulderR: [41, 28.6], headTop: 4.6, hx: 32, hy: 13, hr: 10, noLegs: false, float: false, body: 'slim' };
+      // right arm: puffy sleeve, gold mic held up (swings when attacking)
       b.L = 'prop';
-      b.sh(D`M41.6 28.4Q47.2 29.6 48.4 35.4L48.8 41.6L44.4 42.2L43.8 36.2Z`, hood, { sd: hoodD, so: 1.8 });
-      b.flat(D`M44.4 40.4L48.8 39.8`, hoodD, { op: 0.8 });
-      b.sh(circ(46.6, 43.8, 2.6), skin, { sd: skD });
-      b.sh(D`M45.2 42.8L49.6 35.4L51.4 36.4L47.4 44Z`, '#2a2a33'); // mic handle
-      b.add(circ(51, 34.6, 2.6), '#c9ced8', { lw: 1.2, sd: '#8b93a6', so: 0.8 });
-      b.line(D`M49.4 33.8L52.6 35.4M49.8 32.6L52.2 36.6`, '#8b93a6', 0.5);
+      b.tf = SLIM;
+      b.sh(D`M41.8 27.2Q48.2 28.4 49.4 34.6L50.4 42.6Q46.4 44.6 42.6 43.4L41.6 35.6Z`, puf, { sd: pufD, so: 2 });
+      b.line(D`M49.4 34.4Q46 35.6 42.2 34.8M50 39.6Q46.4 40.8 42.4 40`, pufD, 0.75);
+      b.tf = null;
+      b.add(D`M45.4 43L46.6 38.4H48.4L47.6 43.4Z`, '#2a2a33', { lw: 0.9 });
+      b.add(circ(47.6, 36.6, 2.5), gold, { lw: 1.1, sd: '#b9861b', so: 0.8 });
+      b.line(D`M45.8 36H49.4M46.2 37.6H49`, '#b9861b', 0.5);
+      b.sh(circ(46.4, 44.4, 2.6), skin, { sd: skD });
       return b.s;
     },
     // Dart Vapor (shop exclusive): glossy flared helmet with angular lenses and a grille mouthpiece, shoulder armour, chest panel

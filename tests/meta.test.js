@@ -185,7 +185,7 @@ ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges su
 // ------------------------------------------------------------------ shop-exclusive heroes
 {
   const paid = HK.cards.CHARACTERS.filter(c => c.shopOnly).map(c => c.id);
-  ok(paid.includes('b_rod_wavy') && paid.includes('b_dart_vapor'), 'two shop-exclusive heroes');
+  ok(paid.includes('b_kanye_best') && paid.includes('b_dart_vapor'), 'two shop-exclusive heroes');
   ok(M.SHOP.filter(p => p.kind === 'hero').every(p => paid.includes(p.heroId)), 'hero packs point at shop heroes');
   M.reset(); M.state.gold = 1e9; let got = new Set();
   for (let i = 0; i < 300; i++) M.summon(10, 1000 + i).results.forEach(r => got.add(r.id));
@@ -193,19 +193,19 @@ ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges su
   ok(M.earnable().every(c => !c.shopOnly), 'earnable pool excludes shop heroes');
   // hero code: unlocks, a second copy refunds as gold
   store['mashup.surv.codes'] = '[]'; M.reset();
-  M._test.addCode('TEST-ROD-1', { hero: 'b_rod_wavy', label: 'Rod Wavy (hero)' }); M._test.addCode('TEST-ROD-2', { hero: 'b_rod_wavy', label: 'Rod Wavy (hero)' });
-  let r = M.redeemCode('test-rod-1');
-  ok(r.ok && r.hero && r.hero.id === 'b_rod_wavy' && M.isUnlocked('b_rod_wavy'), 'hero code unlocks the hero');
-  const g = M.state.gold; r = M.redeemCode('TEST-ROD-2');
+  M._test.addCode('TEST-YE-1', { hero: 'b_kanye_best', label: 'Kanye Best (hero)' }); M._test.addCode('TEST-YE-2', { hero: 'b_kanye_best', label: 'Kanye Best (hero)' });
+  let r = M.redeemCode('test-ye-1');
+  ok(r.ok && r.hero && r.hero.id === 'b_kanye_best' && M.isUnlocked('b_kanye_best'), 'hero code unlocks the hero');
+  const g = M.state.gold; r = M.redeemCode('TEST-YE-2');
   ok(r.ok && M.state.gold === g + 20000, 'a second hero code for an owned hero refunds gold');
   // bets never put a paid hero at risk, even as the highest rarity
   M.state.gold = 5000;
   ok(M.betInfo().atRisk && !M.betInfo().atRisk.shopOnly, 'bet: the paid mythic is not at risk');
   M.placeBet(100, 240); const o = M.recordRun({ won: false, time: 10, kills: 0, level: 1, gold: 0 }, M.runOpts());
-  ok(!o.bet.won && M.isUnlocked('b_rod_wavy'), 'losing a bet keeps the paid hero');
-  M.state.unlocked = [M.state.unlocked.find(id => !paid.includes(id)), 'b_rod_wavy'];
+  ok(!o.bet.won && M.isUnlocked('b_kanye_best'), 'losing a bet keeps the paid hero');
+  M.state.unlocked = [M.state.unlocked.find(id => !paid.includes(id)), 'b_kanye_best'];
   ok(M.betInfo().canBet && !M.betInfo().atRisk.shopOnly, 'one earnable hero + a paid one: the earnable one is at risk');
-  M.state.unlocked = ['b_rod_wavy', 'b_dart_vapor'];
+  M.state.unlocked = ['b_kanye_best', 'b_dart_vapor'];
   ok(!M.betInfo().canBet, 'only paid heroes: nothing can be bet');
 }
 
