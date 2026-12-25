@@ -400,9 +400,7 @@
     ['a_deadpun', 'pizza_rain', 'taco', '', '#d63031', { '+count': 1, radius: 0.95, dmg: 1.08 }, 'Chimi-Chunga Air Drop',
       'Calls in an airstrike of tacos. He breaks the fourth wall to order them.', 'Fourth-Wall Food Truck',
       'A whole food truck of tacos rains from above. Extra hot sauce.'],
-    ['b_dart_vapor', 'spare_plumbing', 'laser', '', '#ff2a2a', { speed: 1.1, dur: 1.1, dmg: 0.9 }, 'Heavy-Breathing Saber Toss',
-      'Throws a red laser sword that spins back. Breathes loudly the whole time.', 'Dark-Side Saber Spiral',
-      'Five giant spinning sabers. The breathing is deafening.'],
+    // v6: b_dart_vapor and b_kanye_best (shop-only mythics) get their sigs from js/arsenal.js (HK.arsenal.SIGS / SIG_EVOS)
     ['b_yodel', 'bad_vibes', 'leaf', '', '#8bd17c', { radius: 1.15, dmg: 0.85 }, 'Swamp Vibes, Strong They Are',
       'A calm, swampy aura that hurts nearby foes. Meditate, you must.', 'Big Swamp Energy, Hmm',
       'A huge swamp aura that slows foes and heals you. Wise, it is.'],
@@ -629,8 +627,19 @@
   });
 
   // ---------------- map gear (v4, docs/V4_SPEC.md) ----------------
-  // 12 stage-only weapons (2 per stage) on 6 new shot kinds, each with a themed evolution, and 6 stage-only passives.
-  // Offered in level-ups only on their own stage (stageGear). Row fields per kind (on top of dmg cd count area speed pierce dur knock):
+  // 12 former stage weapons, each with a themed evolution, and 6 former stage passives. Since v5 they are part of the one shared
+  // library on every stage (stageGear is kept for reference). v6: the 6 that shared a kind with another map weapon got kinds of
+  // their own, so all 12 differ:
+  //   decoy (possessed_mannequin)  range = taunt radius, radius = burst radius, tick, nip = contact damage multiplier, dur = life;
+  //                                evolution: tags = price tags thrown on the burst.
+  //   cone (steam_vent)            length, angle = half-angle (rad), tick, slow, dur; evolution: count 2 = front + back.
+  //   serpent (pixel_snake)        count = starting segments, max = most segments (grows per kill), speed, radius, tick, range,
+  //                                turn (rad/s); evolution: clear = explodes and restarts at max length.
+  //   grab (claw_machine)          range, radius = slam radius, drop = slam damage multiplier, stun; evolution: zap = chain jumps.
+  //   skip (hot_stone)             speed, hopT = s per hop, hops, radius (splash per touchdown); dur = hops x hopT;
+  //                                evolution: split = small stones the last hop breaks into.
+  //   vortex (tractor_beam)        range, radius, dur = pull time, pull (px/s), slow, stun; evolution: hops = crowds it moves on to.
+  // The v4 row fields of the other 6 kinds (on top of dmg cd count area speed pierce dur knock):
   //   turret   count = sentries alive at once, dur = sentry life, tick = seconds between volleys, range, speed (ammo px/s),
   //            burst = ammo per volley (spread = fan angle when > 1), pierce (ammo).
   //   sweep    count = jets, speed = turn rad/s, length, width, hitCd (per foe); permanent: 1 = always on, else it sweeps for dur.
@@ -677,13 +686,13 @@
         { dmg: 13, cd: 0.11, count: 1, area: 1.15, speed: 0, pierce: 99, dur: 2.2, knock: 0, radius: 24, tick: 0.31, fire: 1, slow: 0.1 },
         { dmg: 16, cd: 0.1, count: 1, area: 1.25, speed: 0, pierce: 99, dur: 2.4, knock: 0, radius: 26, tick: 0.3, fire: 1, slow: 0.15 }
       ]),
-    MW('possessed_mannequin', 'Possessed Mannequin', 'haunted_mall', 'turret', 'mannequin', 'card', '#d9c7b8', 'mannequin', 'mall_walker_sneakers', 'clearance_sale_uprising',
-      'Props up a haunted mannequin that flings fans of price tags. Everything must go.', [
-        { dmg: 8, cd: 3.2, count: 1, area: 1, speed: 300, pierce: 2, dur: 8, knock: 0.6, tick: 1.0, range: 280, burst: 3, spread: 0.5 },
-        { dmg: 9, cd: 3.1, count: 2, area: 1, speed: 300, pierce: 2, dur: 8.5, knock: 0.6, tick: 0.95, range: 285, burst: 3, spread: 0.5 },
-        { dmg: 11, cd: 3.0, count: 2, area: 1.1, speed: 310, pierce: 3, dur: 9, knock: 0.7, tick: 0.9, range: 290, burst: 3, spread: 0.55 },
-        { dmg: 12, cd: 2.9, count: 3, area: 1.1, speed: 320, pierce: 3, dur: 9.5, knock: 0.7, tick: 0.85, range: 300, burst: 4, spread: 0.6 },
-        { dmg: 14, cd: 2.8, count: 3, area: 1.2, speed: 330, pierce: 4, dur: 10, knock: 0.8, tick: 0.8, range: 310, burst: 4, spread: 0.65 }
+    MW('possessed_mannequin', 'Possessed Mannequin', 'haunted_mall', 'decoy', 'mannequin', 'card', '#d9c7b8', 'mannequin', 'mall_walker_sneakers', 'clearance_sale_uprising',
+      'Props up a haunted mannequin that every nearby foe has to go and stare at. Then it bursts in a blast of price tags.', [
+        { dmg: 23.5, cd: 4.0, count: 1, area: 1, speed: 0, pierce: 99, dur: 3.5, knock: 2, range: 150, radius: 70, tick: 0.5, nip: 0.2 },
+        { dmg: 26.5, cd: 3.8, count: 1, area: 1, speed: 0, pierce: 99, dur: 3.7, knock: 2, range: 160, radius: 72, tick: 0.5, nip: 0.2 },
+        { dmg: 32, cd: 3.6, count: 2, area: 1.05, speed: 0, pierce: 99, dur: 3.9, knock: 2.1, range: 165, radius: 76, tick: 0.5, nip: 0.2 },
+        { dmg: 36.5, cd: 3.4, count: 2, area: 1.1, speed: 0, pierce: 99, dur: 4.1, knock: 2.2, range: 175, radius: 80, tick: 0.48, nip: 0.22 },
+        { dmg: 44, cd: 3.2, count: 3, area: 1.15, speed: 0, pierce: 99, dur: 4.3, knock: 2.4, range: 185, radius: 86, tick: 0.45, nip: 0.25 }
       ]),
     MW('ghost_tether', 'Ghost Tether', 'haunted_mall', 'tether', 'lantern', 'ghost', '#9ff0d8', 'link', 'long_weekend', 'poltergeist_conga',
       'Your lantern chains a nearby foe with a spirit link that drains it and drags it closer. Spooky, but in a cosy way.', [
@@ -701,45 +710,45 @@
         { dmg: 23, cd: 1.65, count: 3, area: 1.15, speed: 325, pierce: 99, dur: 4.0, knock: 1.5, bounce: 4, hitCd: 0.46 },
         { dmg: 27, cd: 1.55, count: 3, area: 1.25, speed: 335, pierce: 99, dur: 4.2, knock: 1.6, bounce: 5, hitCd: 0.45 }
       ]),
-    MW('tractor_beam', 'Tractor Beam', 'space_dump', 'sweep', 'magnet', 'laser', '#7dff9b', 'beam', 'fridge_magnet', 'alien_abduction',
-      'A UFO-grade beam swings a full circle around you, dragging foes in and slowing them. Abduct responsibly.', [
-        { dmg: 21, cd: 3.2, count: 1, area: 1, speed: 4.5, pierce: 99, dur: 1.4, knock: -1.3, length: 170, width: 20, hitCd: 1.4, slow: 0.3 },
-        { dmg: 24, cd: 3.1, count: 1, area: 1.05, speed: 4.5, pierce: 99, dur: 1.4, knock: -1.3, length: 180, width: 20, hitCd: 1.4, slow: 0.3 },
-        { dmg: 26, cd: 3.0, count: 2, area: 1.1, speed: 4.5, pierce: 99, dur: 1.4, knock: -1.4, length: 185, width: 21, hitCd: 1.4, slow: 0.32 },
-        { dmg: 31, cd: 2.8, count: 2, area: 1.15, speed: 4.5, pierce: 99, dur: 1.4, knock: -1.5, length: 195, width: 22, hitCd: 1.4, slow: 0.34 },
-        { dmg: 36, cd: 2.6, count: 2, area: 1.25, speed: 4.5, pierce: 99, dur: 1.4, knock: -1.6, length: 210, width: 24, hitCd: 1.4, slow: 0.36 }
+    MW('tractor_beam', 'Tractor Beam', 'space_dump', 'vortex', 'magnet', 'laser', '#7dff9b', 'beam', 'fridge_magnet', 'alien_abduction',
+      'A UFO beam marks a spot in the crowd, sucks every foe there into the middle, then zaps the whole pile. Abduct responsibly.', [
+        { dmg: 26, cd: 3.0, count: 1, area: 1, speed: 0, pierce: 99, dur: 1.2, knock: 0.6, range: 260, radius: 70, pull: 120, slow: 0.3, stun: 0.4 },
+        { dmg: 30, cd: 2.9, count: 1, area: 1.03, speed: 0, pierce: 99, dur: 1.2, knock: 0.6, range: 265, radius: 72, pull: 125, slow: 0.3, stun: 0.4 },
+        { dmg: 34, cd: 2.8, count: 2, area: 1.06, speed: 0, pierce: 99, dur: 1.2, knock: 0.7, range: 270, radius: 75, pull: 130, slow: 0.32, stun: 0.45 },
+        { dmg: 40, cd: 2.65, count: 2, area: 1.1, speed: 0, pierce: 99, dur: 1.2, knock: 0.7, range: 280, radius: 80, pull: 140, slow: 0.34, stun: 0.45 },
+        { dmg: 46, cd: 2.5, count: 2, area: 1.15, speed: 0, pierce: 99, dur: 1.2, knock: 0.8, range: 290, radius: 86, pull: 150, slow: 0.36, stun: 0.5 }
       ]),
-    MW('hot_stone', 'Hot Stone Massage', 'volcano_spa', 'ricochet', 'rock', 'lava', '#ff7a3d', 'stone', 'cucumber_eye_mask', 'deep_tissue_eruption',
-      'Flings scalding spa stones that bounce off the screen edges and leave sizzling spots. Very relaxing. For you.', [
-        { dmg: 13, cd: 1.6, count: 1, area: 1, speed: 380, pierce: 99, dur: 2.8, knock: 1, bounce: 2, hitCd: 0.4, fire: 4 },
-        { dmg: 15, cd: 1.55, count: 2, area: 1, speed: 385, pierce: 99, dur: 2.9, knock: 1, bounce: 2, hitCd: 0.4, fire: 4 },
-        { dmg: 18, cd: 1.5, count: 2, area: 1.1, speed: 395, pierce: 99, dur: 3.0, knock: 1.1, bounce: 3, hitCd: 0.38, fire: 5 },
-        { dmg: 20, cd: 1.45, count: 3, area: 1.15, speed: 405, pierce: 99, dur: 3.1, knock: 1.1, bounce: 3, hitCd: 0.36, fire: 5 },
-        { dmg: 24, cd: 1.35, count: 3, area: 1.25, speed: 415, pierce: 99, dur: 3.2, knock: 1.2, bounce: 3, hitCd: 0.35, fire: 6 }
+    MW('hot_stone', 'Hot Stone Massage', 'volcano_spa', 'skip', 'rock', 'lava', '#ff7a3d', 'stone', 'cucumber_eye_mask', 'deep_tissue_eruption',
+      'Skips scalding spa stones across the ground at foes. Every hop lands with a little sizzle. Very relaxing. For you.', [
+        { dmg: 14, cd: 1.7, count: 1, area: 1, speed: 260, pierce: 99, dur: 0.84, knock: 0.8, hops: 3, hopT: 0.28, radius: 30 },
+        { dmg: 16, cd: 1.65, count: 2, area: 1, speed: 260, pierce: 99, dur: 0.84, knock: 0.8, hops: 3, hopT: 0.28, radius: 30 },
+        { dmg: 19, cd: 1.6, count: 2, area: 1.05, speed: 270, pierce: 99, dur: 1.12, knock: 0.9, hops: 4, hopT: 0.28, radius: 32 },
+        { dmg: 21, cd: 1.55, count: 3, area: 1.1, speed: 270, pierce: 99, dur: 1.12, knock: 0.9, hops: 4, hopT: 0.28, radius: 34 },
+        { dmg: 25, cd: 1.45, count: 3, area: 1.15, speed: 280, pierce: 99, dur: 1.12, knock: 1, hops: 4, hopT: 0.28, radius: 36 }
       ]),
-    MW('steam_vent', 'Steam Vent', 'volcano_spa', 'geyser', 'steam', 'water', '#e8f4ff', 'vent', 'xl_hoodie', 'sauna_apocalypse',
-      'Cracks open a vent under a foe: a scalding burst, then a cloud of sauna steam that slows and stews.', [
-        { dmg: 15, cd: 2.8, count: 1, area: 1, speed: 0, pierce: 99, dur: 2.4, knock: 0.4, radius: 44, arm: 0.5, lift: 0.45, range: 300, cloud: 1, tick: 0.45, slow: 0.3 },
-        { dmg: 17, cd: 2.7, count: 2, area: 1, speed: 0, pierce: 99, dur: 2.5, knock: 0.4, radius: 44, arm: 0.5, lift: 0.45, range: 305, cloud: 1, tick: 0.45, slow: 0.3 },
-        { dmg: 20, cd: 2.6, count: 2, area: 1.1, speed: 0, pierce: 99, dur: 2.7, knock: 0.5, radius: 46, arm: 0.48, lift: 0.5, range: 315, cloud: 1, tick: 0.42, slow: 0.32 },
-        { dmg: 22, cd: 2.5, count: 3, area: 1.15, speed: 0, pierce: 99, dur: 2.9, knock: 0.5, radius: 48, arm: 0.46, lift: 0.5, range: 325, cloud: 1, tick: 0.4, slow: 0.34 },
-        { dmg: 26, cd: 2.35, count: 3, area: 1.25, speed: 0, pierce: 99, dur: 3.1, knock: 0.6, radius: 50, arm: 0.45, lift: 0.55, range: 335, cloud: 1, tick: 0.38, slow: 0.36 }
+    MW('steam_vent', 'Steam Vent', 'volcano_spa', 'cone', 'steam', 'water', '#e8f4ff', 'vent', 'xl_hoodie', 'sauna_apocalypse',
+      'Blasts a cone of scalding sauna steam at the crowd in front of you. It stews them and shoves them away.', [
+        { dmg: 15.5, cd: 2.4, count: 1, area: 1, speed: 0, pierce: 99, dur: 1.2, knock: 1.2, length: 130, angle: 0.45, tick: 0.25, slow: 0.2 },
+        { dmg: 17, cd: 2.3, count: 1, area: 1, speed: 0, pierce: 99, dur: 1.3, knock: 1.2, length: 135, angle: 0.45, tick: 0.25, slow: 0.2 },
+        { dmg: 20.5, cd: 2.2, count: 1, area: 1.05, speed: 0, pierce: 99, dur: 1.4, knock: 1.3, length: 145, angle: 0.5, tick: 0.25, slow: 0.22 },
+        { dmg: 24, cd: 2.1, count: 1, area: 1.1, speed: 0, pierce: 99, dur: 1.5, knock: 1.3, length: 150, angle: 0.5, tick: 0.24, slow: 0.25 },
+        { dmg: 29, cd: 2.0, count: 1, area: 1.15, speed: 0, pierce: 99, dur: 1.7, knock: 1.4, length: 160, angle: 0.55, tick: 0.23, slow: 0.3 }
       ]),
-    MW('pixel_snake', 'Pixel Snake', 'retro_arcade', 'trail', 'pixel', '', '#39ff5a', 'trail', 'extra_life_coin', 'high_score_serpent',
-      'A blocky pixel snake follows your every step and bonks anything that touches its tail. Do not eat yourself.', [
-        { dmg: 12, cd: 0.14, count: 1, area: 1, speed: 0, pierce: 99, dur: 1.2, knock: 1.4, radius: 18, tick: 0.5 },
-        { dmg: 14, cd: 0.14, count: 1, area: 1.05, speed: 0, pierce: 99, dur: 1.35, knock: 1.4, radius: 19, tick: 0.48 },
-        { dmg: 18, cd: 0.13, count: 1, area: 1.1, speed: 0, pierce: 99, dur: 1.5, knock: 1.5, radius: 20, tick: 0.46 },
-        { dmg: 20, cd: 0.13, count: 1, area: 1.15, speed: 0, pierce: 99, dur: 1.7, knock: 1.6, radius: 21, tick: 0.44 },
-        { dmg: 24, cd: 0.12, count: 1, area: 1.25, speed: 0, pierce: 99, dur: 1.9, knock: 1.7, radius: 23, tick: 0.42 }
+    MW('pixel_snake', 'Pixel Snake', 'retro_arcade', 'serpent', 'pixel', '', '#39ff5a', 'segment', 'extra_life_coin', 'high_score_serpent',
+      'A blocky pixel snake slithers off to hunt on its own. Every foe it finishes adds a segment, and every segment bonks. Do not eat yourself.', [
+        { dmg: 9, cd: 1, count: 3, area: 1, speed: 170, pierce: 99, dur: 0, knock: 1, max: 8, radius: 12, tick: 0.5, range: 260, turn: 4 },
+        { dmg: 10.5, cd: 1, count: 3, area: 1, speed: 175, pierce: 99, dur: 0, knock: 1, max: 9, radius: 12.5, tick: 0.5, range: 265, turn: 4 },
+        { dmg: 13, cd: 1, count: 4, area: 1.05, speed: 185, pierce: 99, dur: 0, knock: 1.1, max: 10, radius: 13, tick: 0.48, range: 270, turn: 4.2 },
+        { dmg: 14, cd: 1, count: 4, area: 1.1, speed: 195, pierce: 99, dur: 0, knock: 1.1, max: 11, radius: 14, tick: 0.46, range: 280, turn: 4.4 },
+        { dmg: 17, cd: 1, count: 5, area: 1.15, speed: 205, pierce: 99, dur: 0, knock: 1.2, max: 12, radius: 15, tick: 0.44, range: 290, turn: 4.6 }
       ]),
-    MW('claw_machine', 'Claw Machine', 'retro_arcade', 'tether', 'claw', 'joystick', '#ff4fd8', 'claw', 'lucky_sock', 'rigged_claw',
-      'A prize claw grabs a foe, zaps it, reels it in, then drops it with a crash. Rigged? Never.', [
-        { dmg: 8, cd: 2.8, count: 1, area: 1, speed: 0, pierce: 99, dur: 1.6, knock: 0, range: 230, tick: 0.35, pull: 110, drop: 3, radius: 42, stun: 0.5 },
-        { dmg: 9, cd: 2.7, count: 1, area: 1.05, speed: 0, pierce: 99, dur: 1.6, knock: 0, range: 235, tick: 0.35, pull: 115, drop: 3.2, radius: 44, stun: 0.55 },
-        { dmg: 10, cd: 2.6, count: 2, area: 1.1, speed: 0, pierce: 99, dur: 1.6, knock: 0, range: 240, tick: 0.33, pull: 120, drop: 3.4, radius: 46, stun: 0.6 },
-        { dmg: 12, cd: 2.5, count: 2, area: 1.15, speed: 0, pierce: 99, dur: 1.7, knock: 0, range: 250, tick: 0.32, pull: 125, drop: 3.6, radius: 48, stun: 0.65 },
-        { dmg: 14, cd: 2.35, count: 3, area: 1.25, speed: 0, pierce: 99, dur: 1.7, knock: 0, range: 260, tick: 0.3, pull: 130, drop: 4, radius: 50, stun: 0.7 }
+    MW('claw_machine', 'Claw Machine', 'retro_arcade', 'grab', 'claw', 'joystick', '#ff4fd8', 'claw', 'lucky_sock', 'rigged_claw',
+      'A prize claw drops on the toughest foe nearby, hauls it up and spikes it into the crowd. Rigged? Never.', [
+        { dmg: 13.5, cd: 2.8, count: 1, area: 1, speed: 0, pierce: 99, dur: 0, knock: 1.5, range: 240, radius: 52, drop: 2, stun: 0.5 },
+        { dmg: 15.5, cd: 2.7, count: 1, area: 1.03, speed: 0, pierce: 99, dur: 0, knock: 1.5, range: 245, radius: 54, drop: 2, stun: 0.5 },
+        { dmg: 18, cd: 2.6, count: 2, area: 1.06, speed: 0, pierce: 99, dur: 0, knock: 1.6, range: 250, radius: 56, drop: 2, stun: 0.6 },
+        { dmg: 20.5, cd: 2.5, count: 2, area: 1.1, speed: 0, pierce: 99, dur: 0, knock: 1.6, range: 260, radius: 60, drop: 2.1, stun: 0.6 },
+        { dmg: 24.5, cd: 2.35, count: 3, area: 1.15, speed: 0, pierce: 99, dur: 0, knock: 1.7, range: 270, radius: 64, drop: 2.2, stun: 0.7 }
       ])
   ];
   const MAP_PASSIVES = [
@@ -756,6 +765,48 @@
     { id: 'extra_life_coin', name: 'Extra Life Coin', stage: 'retro_arcade', stat: 'might', perLevel: 0.04, stat2: 'growth', perLevel2: 0.04,
       desc: '+4% damage, +4% XP. Insert coin to continue.' }
   ].map(p => Object.assign({ icon: p.id, maxLevel: 5, map: true }, p));
+  // ---------------- effect passives (v6, docs/V6_SPEC.md 1c) ----------------
+  // Each does something no stat can (the engine hooks it by `effect`). v / v2 = the numbers at levels 1..5; `text` is the
+  // level-up line ({v} {v2} = the number, {v%} {v2%} = as a percent). desc = the level-1 card text (numbers included).
+  const EP = (id, name, v, v2, desc, text) => ({ id, name, effect: id, v, v2: v2 || null, desc, text, icon: id, maxLevel: 5, perk: true });
+  const EFFECT_PASSIVES = [
+    EP('cactus_suit', 'Cactus Onesie', [8, 12, 16, 21, 27], [0.5, 0.45, 0.4, 0.36, 0.32],
+      'Foes that touch you take 8 damage (once every 0.5 s each). Hugs are now a weapon.', 'Thorns: {v} damage to foes that touch you, every {v2} s'),
+    EP('vampire_fangs', 'Plastic Vampire Fangs', [0.01, 0.015, 0.02, 0.025, 0.03], [0.6, 0.9, 1.2, 1.6, 2],
+      'Heal 1% of the damage you deal (up to 0.6 HP per second). They glow in the dark.', 'Heal {v%} of damage dealt, up to {v2} HP/s'),
+    EP('lucky_penny', 'Lucky Penny', [0.3, 0.36, 0.42, 0.5, 0.6], [32, 36, 40, 45, 52],
+      'Critical hits explode for 30% of their damage around the foe. Heads you win, tails they lose.', 'Crits explode for {v%} of their damage (radius {v2})'),
+    EP('snack_pockets', 'Snack Pockets', [0.25, 0.4, 0.55, 0.7, 0.9], [1.3, 1.5, 1.7, 1.9, 2.2],
+      'Heal snacks heal 25% more and drop 1.3x as often. Every pocket has a pocket.', 'Heal snacks heal +{v%} and drop {v2}x as often'),
+    EP('second_wind', 'Second Wind', [3, 3, 3.5, 3.5, 4], [90, 78, 66, 56, 45],
+      'Dropping below 30% HP gives you a 3 s shield. Recharges in 90 s. Deep breaths.', 'Below 30% HP: a {v} s shield, recharges in {v2} s'),
+    EP('adrenaline', 'Adrenaline Rush', [0.2, 0.28, 0.36, 0.45, 0.55], null,
+      'Up to +20% damage the lower your HP gets (full bonus near 0 HP). Panic, but productive.', 'Up to +{v%} damage the lower your HP'),
+    EP('hype_man', 'Hype Man', [0.02, 0.025, 0.03, 0.035, 0.04], [0.12, 0.17, 0.22, 0.27, 0.32],
+      '+2% damage for every 50 combo, up to +12%. Resets when your combo breaks. "LET\'S GOOO!"', '+{v%} damage per 50 combo, up to +{v2%}'),
+    EP('bounty_hunter', 'Bounty Hunter', [1.6, 2.2, 2.8, 3.4, 4], [2, 3, 4, 5, 6],
+      'Elites drop chests 1.6x as often and their coins are worth +2 gold. Wanted: everyone.', 'Elites: chests {v}x as often, coins +{v2} gold'),
+    EP('overclock', 'Overclocked', [6, 5, 4, 3, 2], null,
+      'Every 6th attack of each weapon hits for double damage. Warranty void.', 'Every {vth} attack of each weapon deals double damage'),
+    EP('momentum', 'Momentum', [0.1, 0.15, 0.2, 0.25, 0.3], [2, 2, 1.8, 1.6, 1.4],
+      'Up to +10% damage while you keep moving (builds over 2 s, fades when you stop). Never skip leg day.', 'Up to +{v%} damage while moving (full after {v2} s)'),
+    EP('chill_aura', 'Air Conditioner', [0.15, 0.2, 0.25, 0.3, 0.35], [90, 100, 110, 120, 132],
+      'Foes within 90 px of you move 15% slower. Somebody set it to arctic.', 'Foes within {v2} px move {v%} slower'),
+    EP('sugar_rush', 'Sugar Rush', [0.1, 0.13, 0.16, 0.2, 0.25], [1.2, 1.4, 1.6, 1.8, 2],
+      'Picking up XP gems gives +10% move speed for 1.2 s. Zoom.', 'Gems give +{v%} move speed for {v2} s'),
+    EP('thick_skull', 'Thick Skull', [0.05, 0.08, 0.11, 0.14, 0.18], null,
+      'A 5% chance to completely block a hit. Nothing up there to hurt anyway.', '{v%} chance to completely block a hit'),
+    EP('glass_cannon', 'Glass Cannon', [0.18, 0.26, 0.34, 0.42, 0.5], [0.12, 0.16, 0.2, 0.25, 0.3],
+      '+18% damage, but -12% max HP. Downside included, handle with care.', '+{v%} damage, but -{v2%} max HP (downside!)'),
+    EP('treasure_map', 'Treasure Map', [1.4, 1.7, 2, 2.4, 2.8], [1, 1, 1, 1, 1],
+      'Landmarks claim 1.4x faster and every chest gives one more pick. X marks the snack.', 'Landmarks claim {v}x faster, chests give +{v2} pick'),
+    EP('overtime', 'Overtime', [0.12, 0.18, 0.24, 0.3, 0.38], null,
+      'Your Super charges 12% faster. Clocking out is for quitters.', 'Super charges {v%} faster'),
+    EP('piggy_bank', 'Piggy Bank', [1, 1.5, 2, 2.5, 3], null,
+      'Earn interest: +1 gold for every 100 kills from now on. Compound violence.', '+{v} gold for every 100 kills'),
+    EP('phoenix_feather', 'Phoenix Feather', [200, 235, 270, 305, 340], [0.5, 0.6, 0.7, 0.8, 1],
+      'Comes with one spare life. When you revive, a fiery blast clears foes within 200 px. Smells like burnt chicken.', 'On revive: a fiery blast clears foes within {v} px, and you get back up with {v2%} HP')
+  ];
   const ME = (id, name, from, needs, kind, color, desc, stats) => {
     const B = MAP_WEAPONS.find(w => w.id === from);
     return { id, name, from, needs, kind, color, desc, stats, stage: B.stage, glyph: B.glyph, glyph2: B.glyph2, unit: B.unit, map: true, icon: id, maxLevel: 1, evo: true };
@@ -773,30 +824,30 @@
     ME('ghost_pepper_highway', 'Ghost Pepper Highway', 'hot_sauce_trail', 'heelys', 'trail', '#ff2a00',
       'A wide, long-burning lane of ghost-pepper sauce that slows and scorches. Run laps.',
       { dmg: 23, cd: 0.09, count: 1, area: 1.5, speed: 0, pierce: 99, dur: 3.2, knock: 0, radius: 26, tick: 0.25, fire: 1, slow: 0.25 }),
-    ME('clearance_sale_uprising', 'Clearance Sale Uprising', 'possessed_mannequin', 'mall_walker_sneakers', 'turret', '#fff0e0',
-      'Four mannequins hurl huge fans of piercing price tags. Everything must go, especially them.',
-      { dmg: 20, cd: 2.0, count: 4, area: 1.35, speed: 360, pierce: 5, dur: 12, knock: 0.9, tick: 0.6, range: 330, burst: 6, spread: 1.1 }),
+    ME('clearance_sale_uprising', 'Clearance Sale Uprising', 'possessed_mannequin', 'mall_walker_sneakers', 'decoy', '#fff0e0',
+      'Four mannequins pull the whole crowd in, then burst into rings of razor-sharp price tags. Everything must go.',
+      { dmg: 53, cd: 2.6, count: 4, area: 1.3, speed: 0, pierce: 99, dur: 4.5, knock: 2.6, range: 210, radius: 96, tick: 0.45, nip: 0.3, tags: 12 }),
     ME('poltergeist_conga', 'Poltergeist Conga Line', 'ghost_tether', 'long_weekend', 'tether', '#c8fff0',
       'Six spirit chains drain foes, drag them into a conga line and heal you a little per tick.',
       { dmg: 15, cd: 1.6, count: 6, area: 1.35, speed: 0, pierce: 99, dur: 3.5, knock: 0, range: 270, tick: 0.24, pull: 34, slow: 0.45, heal: 0.06 }),
     ME('kessler_pinball', 'Kessler Syndrome Pinball', 'space_junk', 'zero_g_boots', 'ricochet', '#d8e2f0',
       'Six huge chunks of orbital debris ricochet around the screen for ages. Space traffic control has resigned.',
       { dmg: 34, cd: 1.3, count: 6, area: 1.5, speed: 360, pierce: 99, dur: 5, knock: 2, bounce: 8, hitCd: 0.4 }),
-    ME('alien_abduction', 'Unscheduled Alien Abduction', 'tractor_beam', 'fridge_magnet', 'sweep', '#b6ffc6',
-      'Three abduction beams sweep around you, reeling the horde into a stunned, slowed pile.',
-      { dmg: 42, cd: 2.0, count: 3, area: 1.5, speed: 4.5, pierce: 99, dur: 1.4, knock: -2.2, length: 230, width: 30, hitCd: 1.4, slow: 0.45, stun: 0.3 }),
-    ME('deep_tissue_eruption', 'Deep-Tissue Magma Massage', 'hot_stone', 'cucumber_eye_mask', 'ricochet', '#ffb067',
-      'Five molten stones ricochet everywhere and leave hotter lava spots on their bounces. Book a second session.',
-      { dmg: 32, cd: 1.0, count: 5, area: 1.45, speed: 430, pierce: 99, dur: 3.6, knock: 1.4, bounce: 5, hitCd: 0.32, fire: 13 }),
-    ME('sauna_apocalypse', 'Sauna Mode: Apocalypse', 'steam_vent', 'xl_hoodie', 'geyser', '#ffffff',
-      'Five vents blast open at once and the whole screen becomes a sauna. Hoodie stays on.',
-      { dmg: 34, cd: 1.8, count: 5, area: 1.5, speed: 0, pierce: 99, dur: 4, knock: 0.7, radius: 54, arm: 0.42, lift: 0.6, range: 360, cloud: 1, tick: 0.34, slow: 0.45 }),
-    ME('high_score_serpent', 'High-Score Mega Serpent', 'pixel_snake', 'extra_life_coin', 'trail', '#9dff6b',
-      'A screen-long mega snake of chunky pixels that bonks everything it touches. New high score!',
-      { dmg: 36, cd: 0.1, count: 1, area: 1.5, speed: 0, pierce: 99, dur: 2.8, knock: 2.2, radius: 26, tick: 0.36 }),
-    ME('rigged_claw', 'Totally-Not-Rigged Claw', 'claw_machine', 'lucky_sock', 'tether', '#ff9cf0',
-      'Four claws grab, zap and reel foes in, then slam them down in a stunning crash. Every play wins!',
-      { dmg: 18, cd: 1.8, count: 4, area: 1.4, speed: 0, pierce: 99, dur: 1.8, knock: 0, range: 290, tick: 0.28, pull: 160, drop: 4.5, radius: 60, stun: 0.9 })
+    ME('alien_abduction', 'Unscheduled Alien Abduction', 'tractor_beam', 'fridge_magnet', 'vortex', '#b6ffc6',
+      'Two abduction beams suck up a crowd, zap it, then hop to the next crowd. Three stops per trip. Nobody gets home tonight.',
+      { dmg: 54, cd: 2.0, count: 2, area: 1.3, speed: 0, pierce: 99, dur: 1.0, knock: 0.9, range: 300, radius: 95, pull: 190, slow: 0.45, stun: 0.6, hops: 3 }),
+    ME('deep_tissue_eruption', 'Deep-Tissue Magma Massage', 'hot_stone', 'cucumber_eye_mask', 'skip', '#ffb067',
+      'Four molten stones skip into the crowd, and on their last hop each one shatters into three smaller stones that keep skipping. Book a second session.',
+      { dmg: 34, cd: 1.1, count: 4, area: 1.3, speed: 300, pierce: 99, dur: 1.04, knock: 1.2, hops: 4, hopT: 0.26, radius: 40, split: 3 }),
+    ME('sauna_apocalypse', 'Sauna Mode: Apocalypse', 'steam_vent', 'xl_hoodie', 'cone', '#ffffff',
+      'Twin steam blasts out front and out back, stewing everything until it can barely move. The hoodie stays on.',
+      { dmg: 34, cd: 1.4, count: 2, area: 1.3, speed: 0, pierce: 99, dur: 2.0, knock: 1.6, length: 185, angle: 0.6, tick: 0.22, slow: 0.5 }),
+    ME('high_score_serpent', 'High-Score Mega Serpent', 'pixel_snake', 'extra_life_coin', 'serpent', '#9dff6b',
+      'A mega snake that grows with every bonk. At full length it clears the line: every segment explodes and it starts over. New high score!',
+      { dmg: 21, cd: 1, count: 6, area: 1.3, speed: 240, pierce: 99, dur: 0, knock: 1.6, max: 18, radius: 17, tick: 0.4, range: 320, turn: 5, clear: 2 }),
+    ME('rigged_claw', 'Totally-Not-Rigged Claw', 'claw_machine', 'lucky_sock', 'grab', '#ff9cf0',
+      'Three rigged claws snatch the toughest foes and spike them into the crowd, and every slam shorts out in a chain of sparks. Every play wins!',
+      { dmg: 31, cd: 1.8, count: 3, area: 1.3, speed: 0, pierce: 99, dur: 0, knock: 1.9, range: 290, radius: 72, drop: 2.5, stun: 0.9, zap: 5 })
   ];
   const STAGE_GEAR = {};
   MAP_WEAPONS.forEach(w => { (STAGE_GEAR[w.stage] = STAGE_GEAR[w.stage] || { weapons: [], passives: [] }).weapons.push(w.id); });
@@ -815,15 +866,27 @@
   MAP_WEAPONS.forEach(w => { MAP[w.id] = w; });
   MAP_PASSIVES.forEach(p => { MAP[p.id] = p; });
   MAP_EVOLUTIONS.forEach(e => { MAP[e.id] = e; });
-  const get = id => MAP[id] || null;
-  const isSig = id => !!(MAP[id] && (MAP[id].sig || MAP[id].sigevo));
+  EFFECT_PASSIVES.forEach(p => { MAP[p.id] = p; });
+  // v6: js/arsenal.js (loaded after this file) adds 27 weapons + evolutions. They are found through addDefs (if arsenal calls it)
+  // or, lazily, straight from HK.arsenal.WEAPONS / EVOLUTIONS (re-indexed whenever those lists grow).
+  // HK.arsenal.SIGS / SIG_EVOS (the shop-only heroes' signature weapons) win over any same-id entry here: one source per sig.
+  function addDefs(list, override) { (list || []).forEach(d => { if (d && d.id && (override || !MAP[d.id])) MAP[d.id] = d; }); }
+  let arsN = -1;
+  function arsenalIndex() {
+    const A = HK.arsenal; if (!A) return;
+    const len = l => (l ? l.length : 0), n = len(A.WEAPONS) + len(A.EVOLUTIONS) + len(A.SIGS) + len(A.SIG_EVOS);
+    if (n === arsN) return;
+    arsN = n; addDefs(A.SIGS, true); addDefs(A.SIG_EVOS, true); addDefs(A.WEAPONS); addDefs(A.EVOLUTIONS);
+  }
+  const get = id => (arsenalIndex(), MAP[id]) || null; // arsenalIndex is a cheap length check once indexed
+  const isSig = id => { const d = get(id); return !!(d && (d.sig || d.sigevo)); };
   // a hero's own signature weapon (null for unknown ids)
-  const sigOf = heroId => MAP['sig_' + heroId] || null;
-  const isWeapon = id => !!(MAP[id] && (MAP[id].levels || MAP[id].evo));
-  const isPassive = id => !!(MAP[id] && MAP[id].stat);
+  const sigOf = heroId => get('sig_' + heroId);
+  const isWeapon = id => { const d = get(id); return !!(d && (d.levels || d.evo)); };
+  const isPassive = id => { const d = get(id); return !!(d && (d.stat || d.effect)); };
   // stats of a weapon slot at a given level (evolutions ignore level)
   function stats(id, level) {
-    const d = MAP[id]; if (!d) return null;
+    const d = get(id); if (!d) return null;
     if (d.evo) return d.stats;
     return d.levels[Math.max(0, Math.min(d.levels.length - 1, (level | 0) - 1))];
   }
@@ -831,8 +894,22 @@
     group_chat: 'chain', spare_plumbing: 'wrench', barrel_toss: 'barrel', laser_pointer: 'laser', rubber_chicken: 'ring', intern_army: 'intern',
     selfie_stick: 'slap', pizza_rain: 'pizza', banana_mines: 'peel' };
   // human-readable "what changes at this level" (at most 3 items)
+  // an effect passive's line for a level: {v} {v2} numbers, {v%} {v2%} percents, {vth} an ordinal ("4th")
+  const fmtNum = x => String(Math.round(x * 100) / 100);
+  const ordinal = n => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+  function perkText(d, level) {
+    const i = Math.max(0, Math.min(4, (level | 0) - 1)), v = d.v[i], v2 = d.v2 ? d.v2[i] : 0;
+    return d.text.replace(/\{(v2?)(%|th)?\}/g, (m, k, f) => { const x = k === 'v2' ? v2 : v; return f === '%' ? Math.round(x * 100) + '%' : f === 'th' ? ordinal(x) : fmtNum(x); });
+  }
+  // the numbers of an effect passive at a level: { v, v2 } (null for other ids)
+  function perkValues(id, level) {
+    const d = get(id); if (!d || !d.effect) return null;
+    const i = Math.max(0, Math.min(4, (level | 0) - 1));
+    return { v: d.v[i], v2: d.v2 ? d.v2[i] : 0 };
+  }
   function levelText(id, level) {
-    const d = MAP[id]; if (!d || d.evo) return d ? d.desc : '';
+    const d = get(id); if (!d || d.evo) return d ? d.desc : '';
+    if (d.effect) return level <= 1 ? d.desc : perkText(d, level);
     if (d.stat) return d.desc;
     if (level <= 1) return d.desc;
     const a = stats(id, level - 1), b = stats(id, level), out = [];
@@ -846,7 +923,9 @@
     if (b.area > a.area) out.push('+' + Math.round((b.area / a.area - 1) * 100) + '% area');
     if (b.cd < a.cd) out.push('-' + Math.round((1 - b.cd / a.cd) * 100) + '% cooldown');
     if ((b.stun || 0) > (a.stun || 0)) out.push('longer slip');
-    if (b.dur > a.dur && d.kind !== 'mine') out.push('lasts longer');
+    if ((b.hops || 0) > (a.hops || 0)) out.push('+' + (b.hops - a.hops) + ' hop');
+    if (d.kind === 'serpent' && b.max > a.max) out.push('grows longer');
+    if (b.dur > a.dur && d.kind !== 'mine' && d.kind !== 'skip') out.push('lasts longer');
     return out.length ? out.slice(0, 3).join(', ') : 'Stronger';
   }
 
@@ -912,7 +991,7 @@
     const ab = c.ability && ABILITY[c.ability.kind];
     const h = hash(String(c.id));
     // v3: every hero starts with its own signature weapon; the old role/ability pick is the fallback for unknown ids
-    let start = MAP['sig_' + c.id] ? 'sig_' + c.id : ab && ab[0];
+    let start = get('sig_' + c.id) ? 'sig_' + c.id : ab && ab[0];
     if (!start) {
       const p = c.look && c.look.prop;
       if (p === 'bomb') start = 'barrel_toss';
@@ -933,7 +1012,7 @@
     const rt = heroRatings(c.id);
     bonus.might = Math.round(((bonus.might || 0) + mightFromSkill(rt.skill)) * 100) / 100;
     const kit = { startWeapon: start, bonus, hp: hpFromPower(rt.power), speed: speedFromRating(rt.speed), role: c.role, ratings: rt };
-    kitCache[charId] = kit;
+    if (!c.shopOnly || start === 'sig_' + c.id) kitCache[charId] = kit; // a shop hero's arsenal sig may not be loaded yet
     return kit;
   }
   // ---------------- hero supers ----------------
@@ -949,7 +1028,8 @@
     { id: 'rage', name: 'Frenzy', color: '#ff3b3b', desc: 'A roar that blasts foes back, then 6 s of double damage, double fire rate, extra speed and half damage taken.' },
     { id: 'army', name: 'Clone Army', color: '#4ecdc4', desc: 'Six mini copies of you drop in with a slam and brawl for 8 s.' },
     { id: 'vortex', name: 'Vortex', color: '#9b5de5', desc: 'Sucks every foe on screen into one point, holds them there, then detonates the pile.' },
-    { id: 'bubble', name: 'Bubble Fortress', color: '#6fe3ff', desc: 'A bursting bubble blasts foes away, then 5 s of invulnerability in a bubble that hurts and repels.' }
+    { id: 'bubble', name: 'Bubble Fortress', color: '#6fe3ff', desc: 'A bursting bubble blasts foes away, then 5 s of invulnerability in a bubble that hurts and repels.' },
+    { id: 'choke', name: 'Force Choke', color: '#b23cff', desc: 'Grips every foe on screen: they float up helpless, take heavy damage for 3 s, then drop stunned.' }
   ].map(s => Object.assign({ icon: 'super_' + s.id }, s));
   const SUPER_MAP = {};
   SUPERS.forEach(s => { SUPER_MAP[s.id] = s; });
@@ -957,7 +1037,7 @@
     stomp: 'nova', explode: 'nova', aura: 'nova', charge: 'dash', blink: 'dash',
     freeze: 'freeze', slow: 'freeze', stun: 'freeze', fear: 'freeze', volley: 'barrage', snipe: 'barrage', energy: 'barrage',
     heal: 'heal', lifesteal: 'heal', drain: 'heal', revive: 'heal', rage: 'rage', summon: 'army', clone: 'army',
-    pull: 'vortex', taunt: 'vortex', shield: 'bubble'
+    pull: 'vortex', taunt: 'vortex', shield: 'bubble', choke: 'choke'
   };
   const SUPER_BY_ROLE = { tank: 'bubble', melee: 'nova', ranged: 'barrage', support: 'heal', swarm: 'army', siege: 'vortex', assassin: 'dash' };
   const SUPER_POWER = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5, mythic: 1.65 };
@@ -981,7 +1061,7 @@
     a_frumpo: 'Second-Breakfast Dash', a_gimmie_axeson: 'Beard-Bait Battle Cry', a_sir_lance: 'Overconfident Tiny Twirl',
     a_treasure_chomp: 'Surprise, It\'s Teeth', a_leggylass: 'Show-Off Arrow Shower', a_robbin: 'Sidekick Spotlight Burst',
     a_deadpun: 'Fourth-Wall Band-Aid',
-    b_dart_vapor: 'Asthmatic Gravity Well', b_yodel: 'Swamp Wave, Unleash I Shall', b_terminutter: 'Chrome Skeleton Reboot',
+    b_dart_vapor: 'Asthmatic Force Choke', b_kanye_best: 'Mic Drop', b_yodel: 'Swamp Wave, Unleash I Shall', b_terminutter: 'Chrome Skeleton Reboot',
     b_godzirra: 'Atomic Belly Flop', b_zeuss: 'Thunderbolt Tantrum', b_fairy_godmum: 'Midnight Pumpkin Patch-Up',
     b_xeno_queen: 'Hive Daycare Rush', b_doc_flux: 'Paradox Pinball Barrage', b_spook_sweepers: 'Ecto-Slime Mop-Up',
     b_count_snackula: 'Midnight Snack Attack', b_frankenbolt: 'Jumper Cable Pick-Me-Up', b_robocopier: 'Photocopied Precinct',
@@ -1000,12 +1080,21 @@
     b_red_hoodie: 'Picnic Basket Barrage', b_zom_bob: 'Brain Break Lunch Hour', b_fluffle_tribs: 'Exponential Purr-liferation',
     b_dah_leeks: 'Pepperpot Plunger Freeze', b_mykl: 'The Encore', b_becky: 'Last Call', b_rump: 'Mass Layoffs'
   };
+  // the ability kind as written in the char files: HK.cards drops kinds it does not know as battle abilities (e.g. 'choke'),
+  // but the super still follows them
+  function rawAbilityKind(id) {
+    const L = [HK.charsA, HK.charsB, HK.charsX];
+    for (let i = 0; i < L.length; i++) if (Array.isArray(L[i])) for (let j = 0; j < L[i].length; j++) {
+      const c = L[i][j]; if (c && c.id === id) return c.ability && c.ability.kind || '';
+    }
+    return '';
+  }
   const superCache = {};
   // -> { type, name, desc, power, color, icon }
   function heroSuper(charId) {
     if (superCache[charId]) return superCache[charId];
     const c = (HK.cards && HK.cards.byId && HK.cards.byId(charId)) || { id: String(charId || 'hero'), role: 'melee', rarity: 'common', ability: null };
-    const type = (c.ability && SUPER_BY_KIND[c.ability.kind]) || SUPER_BY_ROLE[c.role] || 'nova';
+    const type = (c.ability && SUPER_BY_KIND[c.ability.kind]) || SUPER_BY_KIND[rawAbilityKind(c.id)] || SUPER_BY_ROLE[c.role] || 'nova';
     const T = SUPER_MAP[type];
     const out = { type, name: SUPER_NAMES[c.id] || T.name, desc: T.desc, power: SUPER_POWER[c.rarity] || 1, color: T.color, icon: T.icon };
     superCache[charId] = out;
@@ -1023,7 +1112,7 @@
     return Object.keys(b || {}).map(k => (T[k] ? T[k](b[k]) : k)).join(', ');
   }
 
-  const api = { WEAPONS, PASSIVES, EVOLUTIONS, MAP_WEAPONS, MAP_PASSIVES, MAP_EVOLUTIONS, stageGear, SIGS, SIG_EVOS, SIG_BASE_TRIM, SUPERS, sigOf, isSig, heroKit, heroRatings, RARITY_REASON, RATING_BAND, heroSuper, getSuper, get, stats, isWeapon, isPassive, levelText, bonusText, MAX_WEAPONS: 6, MAX_PASSIVES: 6 };
+  const api = { WEAPONS, PASSIVES, EVOLUTIONS, MAP_WEAPONS, MAP_PASSIVES, MAP_EVOLUTIONS, EFFECT_PASSIVES, addDefs, perkValues, stageGear, SIGS, SIG_EVOS, SIG_BASE_TRIM, SUPERS, sigOf, isSig, heroKit, heroRatings, RARITY_REASON, RATING_BAND, heroSuper, getSuper, get, stats, isWeapon, isPassive, levelText, bonusText, MAX_WEAPONS: 6, MAX_PASSIVES: 6 };
   HK.weapons = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -37,6 +37,16 @@
    E: id (char/token id), x, y, hp, max, r, size (draw height), speed, dmg, elite, boss, mini, final, tint, hurtT, slowT,
      stunT, knock (knockback timer), shoots, ev (event swarm), straight (>0 = stampede runner), frozen (> 0: frozen solid by a
      super, draw icy; it cannot move or hurt), piggy.
+     v6 flags (draw hints): flung > 0 (knocked flying, spin it; flingDmg = what it deals to foes it crashes into), bubbled > 0
+     (floating up in a bubble: cannot walk, shoot or hurt), caged (the 'cage' shot holding it, or null), tauntT > 0 (walking to
+     tx,ty instead of the hero), choked > 0 (held by the choke super) and chokeY (px it floats above its spot, 0..16, eases back
+     to 0 after release). Bosses are never flung, bubbled or caged; a taunt holds one for at most 1 s (then 3 s immune).
+   v6 effect passives (HK.weapons.EFFECT_PASSIVES, 18): live state in R.perks (mom 0..1 momentum build, sugarLeft s of speed
+     boost, swLeft s of second-wind cooldown, chillR / chillF aura radius and slow, thorns, ...). R.perkMul = current damage
+     multiplier from adrenaline + hype + momentum. Their damage (thorns, lucky-penny and phoenix blasts) counts on R._perkW
+     (weapon id 'passive', in result dmgByWeapon.passive). Event perk{id, x, y, gold?, r?, t?} when one triggers (second wind,
+     thick-skull block, piggy-bank payout, phoenix blast, ...); booms carry weapon 'lucky_penny' / 'phoenix_feather'.
+     Treasure Map adds a chest pick, so chest choices can be up to 4.
    S (R.shots) by kind; all have kind, x, y, vx, vy, r, t, life, weapon (id), evo, color, glyph, glyph2, delay (skip drawing while > 0), sup.
    color/glyph/glyph2 are strings ('' = none). Weapon shots copy them from their slot, so a sig or sigevo shot says which glyph to
    draw (see the glyph list and per-kind use in docs/V3_SPEC.md); generic weapons have glyph ''. Hostile and super shots set only color.
@@ -83,6 +93,22 @@
      tether      a beam from the hero (x,y) to a foe at tx,ty (updated every step); target = the foe. i/n = link index / links,
                  life (snaps at life or when it gets too far; when its foe dies it hops to the nearest foe in range).
                  vang > 0: it reels the foe in (claw); maxR > 0: at life it drops the foe with a burst of radius maxR (a 'boom' event).
+     v6 reworked map weapons (each its own kind; docs/V6_SPEC.md section 3):
+     decoy       a mannequin standing at x,y, r = body radius, len = taunt radius (foes in it walk to it: E.tauntT/tx/ty),
+                 phase 0 = standing, phase 1 = bursting (the last 0.35 s; a 'boom' event of radius maxR). n > 0 (evolution):
+                 the burst throws n 'spread' price tags (glyph = the slot's glyph2).
+     cone        a steam cone from the hero: x,y = hero, ang = heading, len = length (= r), wid = half-angle (rad). Ticks damage +
+                 slow + push. The evolution keeps two cones, front and back (ang and ang + PI).
+     serpent     one persistent snake: pts (Float32Array) holds n segments x0,y0,x1,y1,... (head first), r = segment radius,
+                 ang = head heading. It grows by one segment per kill up to its max; the evolution clears at max length (every
+                 segment explodes: 'boom' events) and starts again short.
+     grab        a claw at x,y with z = height (drops from 160 to 0 in phase 0, rises carrying target), target = the held foe
+                 (toughest in range), phase 1 = the slam (a 'boom' event; the evolution also fires a 'chain' of sparks).
+     skip        a skipping stone at x,y heading ang, z = hop height (0 = touching down), n = hops left, r. Every touchdown
+                 splashes ('boom'). done = true marks the evolution's smaller split stones.
+     vortex      a UFO beam spot at x,y, radius r: phase 0 pulls foes in (for dur), phase 1 = the zap; delay > 0 = still arriving.
+                 The evolution hops on to the next crowd (several spots alive at once).
+     cage        (from Engine A's kinds) a box at x,y, half-size r, holding the foes whose E.caged points at it until life.
      (nova rings of a weapon with a stun stat, e.g. Mykl's Richter-Scale Rumpshaker, also stun what they roll over: E.stunT.)
      (spread blobs of a weapon with a puddle stat, i.e. Drunk White Girl's Bottomless Brunch, leave a 'zone' shot where they end:
       a small slowing puddle, same fields as any zone, glyph 'slime', color '#a8d84a'; at most 10 per slot, oldest go first.)
@@ -108,6 +134,9 @@
               while every on-screen foe is dragged into the centre in a spiral (draw a swirl of radius r). At t = pull it
               explodes: r = blastR (190), a 'boom' event fires; fade until life (1.8 s).
      bubble   follow. r = bubble radius (74) around the hero for life (5 s): invulnerable, foes touching it are hurt and pushed out.
+     choke    (v6) follow. r = the view's half-diagonal, n = foes gripped. For 3 s every foe on screen at fire time hangs in the
+              air (E.choked, E.chokeY; bosses only 1 s) taking damage every 0.25 s (1.6x the nova in all), then drops with a 1 s
+              stun. life ~3.4 s: draw a purple grip / tendrils on held foes.
               ring = the opening pop shockwave radius, grows to maxR in the first 0.35 s.
    BOSS MOVES (v4, docs/V4_SPEC.md). HK.run.BOSS_KITS[charId] = { moves: [move ids in rotation order], names: { moveId: 'Themed
      Name' }, sig: moveId, p2: moveId | null (finals: unlocked below 50% HP, also the last entry of moves), elem ('fire' | 'ice' |
@@ -318,11 +347,14 @@
   const HP_K = 1.5, DMG_K = 0.62, INV_T = 0.5, SPEED_GROW = 0.055, SHOOT_CD = 7, SHOOT_RANGE = 330, ESHOT_SPEED = 150;
   // supers: D = SUPER_K * enemy-HP scale * rarity power * hero level * (1 + might); every effect is a multiple of D.
   // Bosses take SUPER_BOSS of it. Charge: time + kills + damage taken, none while a super is running.
-  const SUPER_K = 50, SUPER_BOSS = 0.5, SUPER_BOSS_CAP = 0.08, CHARGE_T = 160, CHARGE_HURT = 0.4, SUP_SLOT = 7;
+  const SUPER_K = 50, SUPER_BOSS = 0.5, SUPER_BOSS_CAP = 0.08, CHARGE_T = 160, CHARGE_HURT = 0.4, SUP_SLOT = 7, PERK_SLOT = 6;
   const RAGE_T = 6, RAGE_DMG = 2, RAGE_RATE = 2, RAGE_SPEED = 1.3, RAGE_TAKEN = 0.5;
   const DASH_N = 3, DASH_LEN = 200, DASH_SPEED = 1300, DASH_GAP = 0.07, DASH_W = 58, DASH_BURST = 130;
   const FREEZE_T = 3.5, BARRAGE_N = 40, BARRAGE_T = 2, ARMY_N = 6, ARMY_T = 8, PULL_T = 1.2, BLAST_R = 190;
   const BUBBLE_T = 5, BUBBLE_R = 74, HEAL_SHIELD = 2.5, RING_T = 0.35;
+  // v6 choke super: every foe on screen is held for CHOKE_T (bosses CHOKE_BOSS_T), hit every CHOKE_TICK for CHOKE_MULT x D in all
+  // (the nova ring is 2.2 x D, so 1.6x the nova), then dropped with a CHOKE_STUN stun. E.chokeY = how high it floats (px, for drawing).
+  const CHOKE_T = 3, CHOKE_BOSS_T = 1, CHOKE_TICK = 0.25, CHOKE_MULT = 2.2 * 1.6, CHOKE_STUN = 1, CHOKE_Y = 16;
   const COMBO_GAP = 1.6, COMBO_N = [100, 250, 500, 1000], COMBO_GOLD = [3, 8, 20, 50];
   // in-run gold (v3 economy: a stage-1 win pays ~250-350, a 5-minute death ~100-150). Coins are pickups worth v gold.
   // COIN_P: ordinary-kill coin chance (x luck), worth 1. ELITE_COIN_P / ELITE_COIN: elite coin chance and value.
@@ -337,8 +369,9 @@
     const sid = STAGE_IDS[idx] || 'x';
     // b_mykl (v4 hero) is excluded so adding him changes no stage's foes or bosses (the V4 boss table is fixed)
     const EXCL = { b_mini_yuns: 1, b_fluffle_tribs: 1, b_stormtroopsies: 1, a_background_ninjas: 1, a_pixel_pests: 1, b_mykl: 1, b_becky: 1, b_rump: 1 };
-    const by = r => chars.filter(c => c.rarity === r && !EXCL[c.id]).sort((a, b) => hash(sid + a.id) - hash(sid + b.id));
-    const byG = r => chars.filter(c => c.rarity === r && !EXCL[c.id]).sort((a, b) => hash(a.id) - hash(b.id)); // global order
+    // v6: shop-only heroes (c.shopOnly) never show up as foes or bosses either
+    const by = r => chars.filter(c => c.rarity === r && !EXCL[c.id] && !c.shopOnly).sort((a, b) => hash(sid + a.id) - hash(sid + b.id));
+    const byG = r => chars.filter(c => c.rarity === r && !EXCL[c.id] && !c.shopOnly).sort((a, b) => hash(a.id) - hash(b.id)); // global order
     const shooter = c => c.role === 'ranged' || c.role === 'siege';
     const co = by('common'), ra = by('rare'), ep = byG('epic'), le = byG('legendary');
     // every stage: 7 brawlers + 3 shooters among the commons, 6 rare elites, its own 2 epic mini-bosses and legendary boss
@@ -436,10 +469,14 @@
       _uid: 1, _spawnAcc: 3, _bossIdx: 0, _evIdx: 0, _warned: 0, _finalSpawned: false, _finalDead: false, _mergeT: 0,
       _sup: null, _stamp: 0, _supD: 0, _supBoss: 0, _comboIdx: 0, _comboPaid: 0, _pigIdx: 0, _hitAt: 0,
       // pseudo weapon slot for super damage (hit events say weapon 'super'; stats.dmgByWeapon.super)
-      _supW: { id: 'super', base: 'super', level: 1, dmgDealt: 0, kind: 'super', evo: false, slot: SUP_SLOT, cdT: 0, tickT: 0, gen: 0, ang: 0, e: null, color: '', glyph: '', glyph2: '', lx: 0, ly: 0, seq: 0 },
+      _supW: { id: 'super', base: 'super', level: 1, dmgDealt: 0, kind: 'super', evo: false, slot: SUP_SLOT, cdT: 0, tickT: 0, gen: 0, ang: 0, e: null, color: '', glyph: '', glyph2: '', lx: 0, ly: 0, seq: 0, ocN: 0 },
+      // pseudo weapon slot for effect-passive damage (thorns, lucky-penny blasts): hit events say weapon 'passive'
+      _perkW: { id: 'passive', base: 'passive', level: 1, dmgDealt: 0, kind: 'passive', evo: false, slot: PERK_SLOT, cdT: 0, tickT: 0, gen: 0, ang: 0, e: null, color: '', glyph: '', glyph2: '', lx: 0, ly: 0, seq: 0, ocN: 0 },
+      perks: newPerks(), perkMul: 1, perkDmgK: 1, _pennyN: 0,
       _epool: [], _spool: [], _gpool: [], _bigs: [],
       _head: new Int32Array(GSIZE), _next: new Int32Array(1024), _ox: 0, _oy: 0,
-      _q: new Int32Array(1024), _q2: new Int32Array(1024), _qd: new Float32Array(1024), _hit: new Int32Array(32)
+      _q: new Int32Array(1024), _q2: new Int32Array(1024), _qd: new Float32Array(1024), _hit: new Int32Array(32),
+      _qf: new Int32Array(64), _qc: new Int32Array(256)
     };
     if (Array.isArray(opts.locked)) opts.locked.forEach(id => { if (id !== kit.startWeapon) R.locked[id] = 1; });
     recompute(R);
@@ -456,17 +493,90 @@
   }
   // ---------------------------------------------------------------- stats
   function recompute(R) {
-    const st = R.st, b = R.base;
+    const st = R.st, b = R.base, pk = R.perks;
     STATS.forEach(k => { st[k] = b[k]; });
-    R.passives.forEach(p => { const d = WD().get(p.id); if (d) { st[d.stat] += d.perLevel * p.level; if (d.stat2) st[d.stat2] += d.perLevel2 * p.level; } });
+    resetPerks(pk);
+    R.passives.forEach(p => {
+      const d = WD().get(p.id); if (!d) return;
+      if (d.effect) { setPerk(pk, d, p.level); return; }
+      st[d.stat] += d.perLevel * p.level; if (d.stat2) st[d.stat2] += d.perLevel2 * p.level;
+    });
+    st.might += pk.glassDmg;
     const H = R.hero, oldMax = H.max;
-    H.max = Math.round((R.kit.hp + st.maxhp) * R.lvlHp);
+    H.max = Math.max(1, Math.round((R.kit.hp + st.maxhp) * R.lvlHp * (1 - pk.glassHp)));
     if (H.max > oldMax) H.hp += H.max - oldMax;
     H.hp = Math.min(H.hp, H.max);
     H.speed = R.kit.speed * (1 + st.speed);
     R.crit = 0.05 + 0.25 * st.luck;
     R.magnetR = MAGNET_BASE * (1 + st.magnet);
+    R.perkDmgK = (1 + st.might) * R.lvlDmg;
     R.weapons.forEach(w => slotEff(R, w));
+  }
+  // ---------------------------------------------------------------- effect passives (v6, docs/V6_SPEC.md 1c)
+  // R.perks: the numbers of the effect passives held (0 = not held), plus live state (mom, sugarLeft, swLeft, ...).
+  // Every field is declared here (doubles) so the hot paths read a stable object.
+  function newPerks() {
+    return { thorns: 0.5, thornsCd: 0.5, leechPct: 0.5, leechCap: 0.5, pennyPct: 0.5, pennyR: 0.5, snackHeal: 0.5, snackDrop: 0.5, swShield: 0.5, swCd: 0.5,
+      adren: 0.5, hypePer: 0.5, hypeCap: 0.5, bountyChest: 0.5, bountyGold: 0.5, ocN: 0, momMax: 0.5, momT: 0.5, chillF: 0.5, chillR: 0.5,
+      sugarF: 0.5, sugarT: 0.5, block: 0.5, glassDmg: 0.5, glassHp: 0.5, mapClaim: 0.5, mapPick: 0, overtime: 0.5, piggyGold: 0.5, phoenixR: 0.5, phoenixHp: 0.5,
+      // live state
+      mom: 0, sugarLeft: 0, swLeft: 0, leech: 0, piggyKills: 0, piggyAcc: 0, bonus: 0 };
+  }
+  function resetPerks(pk) {
+    pk.thorns = 0; pk.thornsCd = 0.5; pk.leechPct = 0; pk.leechCap = 0; pk.pennyPct = 0; pk.pennyR = 0; pk.snackHeal = 0; pk.snackDrop = 1; pk.swShield = 0; pk.swCd = 0;
+    pk.adren = 0; pk.hypePer = 0; pk.hypeCap = 0; pk.bountyChest = 1; pk.bountyGold = 0; pk.ocN = 0; pk.momMax = 0; pk.momT = 2; pk.chillF = 0; pk.chillR = 0;
+    pk.sugarF = 0; pk.sugarT = 0; pk.block = 0; pk.glassDmg = 0; pk.glassHp = 0; pk.mapClaim = 1; pk.mapPick = 0; pk.overtime = 0; pk.piggyGold = 0; pk.phoenixR = 0; pk.phoenixHp = 0.5;
+  }
+  function setPerk(pk, d, level) {
+    const i = Math.max(0, Math.min(4, (level | 0) - 1)), v = d.v[i], v2 = d.v2 ? d.v2[i] : 0;
+    switch (d.effect) {
+      case 'cactus_suit': pk.thorns = v; pk.thornsCd = v2; break;
+      case 'vampire_fangs': pk.leechPct = v; pk.leechCap = v2; break;
+      case 'lucky_penny': pk.pennyPct = v; pk.pennyR = v2; break;
+      case 'snack_pockets': pk.snackHeal = v; pk.snackDrop = v2; break;
+      case 'second_wind': pk.swShield = v; pk.swCd = v2; break;
+      case 'adrenaline': pk.adren = v; break;
+      case 'hype_man': pk.hypePer = v; pk.hypeCap = v2; break;
+      case 'bounty_hunter': pk.bountyChest = v; pk.bountyGold = v2; break;
+      case 'overclock': pk.ocN = v | 0; break;
+      case 'momentum': pk.momMax = v; pk.momT = v2; break;
+      case 'chill_aura': pk.chillF = v; pk.chillR = v2; break;
+      case 'sugar_rush': pk.sugarF = v; pk.sugarT = v2; break;
+      case 'thick_skull': pk.block = v; break;
+      case 'glass_cannon': pk.glassDmg = v; pk.glassHp = v2; break;
+      case 'treasure_map': pk.mapClaim = v; pk.mapPick = v2 | 0; break;
+      case 'overtime': pk.overtime = v; break;
+      case 'piggy_bank': pk.piggyGold = v; break;
+      case 'phoenix_feather': pk.phoenixR = v; pk.phoenixHp = v2; break;
+    }
+  }
+  // per step: the live damage bonus (adrenaline + hype man + momentum), momentum build-up, timers, vampire-fang healing
+  function updatePerks(R, dt) {
+    const pk = R.perks, H = R.hero;
+    if (pk.momMax > 0) pk.mom = H.moving ? Math.min(1, pk.mom + dt / pk.momT) : Math.max(0, pk.mom - dt * 1.5);
+    let b = 0;
+    if (pk.adren > 0) b += pk.adren * Math.max(0, 1 - H.hp / H.max);
+    if (pk.hypePer > 0 && R.combo >= 50) b += Math.min(pk.hypeCap, Math.floor(R.combo / 50) * pk.hypePer);
+    if (pk.momMax > 0) b += pk.momMax * pk.mom;
+    pk.bonus = b; R.perkMul = 1 + b;
+    if (pk.sugarLeft > 0) pk.sugarLeft -= dt;
+    if (pk.swLeft > 0) pk.swLeft -= dt;
+    if (pk.leech > 0) { // banked lifesteal drains at up to leechCap HP/s; at most 1 s worth stays banked (bursty weapons still count)
+      const h = Math.min(pk.leech, pk.leechCap * dt); healHero(R, h); pk.leech = Math.min(pk.leech - h, pk.leechCap);
+    }
+    R._pennyN = 0;
+  }
+  // a revive with the Phoenix Feather: a fiery blast clears ordinary foes nearby; bosses take a chunk
+  function phoenixBlast(R) {
+    const H = R.hero, r = R.perks.phoenixR, en = R.enemies;
+    for (let i = 0; i < en.length; i++) {
+      const E = en[i]; if (E.dead) continue;
+      const dx = E.x - H.x, dy = E.y - H.y; if (dx * dx + dy * dy > r * r) continue;
+      if (E.boss) hitEnemy(R, E, E.max * 0.05, R._perkW, 0, 0, 0, -1);
+      else { E.hp = 0; killEnemy(R, E, true); }
+    }
+    ev(R, { type: 'boom', x: H.x, y: H.y, r, weapon: 'phoenix_feather' }, 1);
+    ev(R, { type: 'perk', id: 'phoenix_feather', x: H.x, y: H.y, r }, 1);
   }
   function slotEff(R, w) {
     const s = WD().stats(w.id, w.level), st = R.st, e = Object.assign({}, s);
@@ -477,7 +587,7 @@
     e.crit = s.crit || 0;
     w.e = e;
     w.gen++;
-    if (w.kind === 'orbit' || w.kind === 'aura' || w.kind === 'summon' || (w.kind === 'sweep' && e.permanent)) w.cdT = 0;
+    if (w.kind === 'orbit' || w.kind === 'aura' || w.kind === 'summon' || w.kind === 'serpent' || (w.kind === 'sweep' && e.permanent) || (EXT[w.kind] && EXT[w.kind].persistent)) w.cdT = 0;
   }
   // projectiles to fire this volley (fractional amount = chance of one more)
   function countFor(R, e, persistent) {
@@ -489,7 +599,7 @@
   function addWeapon(R, id) {
     const d = WD().get(id);
     const w = { id, base: d.from || id, level: 1, dmgDealt: 0, kind: d.kind, evo: !!d.evo, slot: R.weapons.length, cdT: 0.4, tickT: 0, gen: 0, ang: 0, e: null,
-      color: '', glyph: '', glyph2: '', lx: R.hero.x + 1e4, ly: R.hero.y, seq: 0 };
+      color: '', glyph: '', glyph2: '', lx: R.hero.x + 1e4, ly: R.hero.y, seq: 0, ocN: 0 };
     slotLook(w, d);
     R.weapons.push(w);
     slotEff(R, w);
@@ -513,6 +623,10 @@
     this.kit = null; this.mv = ''; this.mvPh = 0; this.mvT = 0.5; this.mvK = 0.5; this.mvA = 0.5; this.mvN = 0; this.mvLast = -1; this.mvNext = -1;
     this.fxr = null; this.ord = new Int8Array(8); this.ordN = 0; this.ordI = 0; this.shieldT = 0.5; this.air = 0.5; this.vanish = 0.5; this.p2 = false;
     this.decoy = false; this.summ = false; this.lift = 0.5; this.bslot = -1;
+    // v6 flags (docs/V6_SPEC.md section 2; set them through HK.run.K.fling / taunt / bubble / cage)
+    this.flung = 0.5; this.flingDmg = 0.5; this.flingW = null; this.flingBy = -1; this.flingSt = 0; this.bubbled = 0.5; this.caged = null;
+    this.tauntT = 0.5; this.tx = 0.5; this.ty = 0.5; this.tauntAcc = 0.5; this.tauntCd = 0.5; this.thornT = 0.5;
+    this.choked = 0.5; this.chokeY = 0.5;
   }
   function Shot() {
     this.hits = []; this.pts = new Float32Array(40); this.kind = ''; this.w = null; this.weapon = null; this.slot = -1; this.gen = 0;
@@ -533,6 +647,8 @@
     E.frozen = 0; E.piggy = false; E.life = 0; E.zig = 0;
     E.kit = null; E.mv = ''; E.mvPh = 0; E.mvT = 0; E.mvK = 0; E.mvA = 0; E.mvN = 0; E.mvLast = -1; E.mvNext = -1; E.fxr = null; E.ordN = 0; E.ordI = 0;
     E.shieldT = 0; E.air = 0; E.vanish = 0; E.p2 = false; E.decoy = false; E.summ = false; E.lift = 0; E.bslot = -1;
+    E.flung = 0; E.flingDmg = 0; E.flingW = null; E.flingBy = -1; E.flingSt = 0; E.bubbled = 0; E.caged = null;
+    E.tauntT = 0; E.tx = 0; E.ty = 0; E.tauntAcc = 0; E.tauntCd = 0; E.thornT = 0; E.choked = 0; E.chokeY = 0;
     E.wcd.fill(-1);
     return E;
   }
@@ -635,13 +751,19 @@
   const KNOCK = 90;
   function hitEnemy(R, E, base, w, nx, ny, knock, critBonus) {
     if (E.dead) return 0;
-    if (R.rageT > 0 && w && w.slot < SUP_SLOT) base *= RAGE_DMG;
+    const own = w !== null && w.slot < PERK_SLOT; // a real weapon slot (not a super or an effect passive)
+    if (own) { if (R.rageT > 0) base *= RAGE_DMG; base *= R.perkMul; }
     if (E.shieldT > 0) base *= 0.2; // boss 'shield' move
     let d = base * (0.9 + 0.2 * rnd(R)), crit = false;
     if (rnd(R) < R.crit + (critBonus || 0)) { d *= 2; crit = true; }
     d = Math.max(1, Math.round(d));
     E.hp -= d; E.hurtT = 0.15;
     if (w) w.dmgDealt += d; // R.stats.dmgByWeapon is synced from the slots once per step (syncDmg): no per-hit boxing
+    if (own) {
+      const pk = R.perks;
+      if (pk.leechPct > 0) pk.leech += d * pk.leechPct;
+      if (crit && pk.pennyPct > 0 && R._pennyN < 12) pennyBoom(R, E, d * pk.pennyPct);
+    }
     if (knock && !E.boss) {
       const kk = knock * KNOCK * (E.elite ? 0.3 : 1);
       E.kx += nx * kk; E.ky += ny * kk; E.knock = 0.18;
@@ -650,11 +772,19 @@
     if (E.hp <= 0) { if (w && w.slot === SUP_SLOT) R.stats.superKills++; killEnemy(R, E, true); }
     return d;
   }
+  // Lucky Penny: a crit explodes around its foe (its own query buffer, at most 12 per step, the blast itself never crits)
+  function pennyBoom(R, E, dmg) {
+    R._pennyN++;
+    const r = R.perks.pennyR, n = query(R, E.x, E.y, r, R._qc), en = R.enemies;
+    for (let k = 0; k < n; k++) { const O = en[R._qc[k]]; if (O !== E) hitFrom(R, O, dmg, R._perkW, E.x, E.y, 0.5, -1); }
+    ev(R, { type: 'boom', x: E.x, y: E.y, r, weapon: 'lucky_penny' });
+  }
   // R.stats.dmgByWeapon[base id] = the slot's damage so far (slots never go away mid-run; supers use the _supW slot)
   function syncDmg(R) {
     const m = R.stats.dmgByWeapon, ws = R.weapons;
     for (let i = 0; i < ws.length; i++) { const w = ws[i]; if (w.dmgDealt > 0 && m[w.base] !== w.dmgDealt) m[w.base] = w.dmgDealt; }
     const S = R._supW; if (S.dmgDealt > 0 && m.super !== S.dmgDealt) m.super = S.dmgDealt;
+    const P = R._perkW; if (P.dmgDealt > 0 && m.passive !== P.dmgDealt) m.passive = P.dmgDealt;
   }
   function hitFrom(R, E, base, w, fx, fy, knock, critBonus) {
     let dx = E.x - fx, dy = E.y - fy; const l = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -666,6 +796,22 @@
     E.slowT = Math.max(E.slowT, t);
   }
   function stunEnemy(E, t) { if (!E.boss) E.stunT = Math.max(E.stunT, t * (E.elite ? 0.5 : 1)); }
+  // v6 enemy flags (see the Enemy constructor). Bosses: never flung, bubbled or caged; a taunt holds one for at most 1 s.
+  // taunt: walk to (x,y) instead of the hero for t s.
+  function taunt(E, x, y, t) { if (t > E.tauntT) E.tauntT = t; E.tx = x; E.ty = y; }
+  // fling: knocked flying at (vx,vy) px/s for t s; it keeps its momentum (slow drag) and every other foe it crashes into takes
+  // dmg once (credited to slot w). Elites fly half as far. Returns false for bosses.
+  function fling(R, E, vx, vy, t, dmg, w) {
+    if (E.dead || E.boss) return false;
+    const k = E.elite ? 0.5 : 1;
+    E.kx = vx * k; E.ky = vy * k; E.knock = Math.max(E.knock, t); E.flung = Math.max(E.flung, t * k);
+    E.flingDmg = dmg || 0; E.flingW = w || null; E.flingSt = ++R._stamp;
+    return true;
+  }
+  // bubble: floats in a bubble for t s (drifts up, cannot walk, shoot or hurt)
+  function bubble(E, t) { if (E.dead || E.boss) return false; if (t > E.bubbled) E.bubbled = t; E.kx = E.ky = 0; return true; }
+  // cage: kept inside the box of cage shot S (S.x, S.y, half-size S.r) while S lives (kind 'cage')
+  function cage(E, S) { if (E.dead || E.boss) return false; E.caged = S; return true; }
   function splash(R, x, y, rad, dmg, w, knock, extra) {
     const n = query(R, x, y, rad, R._q2);
     for (let k = 0; k < n; k++) {
@@ -688,7 +834,12 @@
     comboKill(R);
     addCharge(R, E.boss ? (E.final ? 0.5 : 0.35) : E.piggy ? 0.2 : E.elite ? 0.05 : killCharge(R.t / 60));
     dropGem(R, E.x, E.y, E.xp);
-    const luck = 1 + R.st.luck;
+    const luck = 1 + R.st.luck, pk = R.perks;
+    if (pk.piggyGold > 0 && ++pk.piggyKills >= 100) { // Piggy Bank: interest every 100 kills
+      pk.piggyKills = 0; pk.piggyAcc += pk.piggyGold;
+      const g = Math.floor(pk.piggyAcc);
+      if (g > 0) { pk.piggyAcc -= g; H.gold += g; ev(R, { type: 'perk', id: 'piggy_bank', x: H.x, y: H.y, gold: g }, 1); }
+    }
     if (E.piggy) { piggyLoot(R, E); return; }
     if (E.boss) {
       if (E.mini) R.stats.minibossKills++;
@@ -702,13 +853,14 @@
     }
     if (E.elite) {
       const r = rnd(R);
-      if (r < 0.03 * luck) addPickup(R, 'chest', E.x, E.y);
-      else if (r < 0.03 * luck + ELITE_COIN_P) addPickup(R, 'coin', E.x, E.y, ELITE_COIN);
-      else if (r < 0.03 * luck + ELITE_COIN_P + 0.15) addPickup(R, H.hp < H.max * 0.6 ? 'heal' : 'magnet', E.x, E.y);
+      const cp = 0.03 * luck * pk.bountyChest;
+      if (r < cp) addPickup(R, 'chest', E.x, E.y);
+      else if (r < cp + ELITE_COIN_P) addPickup(R, 'coin', E.x, E.y, ELITE_COIN + pk.bountyGold);
+      else if (r < cp + ELITE_COIN_P + 0.15) addPickup(R, H.hp < H.max * 0.6 ? 'heal' : 'magnet', E.x, E.y);
       return;
     }
     const r = rnd(R);
-    const healP = 0.002 + 0.012 * (1 - H.hp / H.max);
+    const healP = (0.002 + 0.012 * (1 - H.hp / H.max)) * pk.snackDrop;
     if (r < healP * luck) addPickup(R, 'heal', E.x, E.y);
     else if (r < healP * luck + 0.0022 * luck) addPickup(R, 'magnet', E.x, E.y);
     else if (r < healP * luck + 0.0036 * luck) addPickup(R, 'bomb', E.x, E.y);
@@ -730,6 +882,12 @@
   function hurtHero(R, dmg, src) {
     const H = R.hero;
     if (H.inv.t > 0 || H.shieldT > 0 || R.over) return 0;
+    const pk = R.perks;
+    if (pk.block > 0 && rnd(R) < pk.block) { // Thick Skull: the whole hit bounces off (with the usual i-frames)
+      H.inv.t = INV_T;
+      ev(R, { type: 'perk', id: 'thick_skull', x: H.x, y: H.y }, 1);
+      return 0;
+    }
     const d = Math.max(1, Math.round((R.rageT > 0 ? dmg * RAGE_TAKEN : dmg) - R.st.armor));
     H.hp -= d; H.inv.t = INV_T; H.hurtT = 0.25;
     R.stats.dmgTaken += d; R.stats.lastHit = src || 'contact';
@@ -739,8 +897,9 @@
     ev(R, { type: 'herohit', dmg: d, x: H.x, y: H.y, src: src || 'contact' }, 1);
     if (H.hp <= 0) {
       if (H.revives > 0) {
-        H.revives--; H.hp = Math.round(H.max * 0.5); H.inv.t = 2.5;
+        H.revives--; H.hp = Math.round(H.max * (pk.phoenixR > 0 ? pk.phoenixHp : 0.5)); H.inv.t = 2.5;
         ev(R, { type: 'revive', x: H.x, y: H.y }, 1);
+        if (pk.phoenixR > 0) phoenixBlast(R);
         // shove everything back
         const en = R.enemies;
         for (let i = 0; i < en.length; i++) {
@@ -752,6 +911,9 @@
         H.hp = 0;
         endRun(R, false);
       }
+    } else if (pk.swShield > 0 && pk.swLeft <= 0 && H.hp < H.max * 0.3) { // Second Wind
+      H.shieldT = Math.max(H.shieldT, pk.swShield); pk.swLeft = pk.swCd;
+      ev(R, { type: 'perk', id: 'second_wind', x: H.x, y: H.y, t: pk.swShield }, 1);
     }
     return d;
   }
@@ -852,7 +1014,7 @@
         ev(R, { type: 'poiguard', id: P.id, name: P.name, x: P.x, y: P.y }, 1);
       }
       const open = P.kind === 'fountain' ? P.cdT <= 0 : !P.done;
-      if (open && d2 < P.r * P.r) { P.claim += dt / POI_CLAIM; if (P.claim >= 1) { P.claim = 0; claimPoi(R, P); } }
+      if (open && d2 < P.r * P.r) { P.claim += dt * R.perks.mapClaim / POI_CLAIM; if (P.claim >= 1) { P.claim = 0; claimPoi(R, P); } }
       else if (P.claim > 0) P.claim = Math.max(0, P.claim - dt / POI_CLAIM);
     }
   }
@@ -941,9 +1103,10 @@
 
   // ---------------------------------------------------------------- enemies
   function updateEnemies(R, dt) {
-    const H = R.hero, en = R.enemies, head = R._head, next = R._next;
+    const H = R.hero, en = R.enemies, head = R._head, next = R._next, pk = R.perks;
     const hw = R.view.w / 2 + 320, hh = R.view.h / 2 + 320;
-    const kd = Math.exp(-9 * dt);
+    const kd = Math.exp(-9 * dt), kdf = Math.exp(-1.2 * dt);
+    const chR = pk.chillR, chF = pk.chillF, thorns = pk.thorns;
     let cMax = 0, cSum = 0, cSrc = 'contact';
     for (let i = 0; i < en.length; i++) {
       const E = en[i];
@@ -954,12 +1117,30 @@
       if (E.slowT > 0) { E.slowT -= dt; if (E.slowT <= 0) E.slowF = 0; }
       if (E.frozen > 0) E.frozen -= dt;
       if (E.lift > 0) E.lift -= dt;
+      if (E.thornT > 0) E.thornT -= dt;
       if (E.decoy) { E.life -= dt; if (E.life <= 0) { killEnemy(R, E, false); continue; } }
+      // v6 flags: bosses shrug off bubbles and cages, and a taunt holds a boss for at most 1 s (then 3 s immune)
+      if (E.boss) {
+        E.bubbled = 0; E.caged = null; E.flung = 0;
+        if (E.tauntCd > 0) { E.tauntCd -= dt; E.tauntT = 0; }
+        else if (E.tauntT > 0) { E.tauntAcc += dt; if (E.tauntAcc >= 1) { E.tauntT = 0; E.tauntAcc = 0; E.tauntCd = 3; } }
+      }
+      if (E.tauntT > 0) E.tauntT -= dt;
+      const ch = E.choked > 0; // held by the choke super: frozen in the air, cannot walk, shoot or hurt
+      if (ch) {
+        E.choked -= dt; E.bubbled = 0; E.flung = 0; E.kx = E.ky = 0;
+        if (E.chokeY < CHOKE_Y) E.chokeY = Math.min(CHOKE_Y, E.chokeY + 40 * dt);
+        if (E.choked <= 0) { E.choked = 0; E.stunT = Math.max(E.stunT, CHOKE_STUN); } // dropped, dazed
+      } else if (E.chokeY > 0) E.chokeY = Math.max(0, E.chokeY - 80 * dt);
+      const bub = E.bubbled > 0;
+      if (bub) E.bubbled -= dt;
       let dx = H.x - E.x, dy = H.y - E.y;
       const d2 = dx * dx + dy * dy, d = Math.sqrt(d2) || 1;
       let vx = 0, vy = 0;
-      if (E.boss) bossAI(R, E, dt, dx / d, dy / d, d);
-      else if (E.shoots && E.stunT <= 0) {
+      if (ch) { /* held */ } else if (E.boss) {
+        if (E.tauntT > 0 && E.mvPh === 0) { const tx = E.tx - E.x, ty = E.ty - E.y, td = Math.sqrt(tx * tx + ty * ty) || 1; bossAI(R, E, dt, tx / td, ty / td, d); }
+        else bossAI(R, E, dt, dx / d, dy / d, d);
+      } else if (E.shoots && E.stunT <= 0 && !bub) {
         E.shootT -= dt;
         if (E.shootT <= 0) {
           E.shootT = SHOOT_CD * (0.8 + 0.4 * rnd(R));
@@ -970,7 +1151,14 @@
           }
         }
       }
-      if (E.stunT > 0) E.stunT -= dt;
+      const fl = E.flung > 0;
+      if (fl) E.flung -= dt;
+      if (ch) { /* held: no walking (stun timers wait) */ } else if (bub) { // floating in a bubble: drifts slowly upward, wobbling; cannot walk, shoot or hurt
+        vx = Math.sin(R.t * 2.1 + E.uid) * 14; vy = -22;
+        if (E.stunT > 0) E.stunT -= dt;
+      } else if (fl) { // knocked flying: keeps its momentum (slow drag), spins, bowls over the foes it crashes into
+        if (E.stunT > 0) E.stunT -= dt;
+      } else if (E.stunT > 0) E.stunT -= dt;
       else if (E.straight > 0) {
         E.straight -= dt;
         vx = E.sdx * E.speed; vy = E.sdy * E.speed;
@@ -985,11 +1173,29 @@
         const ux = -dx / d, uy = -dy / d;
         vx = (ux - uy * z) * s; vy = (uy + ux * z) * s;
       } else {
-        const s = E.speed * (1 - E.slowF);
-        vx = dx / d * s; vy = dy / d * s;
+        let sl = E.slowF;
+        if (chF > 0 && d < chR + E.r && chF > sl) sl = chF; // Air Conditioner
+        const s = E.speed * (1 - sl);
+        if (E.tauntT > 0) { // taunted: walks to tx,ty instead of the hero
+          const tx = E.tx - E.x, ty = E.ty - E.y, td = Math.sqrt(tx * tx + ty * ty);
+          if (td > 6) { vx = tx / td * s; vy = ty / td * s; }
+        } else { vx = dx / d * s; vy = dy / d * s; }
       }
       E.x += (vx + E.kx) * dt; E.y += (vy + E.ky) * dt;
-      E.kx *= kd; E.ky *= kd;
+      if (fl) {
+        E.kx *= kdf; E.ky *= kdf;
+        if (E.flingDmg > 0) flingHits(R, E);
+        if (E.dead) continue;
+      } else { E.kx *= kd; E.ky *= kd; }
+      if (E.caged) { // boxed in by a cage shot (x, y, half-size r): bounce off its walls
+        const C = E.caged;
+        if (C.kind !== 'cage' || !C.w || C.t >= C.life) E.caged = null;
+        else {
+          const m = Math.max(4, C.r - E.r * 0.6);
+          if (E.x < C.x - m) { E.x = C.x - m; if (E.kx < 0) E.kx = -E.kx; } else if (E.x > C.x + m) { E.x = C.x + m; if (E.kx > 0) E.kx = -E.kx; }
+          if (E.y < C.y - m) { E.y = C.y - m; if (E.ky < 0) E.ky = -E.ky; } else if (E.y > C.y + m) { E.y = C.y + m; if (E.ky > 0) E.ky = -E.ky; }
+        }
+      }
       // light separation via the grid (own + neighbour cells, capped)
       if (E.cell >= 0 && !E.boss) {
         const cx0 = E.cell % GN, cy0 = (E.cell / GN) | 0;
@@ -1017,7 +1223,12 @@
       // touching the hero
       const cx = H.x - E.x, cy = H.y - E.y, cr = E.r + HERO_R - 2;
       if (cx * cx + cy * cy < cr * cr) {
-        if (E.atkT <= 0 && E.frozen <= 0 && !E.piggy && E.air <= 0 && E.vanish <= 0) {
+        if (thorns > 0 && E.thornT <= 0 && !E.piggy) { // Cactus Onesie
+          E.thornT = pk.thornsCd;
+          hitFrom(R, E, thorns * R.perkDmgK, R._perkW, H.x, H.y, 0.6, 0);
+          if (E.dead) continue;
+        }
+        if (E.atkT <= 0 && E.frozen <= 0 && !E.piggy && E.air <= 0 && E.vanish <= 0 && !bub && !fl && !ch) {
           const chg = E.boss && E.mv === 'charge' && E.mvPh === 2;
           const ed = E.boss ? E.dmg * (E.spdMul > 1 ? E.spdMul : 1) * (chg ? BOSS_MOVES.charge.dmg : 1) : E.dmg; // charges hit harder
           if (ed > cMax) { cMax = ed; cSrc = chg ? BOSS_MOVES.charge.src : E.boss ? 'boss' : E.summ ? BOSS_MOVES.summon.src : E.decoy ? BOSS_MOVES.clone.src : 'contact'; }
@@ -1034,6 +1245,16 @@
       }
     }
     if (cMax > 0 && H.inv.t <= 0) hurtHero(R, Math.min(cMax * 1.6, cMax + 0.12 * (cSum - cMax)), cSrc);
+  }
+  // a knocked-flying foe crashes into the foes it touches: each one takes flingDmg once (per flinger)
+  function flingHits(R, E) {
+    const n = query(R, E.x, E.y, E.r, R._qf), en = R.enemies;
+    for (let k = 0; k < n; k++) {
+      const O = en[R._qf[k]];
+      if (O === E || O.dead || O.flingBy === E.flingSt) continue;
+      O.flingBy = E.flingSt;
+      hitFrom(R, O, E.flingDmg, E.flingW, E.x, E.y, 1.2, 0);
+    }
   }
   // ---------------------------------------------------------------- boss moves (v4)
   // A boss walks at the hero for a gap, then plays a move: telegraph (E.mvPh 1, record phase 'tell'), then resolve (E.mvPh 2,
@@ -1589,7 +1810,7 @@
         for (let i = 0; i < n; i++) {
           const a = base + (i - (n - 1) / 2) * 0.5 + (rnd(R) - 0.5) * 0.1, S = newShot(R, 'ricochet', w);
           S.vx = Math.cos(a) * e.speed; S.vy = Math.sin(a) * e.speed; S.r = 11 * e.area; S.life = e.dur; S.n = e.bounce;
-          S.dmg = e.dmg; S.knock = e.knock; S.fire = !!e.fire; S.ang = a;
+          S.dmg = e.dmg; S.knock = e.knock; S.ang = a;
         }
         return true;
       }
@@ -1602,7 +1823,7 @@
           any = true;
           const S = newShot(R, 'geyser', w);
           S.x = T.x + (rnd(R) - 0.5) * 16; S.y = T.y + (rnd(R) - 0.5) * 16; S.r = e.radius * e.area; S.armed = e.arm + i * 0.06;
-          S.life = S.armed + e.dur; S.dmg = e.dmg; S.knock = e.knock; S.maxR = e.cloud ? S.r * 1.2 : 0; S.z = 0;
+          S.life = S.armed + e.dur; S.dmg = e.dmg; S.knock = e.knock; S.z = 0;
         }
         return any;
       }
@@ -1621,13 +1842,100 @@
         for (let i = 0; i < m; i++) {
           const T = R.enemies[R._q2[i]], S = newShot(R, 'tether', w);
           S.target = T; S.tu = T.uid; S.tx = T.x; S.ty = T.y; S.life = e.dur; S.i = i; S.n = m; S.dmg = e.dmg; S.tickT = 0;
-          S.vang = e.pull || 0; S.maxR = e.drop ? e.radius * e.area : 0;
+          S.vang = e.pull || 0;
         }
         return true;
+      }
+      // ---------------- v6: the six reworked map weapons (docs/V6_SPEC.md 1a) ----------------
+      case 'decoy': { // a mannequin that taunts the foes around it, then bursts
+        const n = countFor(R, e, true);
+        let live = 0, oldest = null;
+        for (let i = 0; i < R.shots.length; i++) { const S = R.shots[i]; if (S.w === w && S.kind === 'decoy' && S.phase === 0 && S.life > S.t) { live++; if (!oldest || S.t > oldest.t) oldest = S; } }
+        if (live >= n && oldest) oldest.t = Math.max(oldest.t, oldest.life - DECOY_POP); // the oldest bursts early
+        const T = nearest(R, H.x, H.y, e.range * 1.6, -1);
+        let a = T ? Math.atan2(T.y - H.y, T.x - H.x) : Math.atan2(H.dirY, H.dirX);
+        a += ((w.seq++ % 3) - 1) * 0.7;
+        const S = newShot(R, 'decoy', w);
+        S.x = H.x + Math.cos(a) * 85; S.y = H.y + Math.sin(a) * 85; S.r = 16; S.life = e.dur + DECOY_POP; S.len = e.range * Math.sqrt(e.area);
+        S.maxR = e.radius * e.area; S.dmg = e.dmg; S.knock = e.knock; S.tickT = 0; S.n = e.tags || 0;
+        return true;
+      }
+      case 'cone': { // a steam cone aimed at the nearest foe in reach (else where you face) that follows you for its life
+        const n = countFor(R, e, true), len = e.length * e.area;
+        let base = Math.atan2(H.dirY, H.dirX);
+        const T = nearest(R, H.x, H.y, len * 1.1, -1);
+        if (T) base = Math.atan2(T.y - H.y, T.x - H.x);
+        for (let i = 0; i < n; i++) {
+          const S = newShot(R, 'cone', w);
+          S.ang = base + i / n * TAU; S.len = len; S.r = len; S.wid = e.angle; S.life = e.dur; S.dmg = e.dmg; S.knock = e.knock; S.tickT = 0;
+        }
+        return true;
+      }
+      case 'serpent': { // one snake per slot, alive until the slot changes (like orbit)
+        w.gen++;
+        const S = newShot(R, 'serpent', w), am = Math.round(R.st.amount);
+        S.gen = w.gen; S.life = 1e9; S.ang = Math.atan2(H.dirY, H.dirX); S.x = H.x + H.dirX * 24; S.y = H.y + H.dirY * 24;
+        S.r = e.radius * e.area; S.dmg = e.dmg; S.knock = e.knock;
+        S.i = Math.min(SNAKE_MAX - 1, e.count + am); S.maxR = Math.min(SNAKE_MAX, e.max + am); S.n = S.i;
+        const gap = S.r * 1.5;
+        for (let k = 0; k < S.n; k++) { S.pts[2 * k] = S.x - Math.cos(S.ang) * gap * (k + 1); S.pts[2 * k + 1] = S.y - Math.sin(S.ang) * gap * (k + 1); }
+        w.cdT = 1e9;
+        return 'set';
+      }
+      case 'grab': { // claws drop on the toughest foes in range
+        const n = countFor(R, e, false), m = query(R, H.x, H.y, e.range, R._q);
+        if (!m) return false;
+        const q = R._q, qd = R._qd;
+        for (let k = 0; k < m; k++) qd[k] = R.enemies[q[k]].hp;
+        let any = false;
+        for (let i = 0; i < n; i++) {
+          let bi = -1;
+          for (let k = 0; k < m; k++) if (qd[k] >= 0 && (bi < 0 || qd[k] > qd[bi])) bi = k;
+          if (bi < 0) break;
+          qd[bi] = -1; any = true;
+          const T = R.enemies[q[bi]], S = newShot(R, 'grab', w);
+          S.target = T; S.tu = T.uid; S.x = S.sx = T.x; S.y = S.sy = T.y; S.z = GRAB_Z; S.life = GRAB_T; S.delay = i * 0.12;
+          S.dmg = e.dmg; S.knock = e.knock; S.maxR = e.radius * e.area; S.tx = T.x; S.ty = T.y; S.r = 18;
+        }
+        return any;
+      }
+      case 'skip': { // stones that skip in hops toward foes
+        const n = countFor(R, e, false), m = nearestK(R, H.x, H.y, 420, n), base = Math.atan2(H.dirY, H.dirX);
+        for (let i = 0; i < n; i++) {
+          const T = m ? R.enemies[R._q2[i % m]] : null;
+          let a = T ? Math.atan2(T.y - H.y, T.x - H.x) : base + (i - (n - 1) / 2) * 0.5;
+          if (m && i >= m) a += (rnd(R) - 0.5) * 0.7;
+          const S = newShot(R, 'skip', w);
+          startSkip(S, H.x, H.y, a, e.speed * e.hopT, e.hopT, e.hops | 0);
+          S.r = 9 * Math.sqrt(e.area); S.maxR = e.radius * e.area; S.dmg = e.dmg; S.knock = e.knock; S.delay = i * 0.07;
+        }
+        return true;
+      }
+      case 'vortex': { // a UFO beam spot on a crowd: pulls foes in, then zaps
+        const n = countFor(R, e, false);
+        let any = false;
+        for (let i = 0; i < n; i++) {
+          const T = randomNear(R, H.x, H.y, e.range);
+          if (!T) break;
+          any = true;
+          spawnVortex(R, w, T.x, T.y, e.hops || 0, i * 0.12);
+        }
+        return any;
       }
     }
     return false;
   }
+  const DECOY_POP = 0.35, GRAB_T = 1.15, GRAB_DOWN = 0.3, GRAB_UP = 0.85, GRAB_Z = 160, SNAKE_MAX = 19;
+  function startSkip(S, x, y, a, len, hopT, hops) {
+    S.sx = x; S.sy = y; S.x = x; S.y = y; S.ang = a; S.len = len; S.vang = hopT; S.n = hops; S.i = 0; S.rt = 0; S.z = 0;
+    S.tx = x + Math.cos(a) * len; S.ty = y + Math.sin(a) * len; S.life = hops * hopT + 0.1;
+  }
+  function spawnVortex(R, w, x, y, hops, delay) {
+    const e = w.e, S = newShot(R, 'vortex', w);
+    S.x = x; S.y = y; S.r = e.radius * e.area; S.life = e.dur + VORTEX_ZAP; S.dmg = e.dmg; S.knock = e.knock; S.n = hops; S.delay = delay; S.ang = 0;
+    return S;
+  }
+  const VORTEX_ZAP = 0.3;
 
   function beamHit(R, S, w, once) {
     const H = R.hero, c = Math.cos(S.ang), s = Math.sin(S.ang), half = S.len / 2;
@@ -1666,14 +1974,13 @@
       if (S.delay > 0) { S.delay -= dt; if (S.delay > 0) continue; S.delay = 0; }
       S.t += dt;
       const w = S.w, xs = EXT[S.kind];
-      if (w && S.gen !== w.gen && (S.kind === 'orbit' || S.kind === 'aura' || S.kind === 'summon' || (S.kind === 'sweep' && S.life > 1e8) || (xs && xs.persistent))) dead = true;
+      if (w && S.gen !== w.gen && (S.kind === 'orbit' || S.kind === 'aura' || S.kind === 'summon' || S.kind === 'serpent' || (S.kind === 'sweep' && S.life > 1e8) || (xs && xs.persistent))) dead = true;
       else if (xs) {
         if (S.t >= S.life) { dead = true; if (xs.expire) xs.expire(R, S, K); }
         else dead = !!xs.update(R, S, dt, K);
       } else if (S.t >= S.life) {
         dead = true;
         if (S.kind === 'lob' || S.kind === 'rain') landSplash(R, S);
-        else if (S.kind === 'tether' && S.maxR > 0) clawDrop(R, S);
       } else switch (S.kind) {
         case 'projectile': case 'spread': {
           if (w && w.e.homing && S.target) {
@@ -1884,15 +2191,8 @@
           let bounced = false;
           if (S.n > 0 && ((ox > hw && S.vx > 0) || (ox < -hw && S.vx < 0))) { S.vx = -S.vx; bounced = true; }
           if (S.n > 0 && ((oy > hh && S.vy > 0) || (oy < -hh && S.vy < 0))) { S.vy = -S.vy; bounced = true; }
-          if (bounced) {
-            S.n--;
-            if (S.fire) {
-              capZones(R, w, FIRE_ZONE_CAP - 1, true); // keep at most FIRE_ZONE_CAP lingering puddles per slot (fill rate on phones)
-              const Z = newShot(R, 'zone', w);
-              Z.fire = true; Z.x = S.x; Z.y = S.y; Z.r = 28 * e.area; Z.life = 1.6 * (1 + R.st.duration); Z.dmg = e.fire * (1 + R.st.might) * R.lvlDmg; Z.tickT = 0.2;
-              Z.color = '#ff6a00';
-            }
-          } else if (S.n <= 0 && (Math.abs(ox) > hw + 120 || Math.abs(oy) > hh + 120)) { dead = true; break; }
+          if (bounced) S.n--;
+          else if (S.n <= 0 && (Math.abs(ox) > hw + 120 || Math.abs(oy) > hh + 120)) { dead = true; break; }
           const n = query(R, S.x, S.y, S.r, q);
           for (let k = 0; k < n; k++) {
             const E = en[q[k]];
@@ -1915,14 +2215,6 @@
             break;
           }
           if (S.z > 0) S.z = Math.max(0, S.z - 260 * dt);
-          if (S.maxR > 0) { // lingering cloud
-            S.tickT -= dt;
-            if (S.tickT <= 0) {
-              S.tickT += e.tick;
-              const n = query(R, S.x, S.y, S.maxR, R._q2);
-              for (let k = 0; k < n; k++) { const E = en[R._q2[k]]; hitEnemy(R, E, S.dmg * 0.3, w, 0, 0, 0, 0); if (e.slow) slowEnemy(E, e.slow, e.tick + 0.3); }
-            }
-          }
           break;
         }
         case 'trail': {
@@ -1955,6 +2247,125 @@
             hitFrom(R, T, S.dmg, w, H.x, H.y, 0, 0);
             if (e.slow && !T.dead) slowEnemy(T, e.slow, e.tick + 0.3);
             if (e.heal) healHero(R, e.heal);
+          }
+          break;
+        }
+        // ---------------- v6 reworked map weapons ----------------
+        case 'decoy': {
+          if (S.phase !== 0) break;
+          const e = w.e;
+          S.tickT -= dt;
+          if (S.tickT <= 0) {
+            S.tickT += e.tick;
+            const n = query(R, S.x, S.y, S.len, R._q2), nip = S.r + 6;
+            for (let k = 0; k < n; k++) {
+              const E = en[R._q2[k]];
+              taunt(E, S.x, S.y, e.tick + 0.2);
+              const dx = E.x - S.x, dy = E.y - S.y, rr = nip + E.r;
+              if (dx * dx + dy * dy < rr * rr) hitFrom(R, E, S.dmg * e.nip, w, S.x, S.y, 0.3, 0); // foes crowding it get price-tagged
+            }
+          }
+          if (S.t >= S.life - DECOY_POP) { // burst
+            S.phase = 1;
+            splash(R, S.x, S.y, S.maxR, S.dmg, w, S.knock, null);
+            ev(R, { type: 'boom', x: S.x, y: S.y, r: S.maxR, weapon: w.id });
+            for (let k = 0; k < S.n; k++) { // evolution: a ring of razor price tags
+              const a = k / S.n * TAU + 0.2, P = newShot(R, 'spread', w);
+              P.x = S.x; P.y = S.y; P.vx = Math.cos(a) * 340; P.vy = Math.sin(a) * 340; P.ang = a; P.r = 7 * e.area; P.life = 0.6;
+              P.dmg = S.dmg * 0.45; P.pierce = 3; P.knock = 0.8; P.glyph = w.glyph2; P.glyph2 = '';
+            }
+          }
+          break;
+        }
+        case 'cone': {
+          const e = w.e;
+          S.x = H.x; S.y = H.y;
+          S.tickT -= dt;
+          if (S.tickT <= 0) {
+            S.tickT += e.tick;
+            const c = Math.cos(S.ang), s = Math.sin(S.ang), n = query(R, H.x + c * S.len * 0.5, H.y + s * S.len * 0.5, S.len * 0.68, R._q2);
+            for (let k = 0; k < n; k++) {
+              const E = en[R._q2[k]];
+              if (coneDepth(H.x, H.y, S.ang, S.wid, S.len, E.x, E.y) <= -E.r) continue;
+              hitFrom(R, E, S.dmg, w, H.x, H.y, S.knock, 0);
+              if (e.slow && !E.dead) slowEnemy(E, e.slow, e.tick + 0.35);
+            }
+          }
+          break;
+        }
+        case 'serpent': updateSerpent(R, S, w, dt); break;
+        case 'grab': {
+          const e = w.e;
+          let T = S.target;
+          if (T && (T.dead || T.uid !== S.tu)) T = S.target = null;
+          if (S.t < GRAB_DOWN) { // the claw drops onto its foe
+            if (T) { S.x = S.sx = T.x; S.y = S.sy = T.y; }
+            S.z = GRAB_Z * (1 - S.t / GRAB_DOWN);
+            if (S.t + dt >= GRAB_DOWN) { // grabbed: pick where to spike it (another foe nearby, else away from the hero)
+              const O = nearestOther(R, S.x, S.y, 200, T ? T.uid : -1);
+              if (O) { S.tx = O.x; S.ty = O.y; }
+              else { const dx = S.x - H.x, dy = S.y - H.y, d = Math.sqrt(dx * dx + dy * dy) || 1; S.tx = S.x + dx / d * 70; S.ty = S.y + dy / d * 70; }
+              if (T && T.boss) { S.tx = T.x; S.ty = T.y; } // bosses are too heavy to lift: it slams them where they stand
+            }
+          } else if (S.phase === 0) { // haul it over and up
+            const p = Math.min(1, (S.t - GRAB_DOWN) / (GRAB_UP - GRAB_DOWN));
+            if (T && T.boss) { S.x = T.x; S.y = T.y; } else { S.x = S.sx + (S.tx - S.sx) * p; S.y = S.sy + (S.ty - S.sy) * p; }
+            S.z = Math.sin(Math.PI * p) * 70;
+            if (T && !T.boss) { T.x = S.x; T.y = S.y; T.kx = 0; T.ky = 0; if (T.stunT < 0.15) T.stunT = 0.15; }
+            if (p >= 1) { // slam
+              S.phase = 1; S.z = 0;
+              if (T) hitFrom(R, T, S.dmg * e.drop, w, S.x, S.y - 1, 0, 0);
+              _xOpt.stun = e.stun || 0; _xOpt.slow = 0;
+              splash(R, S.x, S.y, S.maxR, S.dmg, w, S.knock, _xOpt);
+              ev(R, { type: 'boom', x: S.x, y: S.y, r: S.maxR, weapon: w.id });
+              if (e.zap) zapChain(R, w, S.x, S.y, e.zap | 0, S.dmg * 0.6);
+            }
+          }
+          break;
+        }
+        case 'skip': {
+          const e = w.e, hopT = S.vang;
+          S.rt += dt;
+          const p = Math.min(1, S.rt / hopT);
+          S.x = S.sx + (S.tx - S.sx) * p; S.y = S.sy + (S.ty - S.sy) * p; S.z = Math.sin(Math.PI * p) * Math.max(8, (S.done ? 16 : 26) - 5 * S.i);
+          if (p < 1) break;
+          splash(R, S.x, S.y, S.maxR, S.dmg, w, S.knock, null); // sizzle
+          ev(R, { type: 'boom', x: S.x, y: S.y, r: S.maxR, weapon: w.id });
+          S.i++; S.rt = 0;
+          if (S.i >= S.n) { // last hop
+            if (e.split && !S.done) for (let c = 0; c < e.split; c++) { // evolution: it shatters into smaller skipping stones
+              const C = newShot(R, 'skip', w);
+              startSkip(C, S.x, S.y, S.ang + (c - (e.split - 1) / 2) * 0.9, S.len * 0.8, hopT * 0.85, 2);
+              C.done = true; C.r = S.r * 0.7; C.maxR = S.maxR * 0.75; C.dmg = S.dmg * 0.6; C.knock = S.knock * 0.7;
+            }
+            dead = true; break;
+          }
+          const T = nearest(R, S.x, S.y, S.len * 2.2, -1);
+          if (T) { const a = Math.atan2(T.y - S.y, T.x - S.x); if (Math.abs(angNorm(a - S.ang)) < 1.6) S.ang = a; }
+          S.sx = S.x; S.sy = S.y; S.tx = S.x + Math.cos(S.ang) * S.len; S.ty = S.y + Math.sin(S.ang) * S.len;
+          break;
+        }
+        case 'vortex': {
+          S.ang += 4 * dt;
+          if (S.phase !== 0) break;
+          const e = w.e;
+          const n = query(R, S.x, S.y, S.r, R._q2), pull = e.pull * dt;
+          for (let k = 0; k < n; k++) {
+            const E = en[R._q2[k]];
+            if (E.boss) continue;
+            const dx = S.x - E.x, dy = S.y - E.y, d = Math.sqrt(dx * dx + dy * dy);
+            if (d > 6) { const m = Math.min(d - 4, pull) / d; E.x += (dx - dy * 0.45) * m; E.y += (dy + dx * 0.45) * m; }
+            slowEnemy(E, e.slow, 0.4);
+          }
+          if (S.t >= S.life - VORTEX_ZAP) { // zap everything caught
+            S.phase = 1;
+            _xOpt.stun = e.stun || 0; _xOpt.slow = 0;
+            splash(R, S.x, S.y, S.r, S.dmg, w, S.knock, _xOpt);
+            ev(R, { type: 'boom', x: S.x, y: S.y, r: S.r, weapon: w.id });
+            if (S.n > 0) { // evolution: the UFO hops on to the next crowd
+              const T = farFoe(R, S.x, S.y, 300, S.r);
+              if (T) spawnVortex(R, w, T.x, T.y, S.n - 1, 0.2);
+            }
           }
           break;
         }
@@ -1998,7 +2409,7 @@
   // claw machine: a link that runs its full length slams its foe down in a stunning burst
   // hot stone / its evolution (fire) and Drunk White Girl (puddles): the oldest lingering zones of a slot burn out early so
   // at most `keep` stay on screen (fill rate on phones)
-  const FIRE_ZONE_CAP = 8, PUKE_CAP = 10;
+  const PUKE_CAP = 10;
   function capZones(R, w, keep, fire) {
     const sh = R.shots;
     for (;;) {
@@ -2026,14 +2437,92 @@
     splash(R, E.x, E.y, r, S.dmg * 0.35, w, 0.4, null);
     if (R.recordEvents && w.evo) ev(R, { type: 'boom', x: E.x, y: E.y, r, weapon: w.id });
   }
-  const _clawOpt = { stun: 0.5 };
-  function clawDrop(R, S) {
-    const w = S.w, T = S.target;
-    if (!w || !T || T.dead || T.uid !== S.tu) return;
-    const e = w.e;
-    _clawOpt.stun = e.stun || 0;
-    splash(R, T.x, T.y, S.maxR, S.dmg * e.drop, w, 1.2, _clawOpt);
-    ev(R, { type: 'boom', x: T.x, y: T.y, r: S.maxR, weapon: w.id });
+  const _xOpt = { stun: 0, slow: 0 };
+  // the nearest live foe to (x,y) within r other than uid
+  function nearestOther(R, x, y, r, uid) { return nearest(R, x, y, r, uid); }
+  // a random foe within r of (x,y) but outside the inner radius `minR` (falls back to any foe in r)
+  function farFoe(R, x, y, r, minR) {
+    const n = query(R, x, y, r, R._q), en = R.enemies, off = (rnd(R) * (n || 1)) | 0;
+    for (let k = 0; k < n; k++) { const E = en[R._q[(k + off) % n]], dx = E.x - x, dy = E.y - y; if (dx * dx + dy * dy > minR * minR) return E; }
+    return null;
+  }
+  // a lightning chain of weapon w from (x,y) through up to `jumps` foes (an ordinary 'chain' shot of the slot)
+  function zapChain(R, w, x, y, jumps, dmg) {
+    let T = nearest(R, x, y, 160, -1);
+    if (!T) return;
+    const S = newShot(R, 'chain', w), pts = S.pts, hit = R._hit;
+    S.life = 0.3; S.x = x; S.y = y;
+    let np = 0, nh = 0;
+    pts[np++] = x; pts[np++] = y;
+    for (let k = 0; k < jumps && T; k++) {
+      pts[np++] = T.x; pts[np++] = T.y; hit[nh++] = T.uid;
+      hitFrom(R, T, dmg, w, pts[np - 4], pts[np - 3], 0.3, 0);
+      if (np >= pts.length - 2 || nh >= hit.length) break;
+      const q = query(R, T.x, T.y, 150, R._q);
+      let best = null, bd = Infinity;
+      for (let j = 0; j < q; j++) {
+        const O = R.enemies[R._q[j]];
+        let seen = false;
+        for (let h = 0; h < nh; h++) if (hit[h] === O.uid) { seen = true; break; }
+        if (seen) continue;
+        const dx = O.x - T.x, dy = O.y - T.y, dd = dx * dx + dy * dy;
+        if (dd < bd) { bd = dd; best = O; }
+      }
+      T = best;
+    }
+    S.n = np >> 1;
+  }
+  // Pixel Snake: the head hunts the nearest foe near the hero (leashed to the hero), the body follows; every part bonks.
+  // A kill by the snake adds a segment (up to maxR). Evolution (clear): at full length every segment explodes, back to S.i.
+  function updateSerpent(R, S, w, dt) {
+    const H = R.hero, e = w.e, en = R.enemies, q = R._q, pts = S.pts;
+    S.rt -= dt;
+    let T = S.target;
+    if (T && (T.dead || T.uid !== S.tu)) T = S.target = null;
+    if (S.rt <= 0 || !T) {
+      S.rt = 0.35; T = S.target = null;
+      const N = nearest(R, S.x, S.y, 240, -1);
+      if (N) { const dx = N.x - H.x, dy = N.y - H.y; if (dx * dx + dy * dy < e.range * e.range) { T = S.target = N; S.tu = N.uid; } }
+    }
+    const hx = S.x - H.x, hy = S.y - H.y, h2 = hx * hx + hy * hy;
+    if (h2 > (e.range + 420) * (e.range + 420)) { // left far behind (dash, revive shove): pop back next to the hero
+      S.x = H.x; S.y = H.y; for (let k = 0; k < S.n; k++) { pts[2 * k] = H.x; pts[2 * k + 1] = H.y; }
+    }
+    let tx, ty;
+    if (T && h2 < (e.range + 120) * (e.range + 120)) { tx = T.x; ty = T.y; }
+    else { const a = R.t * 1.3 + w.slot; tx = H.x + Math.cos(a) * 80; ty = H.y + Math.sin(a) * 80; }
+    const da = angNorm(Math.atan2(ty - S.y, tx - S.x) - S.ang), mx = e.turn * dt;
+    S.ang += da > mx ? mx : da < -mx ? -mx : da;
+    const sp = e.speed * dt;
+    S.x += Math.cos(S.ang) * sp; S.y += Math.sin(S.ang) * sp;
+    const gap = S.r * 1.5;
+    let px = S.x, py = S.y;
+    for (let k = 0; k < S.n; k++) {
+      let sx = pts[2 * k], sy = pts[2 * k + 1];
+      const dx = px - sx, dy = py - sy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d > gap) { sx = px - dx / d * gap; sy = py - dy / d * gap; pts[2 * k] = sx; pts[2 * k + 1] = sy; }
+      px = sx; py = sy;
+    }
+    // bonks: the head, then every segment (one hit per foe per tick across the whole snake)
+    for (let k = -1; k < S.n; k++) {
+      const bx = k < 0 ? S.x : pts[2 * k], by = k < 0 ? S.y : pts[2 * k + 1];
+      const n = query(R, bx, by, k < 0 ? S.r : S.r * 0.85, q);
+      for (let j = 0; j < n; j++) {
+        const E = en[q[j]];
+        if (E.dead || E.wcd[w.slot] > R.t) continue;
+        E.wcd[w.slot] = R.t + e.tick;
+        hitFrom(R, E, S.dmg, w, bx, by, S.knock, 0);
+        if (E.dead && S.n < S.maxR) { // it grows
+          const lx = S.n ? pts[2 * S.n - 2] : S.x, ly = S.n ? pts[2 * S.n - 1] : S.y;
+          pts[2 * S.n] = lx; pts[2 * S.n + 1] = ly; S.n++;
+        }
+      }
+    }
+    if (e.clear && S.n >= S.maxR) { // line clear!
+      for (let k = 0; k < S.n; k++) splash(R, pts[2 * k], pts[2 * k + 1], 44 * e.area, S.dmg * e.clear, w, 1, null);
+      ev(R, { type: 'boom', x: S.x, y: S.y, r: 44 * e.area, weapon: w.id }, 1);
+      S.n = S.i;
+    }
   }
   function updateSummon(R, S, w, dt) {
     const H = R.hero, e = w.e;
@@ -2083,6 +2572,7 @@
         G.x += dx / d * sp; G.y += dy / d * sp;
         if (d < 18) {
           H.xp += G.v * growth;
+          if (R.perks.sugarT > 0) R.perks.sugarLeft = R.perks.sugarT; // Sugar Rush
           g[i] = g[g.length - 1]; g.pop(); i--; R._gpool.push(G);
         }
       }
@@ -2134,7 +2624,7 @@
     const H = R.hero;
     ev(R, { type: 'pickup', kind: p.kind, x: p.x, y: p.y, v: p.v });
     switch (p.kind) {
-      case 'heal': healHero(R, H.max * 0.25); break;
+      case 'heal': healHero(R, H.max * 0.25 * (1 + R.perks.snackHeal)); break;
       case 'magnet': for (let i = 0; i < R.gems.length; i++) R.gems[i].fly = 1; break;
       case 'coin': H.gold += p.v || 1; break;
       case 'chest': R.chestQueue++; ev(R, { type: 'chest' }, 1); break;
@@ -2205,7 +2695,7 @@
   function addCharge(R, v) {
     const H = R.hero;
     if (H.superReady || R._sup || R.over || !(v > 0)) return;
-    H.superCharge += v;
+    H.superCharge += v * (1 + R.perks.overtime);
     if (H.superCharge >= 1) {
       H.superCharge = 1; H.superReady = true;
       if (R.stats.superFirst < 0) R.stats.superFirst = R.t;
@@ -2320,6 +2810,17 @@
           if (E.dead || !onScreen(R, E, 100)) continue;
           E.wcd[SUP_SLOT] = P.stamp;
           if (!E.boss) { E.frozen = PULL_T + 0.15; E.stunT = Math.max(E.stunT, PULL_T + 0.15); E.kx = E.ky = 0; }
+        }
+        clearEshots(R, H.x, H.y, SR);
+        break;
+      }
+      case 'choke': {
+        f.life = CHOKE_T + 0.4; f.follow = true; f.r = SR; P.dur = CHOKE_T + 0.01; P.tick = 0;
+        for (let i = 0; i < en.length; i++) {
+          const E = en[i];
+          if (E.dead || E.piggy || !onScreen(R, E, 60)) continue;
+          E.wcd[SUP_SLOT] = P.stamp; f.n++;
+          E.choked = E.boss ? CHOKE_BOSS_T : CHOKE_T; E.kx = E.ky = 0; E.bubbled = 0; E.flung = 0; E.atkT = Math.max(E.atkT, 0.3);
         }
         clearEshots(R, H.x, H.y, SR);
         break;
@@ -2455,6 +2956,18 @@
         }
         break;
       }
+      case 'choke': { // squeeze everything still held, CHOKE_MULT x D spread over the hold
+        P.tick -= dt;
+        if (P.tick > 0) break;
+        P.tick += CHOKE_TICK;
+        const m = CHOKE_MULT * CHOKE_TICK / CHOKE_T;
+        for (let i = 0; i < en.length; i++) {
+          const E = en[i];
+          if (E.dead || E.choked <= 0 || E.wcd[SUP_SLOT] !== P.stamp) continue;
+          superHit(R, E, m, E.x, E.y + 1, 0);
+        }
+        break;
+      }
       case 'bubble': {
         P.tick -= dt;
         const n = query(R, H.x, H.y, BUBBLE_R, R._q2), tick = P.tick <= 0;
@@ -2540,8 +3053,21 @@
     const d = WD().get(id);
     return { type, id, level, name: d ? d.name : id, desc: type === 'evolve' ? d.desc : WD().levelText(id, level), icon: d ? d.icon : id, isNew: level === 1 && type !== 'evolve', kind: d && d.kind };
   }
-  // per-entry weight of a brand-new pick, scaled so the bigger library does not drown out upgrades of what you own
-  const NEW_W_LIB = 0.75, NEW_P_LIB = 0.8;
+  // per-entry weight of a brand-new pick, scaled so the bigger library does not drown out upgrades of what you own.
+  // v6: the library doubled (54 weapons, 36 passives), so the per-entry new-pick weight scales with 1 / library size: the total
+  // chance of being offered something new stays where it was with 27 weapons / 18 passives (NEW_W_LIB / NEW_P_LIB at those
+  // sizes), and the evolution partner of a weapon you own keeps its full bonus (PAIR_P_LIB), so evolutions stay reachable.
+  const NEW_W_LIB = 0.75, NEW_P_LIB = 0.8, PAIR_P_LIB = 0.8, LIB_W0 = 27, LIB_P0 = 18;
+  let libCache = null;
+  // the shared upgrade library (v5/v6): generic + former map + arsenal weapons, every passive (the hero's sig is added per run)
+  function library() {
+    const WP = WD(), A = HK.arsenal, aw = (A && A.WEAPONS) || [];
+    if (libCache && libCache.aw === aw && libCache.awN === aw.length) return libCache;
+    const weapons = WP.WEAPONS.concat(WP.MAP_WEAPONS, aw.filter(d => d && d.id && WP.get(d.id)));
+    const passives = WP.PASSIVES.concat(WP.MAP_PASSIVES, WP.EFFECT_PASSIVES || []);
+    libCache = { aw, awN: aw.length, weapons, passives, wK: NEW_W_LIB * LIB_W0 / Math.max(LIB_W0, weapons.length), pK: NEW_P_LIB * LIB_P0 / Math.max(LIB_P0, passives.length) };
+    return libCache;
+  }
   function evolvable(R) {
     const out = [];
     R.weapons.forEach(w => {
@@ -2558,16 +3084,15 @@
     const nW = Object.keys(sim.w).length, nP = Object.keys(sim.p).length;
     const wantPassive = {};
     Object.keys(sim.w).forEach(id => { const d = WP.get(id); if (d && !d.evo) wantPassive[d.evolvesWith] = 1; });
-    const lk = R.locked;
+    const lk = R.locked, LIB = library();
     const addW = d => {
       const l = wl(d.id), evoed = sim.evo[d.id];
       if (evoed || lk[d.id]) return;
       if (l > 0 && l < 5) out.push({ cat: 'up', type: 'weapon', id: d.id, level: l + 1, wt: 3 + l * 0.4 });
-      else if (l === 0 && nW < WP.MAX_WEAPONS) out.push({ cat: 'new', type: 'weapon', id: d.id, level: 1, wt: (nW < 3 ? 2.2 : 1.2) * NEW_W_LIB });
+      else if (l === 0 && nW < WP.MAX_WEAPONS) out.push({ cat: 'new', type: 'weapon', id: d.id, level: 1, wt: (nW < 3 ? 2.2 : 1.2) * LIB.wK });
     };
-    // v5: one shared upgrade library on every map: the generic weapons plus the former map weapons
-    WP.WEAPONS.forEach(addW);
-    WP.MAP_WEAPONS.forEach(addW);
+    // one shared upgrade library on every map: generic, former map and (v6) arsenal weapons, and every passive
+    LIB.weapons.forEach(addW);
     // the hero's own signature weapon: offered to this hero only (other heroes' sigs never appear)
     const sig = WP.sigOf(R.heroId);
     if (sig) addW(sig);
@@ -2576,10 +3101,9 @@
       const l = pl(d.id);
       const pair = wantPassive[d.id] ? 1.5 + luck * 3 : 0;
       if (l > 0 && l < 5) out.push({ cat: 'up', type: 'passive', id: d.id, level: l + 1, wt: 1.6 + pair });
-      else if (l === 0 && nP < WP.MAX_PASSIVES) out.push({ cat: 'new', type: 'passive', id: d.id, level: 1, wt: (0.9 + pair) * NEW_P_LIB });
+      else if (l === 0 && nP < WP.MAX_PASSIVES) out.push({ cat: 'new', type: 'passive', id: d.id, level: 1, wt: 0.9 * LIB.pK + pair * PAIR_P_LIB });
     };
-    WP.PASSIVES.forEach(addP);
-    WP.MAP_PASSIVES.forEach(addP);
+    LIB.passives.forEach(addP);
     return out;
   }
   function pickW(R, list, filter) {
@@ -2621,6 +3145,7 @@
     const luck = R.st.luck, r = rnd(R);
     let n = r < 0.12 + luck * 0.3 ? 3 : r < 0.4 + luck * 0.3 ? 2 : 1;
     if (out.length) n = Math.max(0, n - 1);
+    n += R.perks.mapPick; // Treasure Map: one more pick
     const sim = simState(R);
     for (let k = 0; k < n; k++) {
       const list = candidates(R, sim);
@@ -2646,7 +3171,10 @@
     } else if (c.type === 'passive') {
       const p = passiveOf(R, c.id);
       if (p) p.level = Math.min(5, p.level + 1);
-      else if (R.passives.length < WD().MAX_PASSIVES) R.passives.push({ id: c.id, level: 1 });
+      else if (R.passives.length < WD().MAX_PASSIVES) {
+        R.passives.push({ id: c.id, level: 1 });
+        if (cd && cd.effect === 'phoenix_feather') H.revives++; // comes with one spare life
+      }
       recompute(R);
     } else if (c.type === 'evolve') {
       const d = WD().get(c.id), w = slotOf(R, d.from);
@@ -2690,7 +3218,7 @@
     const ml = Math.sqrt(H.mx * H.mx + H.my * H.my);
     H.moving = ml > 0.05;
     if (H.moving && !H.dashing) {
-      const sp = (R.rageT > 0 ? H.speed * RAGE_SPEED : H.speed) * (H.slowT > 0 ? 1 - H.slowF : 1);
+      const sp = (R.rageT > 0 ? H.speed * RAGE_SPEED : H.speed) * (H.slowT > 0 ? 1 - H.slowF : 1) * (R.perks.sugarLeft > 0 ? 1 + R.perks.sugarF : 1);
       H.x += H.mx * sp * dt; H.y += H.my * sp * dt;
       H.dirX = H.mx / ml; H.dirY = H.my / ml;
       if (Math.abs(H.mx) > 0.05) H.face = H.mx > 0 ? 1 : -1;
@@ -2703,6 +3231,7 @@
     if (R.st.regen > 0 && H.hp < H.max) healHero(R, R.st.regen * dt);
     addCharge(R, dt / CHARGE_T);
     if (R.combo > 0 && R.t - R.comboAt > COMBO_GAP) { ev(R, { type: 'comboEnd', n: R.combo }, 1); R.combo = 0; R._comboIdx = 0; }
+    updatePerks(R, dt);
     director(R, dt);
     updatePois(R, dt);
     gridBuild(R);
@@ -2710,13 +3239,16 @@
     updateEnemies(R, dt);
     if (R.over) return R;
     // weapons
-    const wdt = R.rageT > 0 ? dt * RAGE_RATE : dt;
+    const wdt = R.rageT > 0 ? dt * RAGE_RATE : dt, ocN = R.perks.ocN;
     for (let i = 0; i < R.weapons.length; i++) {
       const w = R.weapons[i];
       w.cdT -= wdt;
       if (w.cdT <= 0) {
+        const oc = ocN > 0 && w.ocN + 1 >= ocN; // Overclocked: every Nth attack of a slot deals double damage
+        if (oc) w.e.dmg *= 2;
         const r = fireWeapon(R, w);
-        if (r === true) { w.cdT = w.e.cd; for (let k = 0; k < FIRE_HOOKS.length; k++) FIRE_HOOKS[k](R, w, K); }
+        if (oc) w.e.dmg *= 0.5;
+        if (r === true) { w.cdT = w.e.cd; w.ocN = oc ? 0 : w.ocN + 1; for (let k = 0; k < FIRE_HOOKS.length; k++) FIRE_HOOKS[k](R, w, K); }
         else if (!r) w.cdT = 0.15;
       }
     }
@@ -2759,8 +3291,25 @@
   function giveUp(R) { endRun(R, false, true); return R.result; }
 
   // engine toolkit handed to registered kinds (see docs/V6_SPEC.md section 2)
+  // aim angle from the hero: at the nearest foe within range, else where the hero faces
+  function aimAng(R, range) {
+    const H = R.hero, T = nearest(R, H.x, H.y, range, -1);
+    return T ? Math.atan2(T.y - H.y, T.x - H.x) : Math.atan2(H.dirY, H.dirX);
+  }
+  // live shots of slot w and this kind: retire the oldest (life = t) until at most `keep` remain; returns how many are left
+  function capKind(R, w, kind, keep) {
+    const sh = R.shots;
+    for (;;) {
+      let n = 0, old = null;
+      for (let i = 0; i < sh.length; i++) { const S = sh[i]; if (S.w !== w || S.kind !== kind || S.t >= S.life) continue; n++; if (!old || S.t > old.t) old = S; }
+      if (n <= keep || !old) return n;
+      old.life = old.t;
+    }
+  }
   const K = { rnd, newShot, query, nearest, nearestK, randomNear, ev, hitEnemy, hitFrom, slowEnemy, stunEnemy, splash, killEnemy,
-    hurtHero, healHero, countFor, angNorm, segDist, addPickup, dropGem, TAU };
+    hurtHero, healHero, countFor, angNorm, segDist, addPickup, dropGem, TAU,
+    // v6 (Engine B): enemy flags, aiming, caps, geometry
+    fling, taunt, bubble, cage, aimAng, capKind, coneDepth, gridBuild, zapChain, HERO_R, PERK_SLOT, SUP_SLOT };
   const api = {
     create, step, setMove, setView, choose, giveUp, useSuper, registerKind, K,
     xpFor, STAGES, STAGE_IDS, WAVES, EVENTS, BOSSES, FODDER, RUN_LEN,
@@ -2771,6 +3320,7 @@
       candidates, simState, chestChoices, levelChoices, spawnBoss, forceMove, BOSSES, hitEnemy }
   };
   HK.run = api;
+  if (WD() && WD().get) WD().get('sig_'); // index js/arsenal.js's weapons/sigs into HK.weapons now (heroKit reads them directly)
   if (Array.isArray(HK._kindQueue)) { HK._kindQueue.forEach(q => registerKind(q[0], q[1])); HK._kindQueue.length = 0; }
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

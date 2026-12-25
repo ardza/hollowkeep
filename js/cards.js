@@ -8,7 +8,7 @@
   const RARITIES = ['common', 'rare', 'epic', 'legendary', 'mythic'];
   const PASSIVES = { aura: 1, explode: 1, lifesteal: 1, revive: 1 };
   const KINDS = ['taunt', 'charge', 'heal', 'shield', 'stomp', 'summon', 'rage', 'aura', 'slow', 'volley', 'snipe', 'blink',
-    'stun', 'freeze', 'energy', 'drain', 'explode', 'lifesteal', 'revive', 'clone', 'fear', 'pull'];
+    'stun', 'freeze', 'energy', 'drain', 'explode', 'lifesteal', 'revive', 'clone', 'fear', 'pull', 'choke'];
 
   // ---------- spells: ~10 original gags ----------
   // kind: aoe | slow | heal | rage | freeze | poison | summon | knockback.  dmg is at level 1 (x levelMult), r in px, dur in s.
@@ -168,6 +168,7 @@
       case 'clone': return 'Clone: spawns a ' + pc(a.hpFrac) + ' copy';
       case 'fear': return 'Fear: foes nearby flee for ' + a.dur + 's';
       case 'pull': return 'Pull: yanks foes in';
+      case 'choke': return 'Force Choke: grips everything on screen';
       default: return a.kind;
     }
   }

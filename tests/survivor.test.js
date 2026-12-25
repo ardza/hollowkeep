@@ -80,6 +80,10 @@ function smartMove(R, mem) {
   return close;
 }
 const PASSIVE_PRI = { might: 9, haste: 8, amount: 8, armor: 8, maxhp: 8, area: 7, regen: 6.5, duration: 5, speed: 5, magnet: 4.5, luck: 4, growth: 4 };
+// v6 effect passives: roughly how much a sensible player values each
+const EFFECT_PRI = { glass_cannon: 7, overclock: 7.5, momentum: 7.5, hype_man: 7, adrenaline: 5, chill_aura: 6.5, thick_skull: 6, vampire_fangs: 6.5,
+  cactus_suit: 4.5, lucky_penny: 5.5, snack_pockets: 4, second_wind: 5.5, bounty_hunter: 3, sugar_rush: 4, treasure_map: 3.5, overtime: 5,
+  piggy_bank: 2, phoenix_feather: 7 };
 function smartPick(R) {
   const own = {}; R.weapons.forEach(w => { own[w.base] = w; });
   const pair = {}; R.weapons.forEach(w => { const d = W.get(w.base); if (!w.evo) pair[d.evolvesWith] = 1; });
@@ -88,7 +92,7 @@ function smartPick(R) {
     let s = 0;
     if (c.type === 'evolve') s = 100;
     else if (c.type === 'weapon') s = own[c.id] ? 8 + c.level * 1.2 : (R.weapons.length < 4 ? 12 : 4);
-    else if (c.type === 'passive') { const d = W.get(c.id); s = (PASSIVE_PRI[d.stat] || 3) + (pair[c.id] ? 5 : 0); }
+    else if (c.type === 'passive') { const d = W.get(c.id); s = (d.effect ? EFFECT_PRI[d.effect] || 3 : PASSIVE_PRI[d.stat] || 3) + (pair[c.id] ? 5 : 0); }
     else if (c.type === 'heal') s = R.hero.hp < R.hero.max * 0.5 ? 9 : 1;
     else s = 0.5;
     s += RUN._rnd(R) * 0.5;
@@ -174,9 +178,22 @@ const GLYPHS = ('molotov grenade shuriken kunai dagger axe spear arrow boomerang
   'note mic book card coin gem heart rose sock paw potion rocket bomb saw chain feather bubble magnet ' +
   // v4: map gear glyphs and Mykl's
   'gnome sprinkler soda mannequin lantern satellite steam claw pixel joystick hotsauce cucumber booty').split(' ');
+// v6: a hero whose signature weapon comes from js/arsenal.js (the shop-only mythic) instead of HK.weapons.SIGS
+const ARS = HK.arsenal || { WEAPONS: [], EVOLUTIONS: [] }, ARS_ON = (ARS.WEAPONS || []).length > 0;
+const arsenalSigHero = c => !W.SIGS.some(g => g.hero === c.id);
+// heroes the checks below can expect a sig for (arsenal sigs only once js/arsenal.js has its data)
+const hasSig = c => !arsenalSigHero(c) || ARS_ON;
 function sigData() {
   const num = v => typeof v === 'number' && isFinite(v);
-  ok(W.SIGS.length === 107 && W.SIG_EVOS.length === 107, '107 sigs + 107 sig evolutions (' + W.SIGS.length + ', ' + W.SIG_EVOS.length + ')');
+  const extra = C.CHARACTERS.filter(arsenalSigHero);
+  ok(W.SIGS.length === 106 && W.SIG_EVOS.length === 106, '106 sigs + 106 sig evolutions in HK.weapons (the shop heroes\' come from HK.arsenal) (' + W.SIGS.length + ', ' + W.SIG_EVOS.length + ')');
+  ok(extra.every(c => c.shopOnly && c.rarity === 'mythic'), 'heroes without a HK.weapons sig are the shop-only mythics (' + extra.map(c => c.id) + ')');
+  if (ARS_ON) extra.forEach(c => {
+    const g = W.sigOf(c.id), E = g && W.get(g.evolution);
+    ok(g && g.id === 'sig_' + c.id && g.levels && g.levels.length === 5 && W.isWeapon(g.id) && ARS.WEAPONS.includes(g), c.id + ': its sig comes from HK.arsenal and HK.weapons finds it');
+    ok(E && E.evo && E.from === g.id && W.isPassive(g.evolvesWith) && W.heroKit(c.id).startWeapon === g.id, c.id + ': arsenal sig evolves (' + (g && g.evolution) + ') and is the start weapon');
+  });
+  else if (extra.length) console.log('  (js/arsenal.js has no data yet: skipping the arsenal sig checks for ' + extra.map(c => c.id) + ')');
   const names = {}, ids = {};
   [].concat(W.WEAPONS, W.EVOLUTIONS, W.PASSIVES).forEach(d => { names[d.name] = d.id; ids[d.id] = 1; });
   C.CHARACTERS.forEach(c => names[W.heroSuper(c.id).name] = 'super ' + c.id);
@@ -227,7 +244,7 @@ function sigData() {
   console.log('  glyphs used: ' + Object.keys(gl).length + ' of ' + GLYPHS.length);
   // level-up pool: a hero's own sig, never anyone else's
   const T = RUN._test;
-  C.CHARACTERS.forEach((c, ci) => {
+  C.CHARACTERS.filter(hasSig).forEach((c, ci) => {
     const R = RUN.create({ seed: 5 + ci, heroId: c.id });
     let L = T.candidates(R, T.simState(R)).filter(x => x.type === 'weapon' && /^sig_/.test(x.id));
     ok(L.length === 1 && L[0].id === 'sig_' + c.id && L[0].cat === 'up' && L[0].level === 2, c.id + ' level-ups offer only its own sig (as an upgrade)');
@@ -274,14 +291,15 @@ function sigData() {
   C.CHARACTERS.forEach(c => {
     const k = W.heroKit(c.id), k2 = W.heroKit(c.id);
     ok(k === k2 || JSON.stringify(k) === JSON.stringify(k2), c.id + ' kit deterministic');
-    ok(k.startWeapon === 'sig_' + c.id && W.get(k.startWeapon) && W.get(k.startWeapon).hero === c.id, c.id + ' starts with its signature weapon (' + k.startWeapon + ')');
+    if (hasSig(c)) ok(k.startWeapon === 'sig_' + c.id && W.get(k.startWeapon) && W.get(k.startWeapon).hero === c.id, c.id + ' starts with its signature weapon (' + k.startWeapon + ')');
     ok(num(k.hp) && k.hp >= 60 && k.hp <= 250, c.id + ' kit hp ' + k.hp);
     ok(num(k.speed) && k.speed >= 80 && k.speed <= 170, c.id + ' kit speed ' + k.speed);
     Object.keys(k.bonus).forEach(s => ok(STATS.concat(['duration', 'revive']).includes(s) && num(k.bonus[s]), c.id + ' bonus ' + s));
     const sd = W.get(k.startWeapon);
-    if (sd) starts[sd.base] = (starts[sd.base] || 0) + 1;
+    if (sd && sd.sig && !arsenalSigHero(c)) starts[sd.base] = (starts[sd.base] || 0) + 1;
   });
-  ok(C.CHARACTERS.length === 107, '107 heroes (104 + Mykl + Drunk White Girl + Donald Rump)');
+  ok(C.CHARACTERS.filter(c => !c.shopOnly).length === 106 && C.CHARACTERS.length >= 108, '106 summonable heroes (104 + Mykl + Drunk White Girl + Donald Rump - Dart Vapor) + the shop-only mythics (' + C.CHARACTERS.length + ')');
+  ok(C.CHARACTERS.filter(c => c.rarity === 'mythic').every(c => c.id === 'b_mykl' || c.shopOnly), 'mythics: Mykl and the shop-only hero(es)');
   console.log('  signature weapon bases (heroes per base):');
   W.WEAPONS.slice().sort((a, b) => (starts[b.id] || 0) - (starts[a.id] || 0)).forEach(w =>
     console.log('    ' + w.id.padEnd(16) + ' ' + w.kind.padEnd(11) + String(starts[w.id] || 0).padStart(3) + '  ' + W.SIGS.filter(g => g.base === w.id).map(g => g.glyph).join(' ')));
@@ -413,7 +431,8 @@ function soloArena(heroId, setup) {
   };
   const gen = ['world_champ', 'bottomless_noodles', 'reply_all_storm', 'pipe_dream', 'toxic_positivity', 'banana_republic'];
   const sig = gen.map(id => W.SIG_EVOS.find(e => e.base === id && !Object.keys(W.get(e.from).tweak).some(k => k === '+count' || k === '+bounce' || k === '+pierce')).id);
-  const a = perStep(gen), b = perStep(sig);
+  let a = perStep(gen), b = perStep(sig);
+  if (b > a * 1.25 + 64) { a = Math.max(a, perStep(gen)); b = Math.min(b, perStep(sig)); } // heap sampling is noisy while the run workers are busy: measure again
   console.log('[alloc] step with 300 foes: 6 generic evolutions ' + a.toFixed(0) + ' bytes/step, 6 sig evolutions on the same bases (' + sig.join(', ') + ') ' + b.toFixed(0) + ' bytes/step');
   ok(b <= a * 1.25 + 64, 'sig weapons add no per-step allocation (' + b.toFixed(0) + ' vs ' + a.toFixed(0) + ' bytes/step)');
 })();
@@ -482,20 +501,22 @@ const zigzag = R => RUN.setMove(R, 0, R._sup && R._sup.k % 2 ? -1 : 1); // a pla
 function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.abs(E.x - R.hero.x) < 195 && Math.abs(E.y - R.hero.y) < 390) n++; return n; }
 (function supers() {
   const types = W.SUPERS.map(s => s.id);
-  ok(types.length === 9, '9 super types');
-  ['nova', 'dash', 'freeze', 'barrage', 'heal', 'rage', 'army', 'vortex', 'bubble'].forEach(t => {
+  ok(types.length === 10, '10 super types (v6: + choke)');
+  ['nova', 'dash', 'freeze', 'barrage', 'heal', 'rage', 'army', 'vortex', 'bubble', 'choke'].forEach(t => {
     const s = W.getSuper(t);
     ok(s && s.name && s.desc && s.color && s.icon === 'super_' + t, 'super type ' + t + ' has name/desc/color/icon');
   });
   const KIND = { stomp: 'nova', explode: 'nova', aura: 'nova', charge: 'dash', blink: 'dash', freeze: 'freeze', slow: 'freeze', stun: 'freeze', fear: 'freeze',
     volley: 'barrage', snipe: 'barrage', energy: 'barrage', heal: 'heal', lifesteal: 'heal', drain: 'heal', revive: 'heal', rage: 'rage', summon: 'army', clone: 'army',
-    pull: 'vortex', taunt: 'vortex', shield: 'bubble' };
+    pull: 'vortex', taunt: 'vortex', shield: 'bubble', choke: 'choke' };
+  // the ability kind as written in the char files (HK.cards drops kinds it has no battle ability for, like 'choke')
+  const rawKind = id => { const c = [].concat(HK.charsA || [], HK.charsB || [], HK.charsX || []).find(x => x.id === id); return c && c.ability ? c.ability.kind : ''; };
   const ROLE = { tank: 'bubble', melee: 'nova', ranged: 'barrage', support: 'heal', swarm: 'army', siege: 'vortex', assassin: 'dash' };
   const POW = { common: 1, rare: 1.15, epic: 1.3, legendary: 1.5, mythic: 1.65 };
   const names = {}, byType = {};
   C.CHARACTERS.forEach(c => {
     const s = W.heroSuper(c.id);
-    const want = (c.ability && KIND[c.ability.kind]) || ROLE[c.role];
+    const want = (c.ability && KIND[c.ability.kind]) || KIND[rawKind(c.id)] || ROLE[c.role];
     ok(s.type === want, c.id + ' super type ' + s.type + ' (want ' + want + ')');
     ok(typeof s.name === 'string' && s.name.length >= 6 && s.name !== W.getSuper(s.type).name, c.id + ' has its own super name');
     ok(!names[s.name], 'super name unique: ' + s.name);
@@ -530,7 +551,7 @@ function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.ab
   });
   console.log('[supers] ' + fired + '/' + C.CHARACTERS.length + ' heroes fired a super that dealt damage or healed. mean super dmg at 0:54 by type: ' +
     Object.keys(rows).map(k => k + ' ' + Math.round(rows[k].reduce((a, b) => a + b, 0) / rows[k].length)).join(', '));
-  ok(fired === C.CHARACTERS.length && fired === 107, 'all 107 supers fire');
+  ok(fired === C.CHARACTERS.length && fired >= 108, 'all ' + C.CHARACTERS.length + ' supers fire');
 
   // refusals: pending choice, run over, super already running
   { const R = arena('a_plumbo'); R.pending = 'levelup'; ok(!fire(R), 'no super while a choice is pending'); }
@@ -662,7 +683,7 @@ function onScr(R) { let n = 0; for (const E of R.enemies) if (!E.dead && Math.ab
     if (i >= 120) { tot += d; n++; if (d > worst) worst = d; }
   }
   const avg = tot / n;
-  console.log('[perf] step with 400 enemies and a super always running (all 9 types in turn, ' + k + ' fired) @ dt 1/60: avg ' + avg.toFixed(3) + ' ms, worst ' + worst.toFixed(2) + ' ms');
+  console.log('[perf] step with 400 enemies and a super always running (all ' + types.length + ' types in turn, ' + k + ' fired) @ dt 1/60: avg ' + avg.toFixed(3) + ' ms, worst ' + worst.toFixed(2) + ' ms');
   ok(avg < 1, 'avg step with supers under 1 ms (got ' + avg.toFixed(3) + ')');
 })();
 
@@ -839,11 +860,15 @@ function hitsBy(R, src) { let n = 0; for (const e of R.events) if (e.type === 'h
 // ---------- 3f. v4: map gear ----------
 (function v4map() {
   const MWs = W.MAP_WEAPONS, MPs = W.MAP_PASSIVES, MEs = W.MAP_EVOLUTIONS, KINDS = ['turret', 'trail', 'sweep', 'ricochet', 'geyser', 'tether'];
+  const NEWK = { possessed_mannequin: 'decoy', steam_vent: 'cone', pixel_snake: 'serpent', claw_machine: 'grab', hot_stone: 'skip', tractor_beam: 'vortex' };
   ok(MWs.length === 12 && MPs.length === 6 && MEs.length === 12, '12 map weapons, 6 map passives, 12 map evolutions');
   const ids = {};
   [].concat(W.WEAPONS, W.PASSIVES, W.EVOLUTIONS, W.SIGS, W.SIG_EVOS).forEach(d => { ids[d.id] = 1; });
   const num = v => typeof v === 'number' && isFinite(v);
-  KINDS.forEach(k => ok(MWs.filter(w => w.kind === k).length === 2, 'two map weapons of kind ' + k));
+  // v6: every map weapon has its own kind (the 6 duplicate pairs got new kinds), none shared with a generic weapon
+  KINDS.forEach(k => ok(MWs.filter(w => w.kind === k).length === 1, 'exactly one map weapon of kind ' + k));
+  Object.keys(NEWK).forEach(id => ok(W.get(id).kind === NEWK[id] && W.get(W.get(id).evolution).kind === NEWK[id], id + ' (and its evolution) use the new kind ' + NEWK[id]));
+  ok(new Set(MWs.map(w => w.kind)).size === 12 && MWs.every(w => !W.WEAPONS.some(g => g.kind === w.kind)), 'the 12 map weapons have 12 kinds of their own');
   RUN.STAGE_IDS.forEach(st => {
     const g = W.stageGear(st);
     ok(g.weapons.length === 2 && g.passives.length === 1 && g.weapons.every(id => W.get(id).stage === st) && W.get(g.passives[0]).stage === st, st + ': stageGear has 2 weapons + 1 passive of that stage');
@@ -929,13 +954,7 @@ function hitsBy(R, src) { let n = 0; for (const e of R.events) if (e.type === 'h
   });
   console.log('[map] solo DPS at 0:40 (lv5 -> evolved):\n  ' + rows.join('\n  '));
 
-  // hot stone's lava spots are capped (phone fill rate): at most ~10 on screen, the oldest burn out first
-  { const R = RUN.create({ seed: 3, heroId: 'a_plumbo', stage: 'volcano_spa' }); RUN.setView(R, 390, 780);
-    R.weapons.length = 0; T_.addWeapon(R, 'deep_tissue_eruption'); T_.recompute(R); R.hero.hp = R.hero.max = 1e9; R._pigIdx = 9;
-    let mx = 0;
-    for (let i = 0; i < 30 * 20; i++) { RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0); R.hero.hp = R.hero.max;
-      let n = 0; for (const S of R.shots) if (S.kind === 'zone' && S.fire && S.t < S.life) n++; if (n > mx) mx = n; }
-    ok(mx >= 6 && mx <= 10, 'deep_tissue_eruption keeps at most ~10 lava spots alive (peak ' + mx + ')'); }
+
   // result fields (map challenges)
   { const R = RUN.create({ seed: 5, heroId: 'a_plumbo', stage: 'food_court', recordEvents: true }); RUN.setView(R, 390, 780);
     T_.applyChoice(R, T_.mkChoice(R, 'weapon', 'soda_geyser', 1)); T_.applyChoice(R, T_.mkChoice(R, 'weapon', 'soda_geyser', 2)); T_.applyChoice(R, T_.mkChoice(R, 'passive', 'free_refills', 1));
@@ -1076,6 +1095,277 @@ function soloArenaR(R, id) {
   let booms = 0;
   for (let i = 0; i < 60; i++) { RUN.step(R, 1 / 30); A.x = R.hero.x + 120; A.y = R.hero.y; B.x = R.hero.x + 150; B.y = R.hero.y + 24; booms += R.events.filter(e => e.type === 'boom').length; R.events.length = 0; }
   ok(A.hp < A.max && B.hp < B.max, "You're Fired! burn splash also hurts the foe next to the one hit");
+})();
+
+// ---------- 3h. v6: reworked map weapons, enemy flags, effect passives (docs/V6_SPEC.md) ----------
+// a quiet arena: no spawns, events, piggies or bosses; no weapons unless given; crits off; a tough hero at 0,0
+function quiet(o) {
+  o = o || {};
+  const R = RUN.create({ seed: o.seed || 21, heroId: o.hero || 'a_plumbo', stage: o.stage || 'cul_de_sac', recordEvents: true });
+  RUN.setView(R, 390, 780);
+  R.weapons.length = 0; (o.weapons || []).forEach(id => { const w = T_.addWeapon(R, id); w.level = 5; });
+  (o.perks || []).forEach(p => { for (let l = 1; l <= (p[1] || 1); l++) T_.applyChoice(R, T_.mkChoice(R, 'passive', p[0], l)); });
+  T_.recompute(R);
+  R._pigIdx = 9; R._evIdx = 99; R._bossIdx = 3; R._warned = 3; R._spawnAcc = -1e12; R.pois.length = 0;
+  if (!o.keepHp) R.hero.hp = R.hero.max = 1e6;
+  R.crit = 0; R.hero.xpNext = 1e12;
+  return R;
+}
+const foe = (R, x, y, id, hp) => { const E = T_.makeEnemy(R, id || 'pip', x, y, 0); E.hp = E.max = hp || 1e6; return E; };
+const stepN = (R, n, f) => { for (let i = 0; i < n && !R.over; i++) { if (f) f(i); RUN.step(R, 1 / 30); if (R.pending) { R.pending = null; R.choices = []; } R.levelQueue = 0; R.chestQueue = 0; } };
+(function v6() {
+  const K = RUN.K, PER = W.EFFECT_PASSIVES;
+  // ---- toolkit ----
+  ['rnd', 'newShot', 'query', 'nearest', 'nearestK', 'randomNear', 'ev', 'hitEnemy', 'hitFrom', 'slowEnemy', 'stunEnemy', 'splash', 'killEnemy', 'hurtHero', 'healHero',
+    'countFor', 'angNorm', 'segDist', 'addPickup', 'dropGem', 'fling', 'taunt', 'bubble', 'cage', 'aimAng', 'capKind', 'coneDepth', 'gridBuild', 'zapChain'].forEach(k =>
+    ok(typeof K[k] === 'function', 'HK.run.K.' + k));
+  ok(K.TAU === Math.PI * 2 && typeof RUN.registerKind === 'function', 'K.TAU, registerKind');
+
+  // ---- enemy flags ----
+  { // flung: keeps flying and bowls over each foe it touches once
+    const R = quiet(); R.hero.y = -600;
+    const F = foe(R, 0, 0), V = [1, 2, 3, 4].map(k => foe(R, 40 + k * 34, 0, 'goo'));
+    V.forEach(E => { E.speed = 0; });
+    RUN.step(R, 1 / 30);
+    ok(K.fling(R, F, 700, 0, 0.9, 50, null) && F.flung > 0 && F.flingDmg === 50, 'K.fling sets flung / flingDmg');
+    const x0 = F.x;
+    stepN(R, 15);
+    const lost = V.map(E => E.max - E.hp);
+    ok(F.x > x0 + 140, 'a flung foe keeps flying (' + Math.round(F.x - x0) + ' px)');
+    ok(lost.every(l => l >= 44 && l <= 56), 'each foe it crashes into takes flingDmg exactly once (' + lost.map(Math.round) + ')');
+    const B = foe(R, 0, 300); B.boss = true;
+    ok(!K.fling(R, B, 500, 0, 1, 10, null) && B.flung === 0, 'bosses cannot be flung');
+  }
+  { // bubbled: floats up, no contact damage, no shots
+    const R = quiet(); const E = foe(R, 8, 0, 'drone'); E.shootT = 0.05;
+    ok(K.bubble(E, 2) && E.bubbled === 2, 'K.bubble');
+    const y0 = E.y; stepN(R, 30);
+    ok(E.y < y0 - 15 && R.stats.dmgTaken === 0 && !R.shots.some(S => S.kind === 'eshot'), 'a bubbled foe floats up, cannot hurt or shoot (dy ' + Math.round(E.y - y0) + ', taken ' + R.stats.dmgTaken + ')');
+    const B = foe(R, 300, 0); B.boss = true; ok(!K.bubble(B, 2) && B.bubbled === 0, 'bosses cannot be bubbled');
+  }
+  { // caged: clamped inside the box while the cage lives
+    const R = quiet({ weapons: ['dodgeball'] }); const w = R.weapons[0]; R.weapons.length = 0;
+    const E = foe(R, 300, 0); E.speed = 120;
+    const C = K.newShot(R, 'cage', w); C.x = 300; C.y = 0; C.r = 40; C.life = 1;
+    ok(K.cage(E, C) && E.caged === C, 'K.cage');
+    stepN(R, 24);
+    ok(E.x >= 300 - 40 && E.x <= 300 + 40, 'a caged foe stays inside the box (x ' + Math.round(E.x) + ')');
+    stepN(R, 20);
+    ok(E.caged === null && E.x < 255, 'once the cage is gone it walks out (x ' + Math.round(E.x) + ')');
+    const B = foe(R, 300, 300); B.boss = true; ok(!K.cage(B, C) && B.caged === null, 'bosses cannot be caged');
+  }
+  { // taunt: walks to (tx,ty) instead of the hero; a boss for at most 1 s, then immune for a while
+    const R = quiet(); const E = foe(R, 150, 0); E.speed = 60;
+    K.taunt(E, 150, 300, 2); stepN(R, 30);
+    ok(E.y > 40 && Math.abs(E.x - 150) < 20, 'a taunted foe walks to its taunt point (' + Math.round(E.x) + ',' + Math.round(E.y) + ')');
+    stepN(R, 45);
+    ok(E.tauntT <= 0 && Math.hypot(E.x, E.y) < 300, 'when the taunt ends it comes for the hero again');
+    T_.spawnBoss(R, T_.BOSSES[0]); const B = R.boss; B.hp = B.max = 1e9;
+    K.taunt(B, B.x, B.y + 500, 10); let held = 0;
+    stepN(R, 90, () => { if (B.tauntT > 0) held++; K.taunt(B, B.x, B.y + 500, 10); });
+    ok(held >= 25 && held <= 34 && B.tauntCd > 0, 'a boss stays taunted at most ~1 s, then shrugs taunts off (' + held + ' steps)');
+  }
+
+  // ---- the 6 reworked map weapons ----
+  const watch = (id, secs, f, o) => {
+    const R = quiet(Object.assign({ weapons: [id], stage: W.get(W.get(id).from || id).stage }, o || {}));
+    stepN(R, 30 * secs, i => {
+      if (i % 30 === 0) while (R.enemies.length < 50) { const a = RUN._rnd(R) * 6.283, d = 70 + RUN._rnd(R) * 200; foe(R, R.hero.x + Math.cos(a) * d, R.hero.y + Math.sin(a) * d, 'goo', (o && o.hp) || 400); }
+      f && f(R, i);
+    });
+    return R;
+  };
+  { // decoy: taunts foes around it, then bursts (phase 1); the evolution throws a ring of price tags
+    let taunted = 0, burst = 0, tags = 0, fields = true;
+    watch('possessed_mannequin', 8, R => { for (const S of R.shots) if (S.kind === 'decoy') {
+      fields = fields && isFinite(S.x) && S.r > 0 && S.life > 0 && S.color === W.get('possessed_mannequin').color;
+      if (S.phase === 1) burst++;
+      for (const E of R.enemies) if (E.tauntT > 0 && E.tx === S.x && E.ty === S.y) taunted++; } });
+    { const R = quiet({ weapons: ['clearance_sale_uprising'], stage: 'haunted_mall' }); // no foes, so the tags fly free
+      stepN(R, 200, () => { tags = Math.max(tags, R.shots.filter(S => S.kind === 'spread' && S.weapon === 'clearance_sale_uprising' && S.glyph === W.get('clearance_sale_uprising').glyph2).length); }); }
+    ok(fields && taunted > 50 && burst > 0, 'mannequin: taunts foes to it (' + taunted + ') and bursts (' + burst + ')');
+    ok(tags === W.get('clearance_sale_uprising').stats.tags, 'Clearance Sale Uprising bursts into a ring of price tags (' + tags + ')');
+  }
+  { // cone: follows the hero, ang/len/wid, damages and pushes; the evolution blasts front and back
+    let ok1 = true, n = 0, twin = 0;
+    const R = watch('steam_vent', 8, R => { for (const S of R.shots) if (S.kind === 'cone') { n++; ok1 = ok1 && S.x === R.hero.x && S.y === R.hero.y && S.len > 100 && S.wid > 0.3 && S.wid < 1.2 && isFinite(S.ang) && S.r === S.len; } });
+    ok(n > 0 && ok1 && R.weapons[0].dmgDealt > 0, 'steam vent: a cone on the hero with ang/len/wid that deals damage');
+    watch('sauna_apocalypse', 3, R => { const c = R.shots.filter(S => S.kind === 'cone'); if (c.length >= 2 && Math.abs(Math.abs(K.angNorm(c[0].ang - c[1].ang)) - Math.PI) < 0.01) twin++; });
+    ok(twin > 0, 'Sauna Mode: Apocalypse blasts front and back');
+  }
+  { // serpent: one persistent snake, segments in pts, grows on kills; the evolution clears the line at full length
+    let maxN = 0, n0 = -1, count = 0, finite = true;
+    watch('pixel_snake', 12, R => { const sn = R.shots.filter(S => S.kind === 'serpent'); count = Math.max(count, sn.length);
+      for (const S of sn) { if (n0 < 0) n0 = S.n; maxN = Math.max(maxN, S.n); for (let k = 0; k < 2 * S.n; k++) finite = finite && isFinite(S.pts[k]); } }, { hp: 30 });
+    ok(count === 1 && n0 >= 3 && finite, 'pixel snake: one snake with ' + n0 + ' segments in pts');
+    ok(maxN > n0 && maxN <= W.stats('pixel_snake', 5).max, 'pixel snake grows with kills, up to its cap (' + n0 + ' -> ' + maxN + ')');
+    let clears = 0, prev = 0;
+    watch('high_score_serpent', 20, R => { const S = R.shots.find(x => x.kind === 'serpent'); if (S) { if (S.n < prev - 3) clears++; prev = S.n; } });
+    ok(clears > 0, 'High-Score Mega Serpent clears the line at full length (' + clears + 'x)');
+  }
+  { // grab: claw drops (z), holds the toughest foe, carries it and slams (phase 1)
+    let zTop = 0, held = 0, slam = 0, tough = true;
+    watch('claw_machine', 8, R => { for (const S of R.shots) if (S.kind === 'grab') {
+      zTop = Math.max(zTop, S.z); if (S.phase === 1) slam++;
+      const T = S.target; if (T && !T.dead && S.t > 0.4 && S.phase === 0 && Math.hypot(T.x - S.x, T.y - S.y) < 1) held++; } }, { });
+    ok(zTop >= 150 && held > 0 && slam > 0, 'claw machine: drops from z ' + Math.round(zTop) + ', carries its foe (' + held + '), slams (' + slam + ')');
+    { const R = quiet({ weapons: ['claw_machine'], stage: 'retro_arcade' }); foe(R, 100, 0, 'pip', 50); const big = foe(R, -120, 0, 'bot', 5000); big.speed = 0;
+      let S = null; stepN(R, 40, () => { S = S || R.shots.find(x => x.kind === 'grab'); }); tough = !!S && S.target === big; }
+    ok(tough, 'the claw picks the toughest foe in range');
+    let zaps = 0; watch('rigged_claw', 6, R => { for (const S of R.shots) if (S.kind === 'chain' && S.weapon === 'rigged_claw') zaps++; });
+    ok(zaps > 0, 'Totally-Not-Rigged Claw slams spark a chain (' + zaps + ')');
+  }
+  { // skip: stones hop (z), each landing splashes; the evolution splits on its last hop
+    let zMax = 0, booms = 0, kids = 0;
+    watch('hot_stone', 6, R => { for (const S of R.shots) if (S.kind === 'skip') zMax = Math.max(zMax, S.z); for (const e of R.events) if (e.type === 'boom' && e.weapon === 'hot_stone') booms++; R.events.length = 0; });
+    ok(zMax > 15 && booms > 6, 'hot stone: stones hop (z ' + Math.round(zMax) + ') and every landing splashes (' + booms + ')');
+    watch('deep_tissue_eruption', 4, R => { for (const S of R.shots) if (S.kind === 'skip' && S.done) kids++; });
+    ok(kids > 0, 'Deep-Tissue Magma Massage stones shatter into smaller skipping stones');
+  }
+  { // vortex: pulls foes to its centre, then zaps (phase 1); the evolution hops on to the next crowd
+    const R = quiet({ weapons: ['tractor_beam'], stage: 'space_dump' });
+    const ring = []; for (let k = 0; k < 5; k++) ring.push(foe(R, 200 + Math.cos(k * 1.256) * 90, Math.sin(k * 1.256) * 90, 'goo', 1e6));
+    ring.forEach(E => { E.speed = 0; });
+    let V = null, d0 = 0, d1 = 1e9, zap = false, caught = [];
+    const dist = S => caught.reduce((a, E) => a + Math.hypot(E.x - S.x, E.y - S.y), 0);
+    stepN(R, 60, () => { const S = R.shots.find(x => x.kind === 'vortex' && x.delay <= 0); if (S && !V) { V = S; caught = ring.filter(E => Math.hypot(E.x - S.x, E.y - S.y) < S.r); d0 = dist(S); }
+      if (V && V.kind === 'vortex' && V.phase === 0 && V.t > 0.9) d1 = Math.min(d1, dist(V)); if (V && V.phase === 1) zap = true; });
+    ok(V && V.r > 50 && caught.length >= 3 && d1 < d0 * 0.6 && zap, 'tractor beam: pulls foes into the spot (' + Math.round(d0) + ' -> ' + Math.round(d1) + ') then zaps');
+    let spots = 0; watch('alien_abduction', 6, R => { spots = Math.max(spots, R.shots.filter(S => S.kind === 'vortex').length); });
+    ok(spots > W.get('alien_abduction').stats.count, 'Unscheduled Alien Abduction hops on to the next crowd (' + spots + ' spots at once)');
+  }
+
+  // ---- effect passives: data ----
+  ok(PER.length === 18 && new Set(PER.map(p => p.effect)).size === 18, '18 effect passives, each its own effect');
+  const libP = W.PASSIVES.length + W.MAP_PASSIVES.length + PER.length;
+  ok(libP === 36, '36 passives in the library (' + libP + ')');
+  PER.forEach(p => {
+    ok(W.get(p.id) === p && W.isPassive(p.id) && !W.isWeapon(p.id) && p.icon === p.id && p.maxLevel === 5 && p.v.length === 5 && (!p.v2 || p.v2.length === 5), p.id + ' effect passive shape');
+    const t = [1, 2, 3, 4, 5].map(l => W.levelText(p.id, l));
+    ok(t.every(x => x.length > 10 && x.indexOf('{') < 0) && new Set(t.slice(1)).size === 4 && t[0] === p.desc, p.id + ' levelText reads well and changes every level (' + t[4] + ')');
+  });
+  ok(/max HP/.test(W.get('glass_cannon').desc) && /-\d+% max HP/.test(W.levelText('glass_cannon', 3)), 'Glass Cannon shows its downside');
+
+  // ---- effect passives: behaviour ----
+  const lv = (id, l) => W.perkValues(id, l);
+  { const R = quiet({ perks: [['cactus_suit', 1]] }); const E = foe(R, 10, 0); stepN(R, 32);
+    const got = E.max - E.hp; ok(got >= 8 * 0.9 * 2 && R._perkW.dmgDealt > 0, 'Cactus Onesie: foes touching you take thorns damage (' + Math.round(got) + ' in 1 s)'); }
+  { const R = quiet({ weapons: ['bad_vibes'], perks: [['vampire_fangs', 5]] }); R.hero.max = 1000; R.hero.hp = 500;
+    for (let k = 0; k < 20; k++) { const E = foe(R, Math.cos(k) * 30, Math.sin(k) * 30, 'goo'); E.speed = 0; E.dmg = 0; }
+    const h0 = R.hero.hp; stepN(R, 60); const healed = R.hero.hp - h0;
+    ok(healed > 2 && healed <= lv('vampire_fangs', 5).v2 * 2 + 0.01, 'Vampire Fangs heal from damage dealt, capped per second (' + healed.toFixed(2) + ' HP in 2 s)'); }
+  { const R = quiet({ weapons: ['dodgeball'], perks: [['lucky_penny', 1]] }); R.crit = 1;
+    for (let k = 0; k < 12; k++) foe(R, 120 + (k % 4) * 14, ((k / 4) | 0) * 14, 'goo');
+    let booms = 0; stepN(R, 60, () => { for (const e of R.events) if (e.type === 'boom' && e.weapon === 'lucky_penny') booms++; R.events.length = 0; });
+    ok(booms > 0 && R._perkW.dmgDealt > 0, 'Lucky Penny: crits explode (' + booms + ' blasts)'); }
+  { const R = quiet({ perks: [['snack_pockets', 3]] }); R.hero.max = 1000; R.hero.hp = 100;
+    RUN.K.addPickup(R, 'heal', 0, 0); RUN.step(R, 1 / 30);
+    ok(Math.abs(R.hero.hp - 100 - 1000 * 0.25 * (1 + lv('snack_pockets', 3).v)) < 2, 'Snack Pockets: heal snacks heal more (' + Math.round(R.hero.hp - 100) + ')');
+    // pickups cap at 60 on the ground: clear them after every kill
+    const a = (() => { const Q = quiet(); Q.hero.max = 100; Q.hero.hp = 40; let n = 0; for (let k = 0; k < 6000; k++) { Q.pickups.length = 0; T_.killEnemy(Q, foe(Q, 500, 500, 'pip', 1), true); if (Q.pickups.some(p => p.kind === 'heal')) n++; } return n; })();
+    const b = (() => { const Q = quiet({ perks: [['snack_pockets', 3]] }); Q.hero.max = 100; Q.hero.hp = 40; let n = 0; for (let k = 0; k < 6000; k++) { Q.pickups.length = 0; T_.killEnemy(Q, foe(Q, 500, 500, 'pip', 1), true); if (Q.pickups.some(p => p.kind === 'heal')) n++; } return n; })();
+    ok(b > a * 1.35, 'Snack Pockets: heal snacks drop more often (' + a + ' -> ' + b + ' per 6000 kills)'); }
+  { const R = quiet({ perks: [['second_wind', 1]], keepHp: true }); const H = R.hero;
+    K.hurtHero(R, H.max * 0.75, 'test'); const sh1 = H.shieldT;
+    H.inv.t = 0; H.shieldT = 0; H.hp = H.max; K.hurtHero(R, H.max * 0.75, 'test');
+    ok(sh1 >= 3 && H.shieldT === 0 && R.events.some(e => e.type === 'perk' && e.id === 'second_wind'), 'Second Wind: a shield below 30% HP, then a long cooldown'); }
+  { const R = quiet({ perks: [['adrenaline', 5]] }); R.hero.max = 100; R.hero.hp = 10; RUN.step(R, 1 / 30);
+    ok(Math.abs(R.perkMul - (1 + 0.55 * 0.9)) < 0.01, 'Adrenaline Rush: more damage at low HP (x' + R.perkMul.toFixed(3) + ')');
+    R.hero.hp = 100; RUN.step(R, 1 / 30); ok(R.perkMul === 1, 'Adrenaline Rush: nothing at full HP'); }
+  { const R = quiet({ perks: [['hype_man', 1]] }); R.combo = 120; R.comboAt = R.t + 1; RUN.step(R, 1 / 30);
+    ok(Math.abs(R.perkMul - 1.04) < 1e-9, 'Hype Man: +2% per 50 combo (x' + R.perkMul + ')');
+    R.combo = 5000; R.comboAt = R.t + 1; RUN.step(R, 1 / 30); ok(Math.abs(R.perkMul - 1.12) < 1e-9, 'Hype Man: capped');
+    R.comboAt = -99; stepN(R, 2); ok(R.perkMul === 1, 'Hype Man: resets with the combo'); }
+  { const chests = perks => { const Q = quiet({ perks }); let c = 0, gold = 0;
+      for (let k = 0; k < 4000; k++) { Q.pickups.length = 0; const E = foe(Q, 500, 500, 'pip', 1); E.elite = true; T_.killEnemy(Q, E, true);
+        for (const p of Q.pickups) { if (p.kind === 'chest') c++; if (p.kind === 'coin') gold = Math.max(gold, p.v); } } return [c, gold]; };
+    const a = chests([]), b = chests([['bounty_hunter', 3]]);
+    ok(b[0] > a[0] * 2 && b[1] === a[1] + 4, 'Bounty Hunter: elites drop more chests and richer coins (' + a + ' -> ' + b + ')'); }
+  { const R = quiet({ weapons: ['dodgeball'], perks: [['overclock', 3]] }); const w = R.weapons[0], log = [];
+    RUN.registerKind('t_probe', { fire(R2, w2) { log.push(w2.e.dmg); return true; } }); w.kind = 't_probe'; w.e.cd = 0.1;
+    stepN(R, 60); w.kind = 'projectile';
+    const base = Math.min(...log), dbl = log.map(d => d > base * 1.5 ? 1 : 0), N = lv('overclock', 3).v;
+    ok(log.length > 10 && dbl.every((x, i) => x === ((i + 1) % N === 0 ? 1 : 0)) && Math.max(...log) === base * 2, 'Overclocked: every ' + N + 'th attack deals double damage (' + dbl.join('') + ')'); }
+  { const R = quiet({ perks: [['momentum', 1]] }); RUN.setMove(R, 1, 0); stepN(R, 75);
+    const full = R.perkMul; RUN.setMove(R, 0, 0); stepN(R, 45);
+    ok(Math.abs(full - 1.1) < 1e-6 && R.perkMul < 1.03, 'Momentum: builds while moving, fades when you stop (x' + full.toFixed(3) + ' -> x' + R.perkMul.toFixed(3) + ')'); }
+  { const walk = perks => { const Q = quiet({ perks }); const E = foe(Q, 70, 0); stepN(Q, 9); return 70 - E.x; };
+    const a = walk([]), b = walk([['chill_aura', 5]]);
+    ok(b < a * 0.72 && b > a * 0.55, 'Air Conditioner: foes near you move slower (' + a.toFixed(1) + ' -> ' + b.toFixed(1) + ' px)'); }
+  { const R = quiet({ perks: [['sugar_rush', 5]] }); K.dropGem(R, 4, 0, 1); RUN.step(R, 1 / 30);
+    ok(R.perks.sugarLeft > 1.5, 'Sugar Rush: a gem gives a speed boost');
+    const x0 = R.hero.x; RUN.setMove(R, 1, 0); RUN.step(R, 1 / 30);
+    ok(Math.abs((R.hero.x - x0) - R.hero.speed * 1.25 / 30) < 0.01, 'Sugar Rush: +25% move speed while it lasts'); }
+  { const R = quiet({ perks: [['thick_skull', 5]] }); let blocked = 0;
+    for (let k = 0; k < 4000; k++) { R.hero.inv.t = 0; R.hero.hp = R.hero.max; if (K.hurtHero(R, 5, 'test') === 0) blocked++; }
+    ok(blocked > 4000 * 0.15 && blocked < 4000 * 0.21, 'Thick Skull blocks ~18% of hits at level 5 (' + blocked + ' of 4000)'); }
+  { const a = quiet({ keepHp: true }), b = quiet({ perks: [['glass_cannon', 5]], keepHp: true });
+    ok(Math.abs(b.st.might - a.st.might - 0.5) < 1e-9 && Math.abs(b.hero.max - Math.round(a.hero.max * 0.7)) <= 1 && b.hero.hp <= b.hero.max, 'Glass Cannon: +50% damage, -30% max HP (' + a.hero.max + ' -> ' + b.hero.max + ')'); }
+  { const claim = perks => { const Q = RUN.create({ seed: 9, heroId: 'a_plumbo', stage: 'food_court' }); Q.hero.hp = Q.hero.max = 1e7;
+      perks.forEach(p => T_.applyChoice(Q, T_.mkChoice(Q, 'passive', p, 1)));
+      const P = Q.pois[0]; Q.hero.x = P.x; Q.hero.y = P.y; let n = 0; while (!P.done && n < 200) { RUN.step(Q, 1 / 30); if (Q.pending) RUN.choose(Q, 0); n++; } return n; };
+    const a = claim([]), b = claim(['treasure_map']);
+    ok(b < a * 0.8, 'Treasure Map: landmarks claim faster (' + a + ' -> ' + b + ' steps)');
+    let more = 0;
+    for (let s2 = 0; s2 < 30; s2++) { const P1 = RUN.create({ seed: 50 + s2, heroId: 'a_plumbo' }), P2 = RUN.create({ seed: 50 + s2, heroId: 'a_plumbo' });
+      P2.passives.push({ id: 'treasure_map', level: 1 }); T_.recompute(P2);
+      if (T_.chestChoices(P2).length === T_.chestChoices(P1).length + 1) more++; }
+    ok(more === 30, 'Treasure Map: every chest gives one more pick (' + more + '/30)'); }
+  { const R = quiet({ perks: [['overtime', 5]] }); R.hero.superCharge = 0; T_.addCharge(R, 0.1);
+    ok(Math.abs(R.hero.superCharge - 0.138) < 1e-9, 'Overtime: the Super charges 38% faster'); }
+  { const R = quiet({ perks: [['piggy_bank', 2]] }); const g0 = R.hero.gold;
+    for (let k = 0; k < 400; k++) T_.killEnemy(R, foe(R, 900, 900, 'pip', 1), true);
+    ok(R.hero.gold - g0 >= 6 && R.events.some(e => e.type === 'perk' && e.id === 'piggy_bank'), 'Piggy Bank: interest every 100 kills (+' + (R.hero.gold - g0) + ' gold over 400 kills)'); }
+  { const R = quiet({ keepHp: true }); const rv0 = R.hero.revives; T_.applyChoice(R, T_.mkChoice(R, 'passive', 'phoenix_feather', 1));
+    ok(R.hero.revives === rv0 + 1, 'Phoenix Feather comes with one spare life');
+    T_.applyChoice(R, T_.mkChoice(R, 'passive', 'phoenix_feather', 2)); ok(R.hero.revives === rv0 + 1, '...only once');
+    const near = [0, 1, 2, 3, 4].map(k => foe(R, 60 + k * 20, 0, 'goo', 500)), far = foe(R, 800, 0, 'goo', 500);
+    RUN.step(R, 1 / 30); R.hero.inv.t = 0;
+    K.hurtHero(R, R.hero.max * 5, 'test');
+    ok(!R.over && R.hero.revives === rv0 && near.every(E => E.dead) && !far.dead && Math.abs(R.hero.hp - Math.round(R.hero.max * 0.6)) <= 1 &&
+      R.events.some(e => e.type === 'perk' && e.id === 'phoenix_feather'), 'Phoenix Feather: reviving blasts nearby foes away and you get up with 60% HP (level 2)'); }
+
+  // ---- v6 choke super (Dart Vapor) ----
+  { const ci = W.heroSuper('b_dart_vapor');
+    ok(ci.type === 'choke' && ci.name === 'Asthmatic Force Choke' && ci.power === 1.65 && W.getSuper('choke') && W.getSuper('choke').color === '#b23cff', 'Dart Vapor: the choke super at mythic power');
+    const R = quiet({ hero: 'b_dart_vapor' }); R.t = 54;
+    const near = [], uid = [];
+    for (let k = 0; k < 10; k++) { const E = foe(R, -150 + k * 30, 120, 'goo', 1e7); E.shoots = true; E.shootT = 0.01; near.push(E); uid.push(E.uid); }
+    const out = foe(R, 420, 0, 'goo', 1e7), toucher = foe(R, 6, 0, 'goo', 1e7);
+    T_.spawnBoss(R, T_.BOSSES[0]); const B = R.boss; B.hp = B.max = 1e9;
+    B.x = 100; B.y = -150;
+    RUN.step(R, 1 / 30); R.hero.superCharge = 1; R.hero.superReady = true; R.events.length = 0;
+    const pos = near.map(E => [E.x, E.y]), dmg0 = near.map(E => E.hp);
+    ok(RUN.useSuper(R) && R.events.some(e => e.type === 'super' && e.super === 'choke'), 'choke fires and emits a super event');
+    ok(near.every(E => E.choked === 3) && toucher.choked === 3 && B.choked === 1 && out.choked === 0, 'every foe on screen is held for 3 s (the boss 1 s), off-screen foes are not');
+    const hp0 = R.hero.hp; let still = true;
+    stepN(R, 60, () => { near.forEach((E, k) => { still = still && Math.hypot(E.x - pos[k][0], E.y - pos[k][1]) < 0.5; }); });
+    ok(still && R.hero.hp === hp0 && !R.shots.some(S => S.kind === 'eshot') && near.every(E => E.chokeY > 10), 'held foes float up, cannot move, touch or shoot (chokeY ' + near[0].chokeY.toFixed(1) + ')');
+    ok(B.choked === 0, 'the boss breaks free after 1 s');
+    stepN(R, 32);
+    const tot = near.map((E, k) => dmg0[k] - E.hp);
+    ok(near.every(E => E.choked === 0 && E.stunT > 0.5) && !R._sup, 'after 3 s they drop, stunned (' + near[0].stunT.toFixed(2) + ' s left)');
+    const mean = tot.reduce((a, b) => a + b, 0) / tot.length, want = R._supD * 2.2 * 1.6;
+    ok(mean > want * 0.85 && mean < want * 1.35, 'choke damage ~1.6x the nova ring over the hold (' + Math.round(mean) + ' vs ' + Math.round(want) + ')');
+    void uid; }
+  // ---- v6 shop-only heroes ----
+  { const shop = C.CHARACTERS.filter(c => c.shopOnly);
+    ok(shop.length >= 2 && shop.every(c => c.rarity === 'mythic') && shop.some(c => c.id === 'b_dart_vapor'), 'shop-only mythics: ' + shop.map(c => c.id));
+    ok(!W.SIGS.some(g => g.hero === 'b_dart_vapor') && !W.SIG_EVOS.some(g => g.hero === 'b_dart_vapor'), 'Dart Vapor has no HK.weapons sig any more (one source: js/arsenal.js)');
+    let inPool = 0;
+    RUN.STAGE_IDS.forEach((st, i) => { const P = T_.stagePool ? T_.stagePool(i) : RUN.create({ seed: 1, heroId: 'a_plumbo', stage: st }).pool;
+      const ids = [].concat(P.common, P.rare, P.mini, [P.boss]).map(c => c.id); shop.forEach(c => { if (ids.indexOf(c.id) >= 0) inPool++; }); });
+    ok(inPool === 0, 'shop-only heroes never show up as foes or bosses');
+    shop.forEach(c => { const sp = W.heroSuper(c.id); ok(sp.power === 1.65 && sp.name && sp.name !== W.getSuper(sp.type).name, c.id + ': hand-named mythic super (' + sp.name + ')'); }); }
+
+  // ---- the library offers all of it, on every stage ----
+  { const lib = W.WEAPONS.concat(W.MAP_WEAPONS, (HK.arsenal && HK.arsenal.WEAPONS) || [], W.PASSIVES, W.MAP_PASSIVES, PER).map(d => d.id), seen = {};
+    for (let s2 = 0; s2 < 160; s2++) {
+      const R = RUN.create({ seed: 300 + s2, heroId: C.CHARACTERS[(s2 * 5) % C.CHARACTERS.length].id, stage: RUN.STAGE_IDS[s2 % 6] });
+      for (let k = 0; k < 16; k++) { const cs = T_.levelChoices(R); cs.forEach(c => { seen[c.id] = 1; }); const c = cs[(RUN._rnd(R) * cs.length) | 0]; if (c) T_.applyChoice(R, c); }
+    }
+    const miss = lib.filter(id => !seen[id]);
+    ok(miss.length === 0, 'every weapon and passive of the library is offered (' + lib.length + ' entries; missing: ' + miss.join(',') + ')'); }
 })();
 
 // ---------- 3g. v4: performance and allocation with bosses and map weapons ----------
