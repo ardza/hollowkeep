@@ -103,5 +103,16 @@ ok(jp && jp.isNew, 'jackpot hero is a new one (' + (jp && jp.name) + ')');
 M.state.tokens = 42; M.state.challenges['cul_de_sac.1'] = 1; M.save(); M.load();
 ok(M.tokens() === 42 && M.challengeDone('cul_de_sac.1'), 'tokens + challenges survive save/load');
 
+// ------------------------------------------------------------------ locker codes
+{
+  M.reset(); const g = M.state.gold;
+  ok(!M.redeemCode('NOPE123').ok && M.redeemCode('NOPE123').reason === 'invalid', 'unknown code rejected');
+  const r = M.redeemCode('  merry mayhem ');
+  ok(r.ok && r.gold === 9000 && M.state.gold === g + 9000, 'MERRYMAYHEM gives 9,000 gold (case and spaces ignored)');
+  ok(M.redeemCode('MERRYMAYHEM').reason === 'used' && M.state.gold === g + 9000, 'second use refused');
+  M.reset();
+  ok(M.redeemCode('MERRYMAYHEM').reason === 'used', 'still used after Reset account');
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nALL OK');
 process.exit(fails ? 1 : 0);

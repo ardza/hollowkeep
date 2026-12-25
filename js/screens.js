@@ -513,6 +513,15 @@
 .ms-oddrow.jp span{color:#ffd34d}
 .ms-tab{min-width:0}
 .ms-tab span{font-size:11px}
+.ms-code b{display:flex;align-items:center;gap:6px;font-size:16px}
+.ms-code b .ms-ico{width:22px;height:22px}
+.ms-code p{margin:4px 0 8px;font-size:13px;font-weight:700;color:#b9bfcc}
+.ms-coderow{display:flex;gap:8px}
+.ms-codein{flex:1;min-width:0;min-height:48px;border-radius:12px;border:3px solid #0b0d11;background:#12151c;color:#fff;font:inherit;font-size:16px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;padding:0 12px}
+.ms-codein:focus{outline:3px solid #ffd34d;outline-offset:1px}
+.ms-coderow .ms-btn{min-height:48px;padding:0 16px;white-space:nowrap}
+.ms-codemsg{min-height:20px;margin-top:8px;font-weight:900;font-size:14px}
+.ms-codemsg.good{color:#7ff08c}.ms-codemsg.bad{color:#ff8a7a}
 .ms-unltok{border-color:#b06cff!important;background:linear-gradient(90deg,#b06cff2a,#0000)!important}
 .ms-unltok em{color:#e6ccff!important}
 .ms-unlch{border-color:#ffcf3d!important;background:linear-gradient(90deg,#ffcf3d2a,#0000)!important}
@@ -1008,12 +1017,29 @@
         ${row('Time played', mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm')}
         ${row('Gold earned', fmt(st.goldEarned || 0))}
       </div>
+      <div class="ms-panel ms-code">
+        <b>${ICON.gift} Locker codes</b>
+        <p>Got a code? Each one works once.</p>
+        <form class="ms-coderow" data-codeform autocomplete="off">
+          <input class="ms-codein" data-code type="text" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="Enter code" aria-label="Locker code">
+          <button class="ms-btn yellow" type="submit">Redeem</button>
+        </form>
+        <div class="ms-codemsg" data-codemsg aria-live="polite"></div>
+      </div>
       <div class="ms-panel ms-danger">
         <b>Start over</b>
         <p>Wipes all heroes, gold, levels, upgrades, stages and missions on this device. You keep nothing. This can't be undone.</p>
         <button class="ms-btn red" data-reset>Reset account</button>
       </div>
       <p class="ms-setfoot">Mashup Mayhem: Survivors &middot; progress is saved on this device only</p>`, 'common');
+    const form = sh.el.querySelector('[data-codeform]'), cin = sh.el.querySelector('[data-code]'), cmsg = sh.el.querySelector('[data-codemsg]');
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const r = M().redeemCode ? M().redeemCode(cin.value) : { ok: false, reason: 'invalid' };
+      cmsg.className = 'ms-codemsg ' + (r.ok ? 'good' : 'bad');
+      cmsg.textContent = r.ok ? `Code accepted! +${fmt(r.gold)} gold` : r.reason === 'used' ? 'That code has already been used.' : r.reason === 'empty' ? 'Type a code first.' : r.reason === 'storage' ? 'Could not save on this device. Try again.' : "That code doesn't exist.";
+      if (r.ok) { cin.value = ''; cin.blur(); refreshGold(document); }
+    });
     const btn = sh.el.querySelector('[data-reset]');
     let armed = false, tmr = 0;
     btn.addEventListener('click', () => {

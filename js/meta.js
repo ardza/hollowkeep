@@ -502,6 +502,26 @@
   }
   const oddsOf = t => { const tot = t.reduce((a, o) => a + o.w, 0); return t.map(o => ({ id: o.id, label: o.label, pct: o.w / tot * 100, gold: o.gold || 0, shards: o.shards || 0, tickets: o.tickets || 0, hero: !!o.hero })); };
 
+  // ---------------------------------------------------------------- locker codes (Settings)
+  /* Codes are stored as hashes, not plain text. Redeemed codes are remembered under their own storage key,
+     which Reset account does not clear, so each code works once per device. */
+  const CODES_KEY = 'mashup.surv.codes';
+  const CODES = { 1622145300: { gold: 9000, label: '9,000 gold' } };
+  const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  function usedCodes() { try { const j = JSON.parse((root.localStorage && root.localStorage.getItem(CODES_KEY)) || '[]'); return Array.isArray(j) ? j : []; } catch (e) { return []; } }
+  function redeemCode(input) {
+    const c = normCode(input);
+    if (!c) return { ok: false, reason: 'empty' };
+    const h = hash('code|' + c), def = CODES[h];
+    if (!def) return { ok: false, reason: 'invalid' };
+    const used = usedCodes();
+    if (used.includes(h)) return { ok: false, reason: 'used' };
+    used.push(h);
+    try { if (root.localStorage) root.localStorage.setItem(CODES_KEY, JSON.stringify(used)); } catch (e) { return { ok: false, reason: 'storage' }; }
+    const s = st(); s.gold += def.gold || 0; save();
+    return { ok: true, gold: def.gold || 0, label: def.label, total: s.gold };
+  }
+
   // ---------------------------------------------------------------- state
   let S = null;
   function fresh() {
@@ -640,7 +660,7 @@
     summon, runOpts, recordRun, metaLevels, metaValues,
     CHALLENGES, challengeList, challengeCount, challengeDone, lockedGear,
     SLOT_COST, SCRATCH_COST, SLOT_SYMS, SCRATCH_SYMS, JACKPOT_ODDS, tokens, tokensForRun, freeSpinReady, spin, scratch,
-    slotOdds: () => oddsOf(SLOT_TABLE), scratchOdds: () => oddsOf(SCRATCH_TABLE)
+    slotOdds: () => oddsOf(SLOT_TABLE), scratchOdds: () => oddsOf(SCRATCH_TABLE), redeemCode
   };
   HK.meta = api;
   if (typeof module !== 'undefined') module.exports = api;

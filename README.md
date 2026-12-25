@@ -22,7 +22,7 @@ heroes: parodies (plumber brothers, speedy hedgehogs, space knights, cereal masc
   evolve a map weapon and more. The first challenge unlocks the stage's second map weapon.
 - The **Arcade** tab: spend **Prize Tokens** (earned in runs, plus one free spin a day) on the slot machine or scratch cards for gold,
   shards, tickets, or a small jackpot chance at a new hero. The exact odds are in the Arcade.
-- The gear button on the home screen opens **Settings**: your stats and a two-tap **Reset account**.
+- The gear button on the home screen opens **Settings**: your stats, **Locker codes** (each code works once per device, even after a reset) and a two-tap **Reset account**.
 - Clear a stage to unlock the next one. There are 6 stages, each harder than the last. Some goals award free heroes.
 
 ## Code
@@ -37,5 +37,5 @@ Plain HTML/CSS/JS, no build step, no external requests, no sound. Everything is 
 ## Tests
 - `node tests/survivor.test.js`: hundreds of bot runs on every stage. It checks every weapon and evolution works, runs always end,
   runs repeat exactly with the same seed, and win rates stay in range. It also checks every boss move can be dodged.
-- `node tests/meta.test.js`: challenges, Prize Tokens, and the arcade odds and payouts.
+- `node tests/meta.test.js`: challenges, Prize Tokens, the arcade odds and payouts, and locker codes.
 - `NODE_PATH=/opt/node-tools/node_modules node tests/perf/bench.js all`: frame-time and load benchmarks (needs Playwright).
