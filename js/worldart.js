@@ -3825,11 +3825,125 @@
     ctx.globalAlpha = ga * 0.8; ctx.lineWidth = 5; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 2.4; ctx.strokeStyle = BW; ctx.stroke();
   }
 
+  // ================================================================== LANDMARKS (v5 points of interest)
+  // Structures in the 64 box (base of the structure at y ~ 56), states: cache / cache_done, fountain / fountain_dry,
+  // vault / vault_done, relic / relic_done. Drawn in the world on a stage-tinted plaza with a claim ring and a name sign.
+  function crate(b, x, y, w, h) {
+    b.add(rr(x, y, w, h, 2), '#c98a4a', { sd: '#8a5428', so: 1.6 });
+    b.line(D`M${x + 3} ${y + 3}L${x + w - 3} ${y + h - 3}M${x + 3} ${y + h - 3}L${x + w - 3} ${y + 3}`, '#8a5428', 1.6);
+    b.add(rr(x, y, w, h, 2), 'none', { lw: 2.2 });
+  }
+  function chest(b, x, y, open) {
+    b.add(rr(x, y + 7, 26, 15, 2.5), '#b8692e', { sd: '#7a3e16', so: 1.6 });
+    b.add(rr(x - 1, y + 13, 28, 3.5, 1), '#ffd34d', { lw: 1.6 });
+    if (open) {
+      b.add(D`M${x} ${y + 7}L${x + 3} ${y - 4}H${x + 23}L${x + 26} ${y + 7}Z`, '#8a4a1e', { lw: 2 });
+      b.flat(rr(x + 3, y + 8, 20, 4, 1.5), '#2a1a10', { op: 0.85 });
+    } else {
+      b.add(D`M${x} ${y + 8}Q${x} ${y - 1} ${x + 13} ${y - 1}Q${x + 26} ${y - 1} ${x + 26} ${y + 8}Z`, '#c97a38', { sd: '#8a4a1e', so: 1.6 });
+      b.add(rr(x + 10, y + 6, 6, 8, 1.5), '#ffd34d', { lw: 1.6 });
+      shine(b, x + 6, y + 3, 4, 1.6, 0.5);
+    }
+  }
+  const POI_BUILD = {
+    cache: open => b => {
+      crate(b, 6, 34, 18, 20); crate(b, 40, 36, 18, 18); crate(b, 20, 40, 22, 16);
+      chest(b, 19, 18, open);
+      if (!open) { b.add(star(52, 16, 5, 2, 4), '#fffbe0', { lw: 1.4 }); b.add(star(12, 22, 3.6, 1.4, 4), '#fffbe0', { lw: 1.2 }); }
+    },
+    fountain: dry => b => {
+      b.add(ell(32, 46, 27, 11), '#b8bcc8', { sd: '#7d8294', so: 2 });
+      b.add(ell(32, 43, 22, 8), dry ? '#5c6070' : '#3bb6f0', { lw: 2 });
+      if (!dry) { b.flat(ell(26, 41, 8, 2.4), '#bff0ff', { op: 0.7 }); b.flat(ell(40, 45, 5, 1.6), '#bff0ff', { op: 0.6 }); }
+      b.add(rr(28, 20, 8, 24, 2), '#cfd3de', { sd: '#8d92a3', so: 1.4 });
+      b.add(ell(32, 20, 10, 4), '#cfd3de', { sd: '#8d92a3', so: 1.2 });
+      if (!dry) {
+        b.line(D`M30 18Q22 8 14 30M34 18Q42 8 50 30M32 17Q32 6 32 6`, '#7fdcff', 3.2);
+        b.line(D`M30 18Q22 8 14 30M34 18Q42 8 50 30`, '#e6faff', 1.2, { op: 0.9 });
+        b.add(circ(32, 7, 3), '#bff0ff', { lw: 1.4 });
+      }
+    },
+    vault: open => b => {
+      b.add(rr(10, 12, 44, 42, 5), '#8a93a6', { sd: '#5a6174', so: 2 });
+      b.add(rr(14, 16, 36, 34, 3), '#6c7489', { lw: 1.8 });
+      if (open) {
+        b.flat(rr(15, 17, 34, 32, 3), '#1a1d26');
+        b.add(D`M14 16L4 20V50L14 50Z`, '#a3abbd', { lw: 2 });
+        b.add(circ(9, 34, 3.4), '#ffd34d', { lw: 1.4 });
+        b.add(circ(26, 44, 5) + circ(36, 45, 5) + circ(31, 39, 5), '#ffd34d', { sd: '#d89a12', so: 1 });
+      } else {
+        b.add(circ(32, 33, 11), '#b8c0d0', { sd: '#7d869a', so: 1.6 });
+        b.add(circ(32, 33, 4), '#5a6174', { lw: 1.6 });
+        b.line(D`M32 22V27M32 39V44M21 33H26M38 33H43`, '#5a6174', 2);
+        b.add(rr(44, 28, 4, 10, 1.5), '#ffd34d', { lw: 1.4 });
+        b.add(circ(14, 56, 4.5) + circ(50, 56, 4.5), '#ffd34d', { sd: '#d89a12', so: 1 });
+      }
+    },
+    relic: taken => b => {
+      b.add(D`M14 56L18 40H46L50 56Z`, '#a99ac6', { sd: '#6e5e8e', so: 1.8 });
+      b.add(rr(16, 34, 32, 8, 2), '#c3b6dc', { sd: '#8676a8', so: 1.4 });
+      b.line(D`M22 47H42`, '#6e5e8e', 1.6, { op: 0.8 });
+      if (taken) { b.flat(ell(32, 34, 9, 2.6), '#3a2a5a', { op: 0.6 }); return; }
+      b.flat(circ(32, 18, 15), '#c58cff', { op: 0.28 });
+      b.add(D`M32 4L42 16L32 30L22 16Z`, '#b06cff', { sd: '#6a2ac0', so: 2 });
+      b.line(D`M22 16H42M32 4L28 16L32 30M32 4L36 16L32 30`, '#e3c6ff', 1.2, { op: 0.9 });
+      b.add(star(48, 8, 4.2, 1.6, 4), '#fffbe0', { lw: 1.2 }); b.add(star(15, 26, 3.4, 1.3, 4), '#fffbe0', { lw: 1.1 });
+    }
+  };
+  const POI_DEFS = {};
+  function poiKey(kind, done) { return kind + (done ? '_done' : ''); }
+  function poiDef(kind, done) {
+    const k = poiKey(kind, done);
+    if (!POI_DEFS[k]) { const f = (POI_BUILD[kind] || POI_BUILD.cache)(!!done); POI_DEFS[k] = new SDef(() => { const b = new Bld(); f(b); return b.s; }, 1.3); }
+    return POI_DEFS[k];
+  }
+  function poiSVG(kind, size, done) {
+    size = size || 40;
+    const b = new Bld(); (POI_BUILD[kind] || POI_BUILD.cache)(!!done)(b);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="-3 -3 70 70" overflow="visible"><g stroke-linejoin="round" stroke-linecap="round">${shapesSVG(b.s, 'hkp' + (++UID) + '_')}</g></svg>`;
+  }
+  const POI_COL = { cache: '#ffd34d', fountain: '#5fd0ff', vault: '#ffd34d', relic: '#c58cff' };
+  // P = an engine landmark (x, y, r, kind, name, claim 0..1, done, cdT). ctx is in world space. near = show the name sign.
+  function drawPoi(ctx, P, stageId, t, near, reduced) {
+    const pl = stagePal(stageId), x = P.x, y = P.y, r = P.r || 70;
+    const spent = P.kind === 'fountain' ? P.cdT > 0 : P.done;
+    const col = POI_COL[P.kind] || '#ffd34d';
+    ctx.save();
+    // plaza: a paved disc in the stage's edge colour with an inner ring
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.beginPath(); ctx.ellipse(x, y + 6, r + 10, (r + 10) * 0.62, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = pl.edge; ctx.beginPath(); ctx.ellipse(x, y, r + 8, (r + 8) * 0.6, 0, 0, TAU); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = OL; ctx.stroke();
+    ctx.fillStyle = mix(pl.edge, '#ffffff', 0.18); ctx.beginPath(); ctx.ellipse(x, y, r - 6, (r - 6) * 0.6, 0, 0, TAU); ctx.fill();
+    // claim ring (dashed when open, faint when spent)
+    ctx.lineWidth = 3; ctx.strokeStyle = spent ? 'rgba(0,0,0,0.25)' : rgba(col, 0.85);
+    if (!spent && !reduced) { ctx.setLineDash([10, 8]); ctx.lineDashOffset = -t * 18; }
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    if (P.claim > 0 && !spent) {
+      ctx.lineWidth = 7; ctx.strokeStyle = OL; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0, -Math.PI / 2, -Math.PI / 2 + TAU * P.claim); ctx.stroke();
+      ctx.lineWidth = 4.5; ctx.strokeStyle = col; ctx.stroke();
+    }
+    // glow under an unclaimed structure (steady when reduced motion is on)
+    if (!spent) { const a = reduced ? 0.3 : 0.22 + 0.12 * Math.sin(t * 3); ctx.fillStyle = rgba(col, a); ctx.beginPath(); ctx.ellipse(x, y - 4, r * 0.55, r * 0.33, 0, 0, TAU); ctx.fill(); }
+    ctx.restore();
+    const bob = spent || reduced || P.kind !== 'relic' ? 0 : Math.sin(t * 2.4) * 3;
+    drawDef(ctx, poiDef(P.kind, spent), x, y - 48 + bob, 96, 0);  // set back on the plaza so the hero stands in front of it
+    // fountain refill timer
+    if (P.kind === 'fountain' && P.cdT > 0) label(ctx, Math.ceil(P.cdT) + 's', x, y - 100, '#bfe9ff', 15);
+    if (near) label(ctx, P.name, x, y + r * 0.6 + 22, spent ? '#c8cbd6' : '#ffffff', 15);
+  }
+  function label(ctx, txt, x, y, fill, size) {
+    ctx.save();
+    ctx.font = '900 ' + size + 'px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = OL; ctx.strokeText(txt, x, y); ctx.fillStyle = fill; ctx.fillText(txt, x, y);
+    ctx.restore();
+  }
+
   const api = {
     drawGround, prewarm, clearCache, groundColor, groundStats,
     iconSVG, drawIcon, iconShapes, resolveIcon: resolve,
     drawShot, drawGem, drawPickup, drawFx, drawFxTop, setReduced, drawBoom, shotColor, drawFxSprite, drawGlow, FX_SPRITES: Object.keys(FXS),
     drawGlyph, glyphSVG, drawLanding, GLYPHS: GLYPH_IDS, glyphInfo: glyphOf,
+    drawPoi, poiSVG, poiDef, drawDef, POI_COL,
     CHUNK: CS, TILE: T
   };
   HK.worldart = api;

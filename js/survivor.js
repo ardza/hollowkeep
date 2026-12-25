@@ -27,8 +27,12 @@
      Level-ups offer a hero its own sig (never other heroes' sigs) next to the 15 generic weapons. At level 5 with the base's
      evolvesWith passive, a chest evolves it into 'sigevo_<heroId>' (w.id changes, w.base stays the sig id).
      color/glyph/glyph2 are the slot's look (from the weapon definition; glyph '' for generic weapons), copied onto every shot.
-     Map gear (v4): level-ups also offer the stage's own weapons and passive (HK.weapons.stageGear(R.stage)), never another
-     stage's. Map weapons evolve like any weapon (level 5 + evolvesWith passive -> chest). Map passives may raise two stats.
+     Upgrade library (v5): level-ups and chests draw from ONE library on every stage: the 15 generic weapons, the 12 former map
+     weapons (HK.weapons.MAP_WEAPONS) and all passives, plus the hero's own sig. They all evolve the same way (level 5 +
+     evolvesWith passive -> chest). Former map passives raise two stats. HK.weapons.stageGear is kept only for reference.
+   R.pois[] (v5 landmarks, see stagePois): { id, kind 'cache'|'fountain'|'vault'|'relic', name, x, y, r, claim 0..1, done, doneT,
+     cdT (fountain refill), uses }. Events: poiclaim{id,kind,name,x,y,again}, poiguard{id,name,x,y}, poiready{id,name,x,y}.
+     Result: pois (count claimed), poiIds, relic (bool).
    R.passives[]: { id, level }.   R.boss: the current boss/mini-boss E (null when none), E.name for the HP bar.
    E: id (char/token id), x, y, hp, max, r, size (draw height), speed, dmg, elite, boss, mini, final, tint, hurtT, slowT,
      stunT, knock (knockback timer), shoots, ev (event swarm), straight (>0 = stampede runner), frozen (> 0: frozen solid by a
@@ -171,7 +175,7 @@
    R.result (when over): { won, quit, time, kills, level, gold, heroId, stage, weapons:[{id,base,name,level,evo,dmg}], passives,
      supersUsed, piggies, piggyEscapes, comboBest, evolutions, minibossKills, superDmg, superKills, heroLevel,
      v4 (map challenges): dmgTaken (rounded), healed (rounded), bossFights: [{ id (boss char id), slot (0, 1 = mini-bosses,
-     2 = final), spawnT, killT (-1 if not killed) }] (one per boss that spawned, in order), mapPicks: [ids of map-only weapons
+     2 = final), spawnT, killT (-1 if not killed) }] (one per boss that spawned, in order), mapPicks: [ids of former map weapons
      and passives taken this run (each once)], mapEvolved: [ids of map evolutions obtained], noHitBest (longest stretch in
      seconds without taking damage, including the stretch running at the end), chests (chests opened) }. */
 (function (root) {
@@ -194,7 +198,8 @@
   // ---------------------------------------------------------------- stages, enemies, waves
   const STAGE_IDS = ['cul_de_sac', 'food_court', 'haunted_mall', 'space_dump', 'volcano_spa', 'retro_arcade'];
   // hp/dmg/rate multipliers per stage (stage 1 = index 0)
-  const STAGES = STAGE_IDS.map((id, i) => ({ id, index: i, hp: 1 + 0.12 * i + 0.016 * i * i, dmg: 1 + 0.08 * i, rate: 1 + 0.03 * i, speed: 1 + 0.015 * i }));
+  // v5: the last stage is 6% tougher (the shared upgrade library made it a little easier)
+  const STAGES = STAGE_IDS.map((id, i) => ({ id, index: i, hp: (1 + 0.12 * i + 0.016 * i * i) * (i === 5 ? 1.06 : 1), dmg: (1 + 0.08 * i) * (i === 5 ? 1.03 : 1), rate: 1 + 0.03 * i, speed: 1 + 0.015 * i }));
 
   // fodder tokens (survivor scale). xp = gem value.
   const FODDER = {
@@ -357,6 +362,42 @@
 
   // ---------------------------------------------------------------- create
   const META_PER = { might: 0.05, maxhp: 10, speed: 0.04, magnet: 0.15, luck: 0.05, growth: 0.05, revive: 1 };
+  // ---------------------------------------------------------------- landmarks (v5): fixed points of interest on every map
+  /* Each stage has 5 landmarks at fixed spots (same every run, so players learn the map), 600-1750 px from the start.
+     Stand inside one (r = POI_R) for POI_CLAIM seconds to claim it; stepping out lets the progress drain.
+       cache    : drops a chest (evolution / upgrades) and a few coins
+       fountain : heals 50% max HP and gives 2 s of shield; refills every POI_FOUNTAIN_CD seconds (reusable)
+       vault    : a burst of coins (POI_VAULT_COINS x POI_VAULT_COIN gold) and pulls in every gem on the map
+       relic    : guarded (POI_GUARDS elites spawn when you get within POI_GUARD_R); +12% damage and +15 max HP for the run
+     names: [cache, fountain, vault, relic, cache2] per stage. */
+  const POI_R = 70, POI_CLAIM = 1.2, POI_FOUNTAIN_CD = 60, POI_VAULT_COINS = 12, POI_VAULT_COIN = 5, POI_GUARDS = 4, POI_GUARD_R = 380;
+  const POI_KINDS = ['cache', 'fountain', 'vault', 'relic', 'cache'];
+  const POI_DIST = [600, 850, 1100, 1400, 1750];
+  const POI_NAMES = {
+    cul_de_sac:   ['Garage Sale Stash', 'Birdbath Fountain', "Porch Piggy Bank", 'The Golden Garden Gnome', 'Lost Mail Truck'],
+    food_court:   ['Lost & Found Bin', 'Soda Fountain', 'Tip Jar of Destiny', 'The Eternal Breadstick', 'Forgotten Food Cart'],
+    haunted_mall: ['Abandoned Kiosk', 'Wishing Well', 'Cursed Cash Register', "The Mannequin's Monocle", 'Clearance Bin'],
+    space_dump:   ['Crashed Cargo Pod', 'Coolant Spring', 'Asteroid Piggy Bank', 'The Alien Rubber Duck', 'Junked Satellite'],
+    volcano_spa:  ['Towel Hut', 'Hot Spring', 'Lava Lamp Safe', 'The Obsidian Idol', 'Robe Rack Stash'],
+    retro_arcade: ['Prize Counter Crate', 'Fizzy Fountain', 'Token Vault', 'The Golden Joystick', 'High-Score Cabinet']
+  };
+  const POI_DESC = { cache: 'A chest and some coins', fountain: 'Heals 50% HP; refills every minute', vault: 'A pile of coins; pulls in every gem',
+    relic: 'Guarded. +12% damage and +15 max HP for the run' };
+  const poiCache = {};
+  function stagePois(stage) {
+    const sid = typeof stage === 'number' ? STAGE_IDS[stage] : stage;
+    if (poiCache[sid]) return poiCache[sid];
+    const names = POI_NAMES[sid] || POI_NAMES.cul_de_sac, h0 = hash('poi|' + sid), a0 = (h0 % 6283) / 1000;
+    // spread around the start: 5 sectors, a stage-fixed rotation and order, a little jitter
+    const order = [0, 1, 2, 3, 4].sort((a, b) => hash(sid + '|o' + a) - hash(sid + '|o' + b));
+    const out = POI_KINDS.map((kind, i) => {
+      const j = hash(sid + '|j' + i), sector = order[i];
+      const ang = a0 + sector * TAU / 5 + ((j % 1000) / 1000 - 0.5) * 0.6, d = POI_DIST[i] * (0.92 + ((j >>> 10) % 1000) / 6250);
+      return { id: sid + '.' + (i + 1), i, kind, name: names[i], desc: POI_DESC[kind], x: Math.round(Math.cos(ang) * d), y: Math.round(Math.sin(ang) * d) };
+    });
+    poiCache[sid] = out;
+    return out;
+  }
   const STATS = ['might', 'haste', 'area', 'speed', 'maxhp', 'regen', 'magnet', 'armor', 'luck', 'growth', 'amount', 'duration', 'revive'];
 
   function create(opts) {
@@ -387,8 +428,9 @@
       pending: null, choices: [], levelQueue: 0, chestQueue: 0, boss: null, wave: 0, eventText: null,
       stats: { kills: 0, dmgByWeapon: {}, timeAlive: 0, dmgTaken: 0, healed: 0, picks: {}, bossKills: [], evolutions: 0, minibossKills: 0, superKills: 0,
         piggySpawns: 0, piggies: 0, piggyEscapes: 0, superFirst: -1,
-        bossFights: [], mapPicks: [], mapEvolved: [], noHitBest: 0, chests: 0 }, result: null,
+        bossFights: [], mapPicks: [], mapEvolved: [], noHitBest: 0, chests: 0, pois: [] }, result: null,
       locked: {},
+      pois: stagePois(STAGE_IDS[sIdx]).map(d => ({ id: d.id, i: d.i, kind: d.kind, name: d.name, x: d.x, y: d.y, r: POI_R, claim: 0, done: false, doneT: -1, cdT: 0, guarded: d.kind !== 'relic', uses: 0 })),
       view: { w: 420, h: 760 },
       // internals
       _uid: 1, _spawnAcc: 3, _bossIdx: 0, _evIdx: 0, _warned: 0, _finalSpawned: false, _finalDead: false, _mergeT: 0,
@@ -763,14 +805,56 @@
     if (key === 'rare') {
       if (!P.rare.length) key = 'bot';
       else {
-        const c = P.rare[(rnd(R) * P.rare.length) | 0];
-        const E = makeEnemy(R, c.id, _pt.x, _pt.y, R.t / 60);
-        E.elite = true; E.hp = E.max = (190 + c.hp * 0.06) * hpScale(R.t / 60) * (1 + (R.S.hp - 1) * stageRamp(R.t / 60)); E.speed *= 0.85; E.dmg *= 2;
-        E.size = 62; E.r = E.size / 3; E.xp = 20; E.tint = '#ffd23f';
-        return E;
+        return makeElite(R, P.rare[(rnd(R) * P.rare.length) | 0], _pt.x, _pt.y);
       }
     }
     return makeEnemy(R, key, _pt.x, _pt.y, R.t / 60);
+  }
+  function makeElite(R, c, x, y) {
+    const E = makeEnemy(R, c.id, x, y, R.t / 60);
+    E.elite = true; E.hp = E.max = (190 + c.hp * 0.06) * hpScale(R.t / 60) * (1 + (R.S.hp - 1) * stageRamp(R.t / 60)); E.speed *= 0.85; E.dmg *= 2;
+    E.size = 62; E.r = E.size / 3; E.xp = 20; E.tint = '#ffd23f';
+    return E;
+  }
+  // ---------------------------------------------------------------- landmarks
+  function claimPoi(R, P) {
+    const H = R.hero;
+    P.uses++;
+    if (!P.done) { P.done = true; P.doneT = Math.round(R.t * 10) / 10; R.stats.pois.push(P.id); }
+    switch (P.kind) {
+      case 'cache':
+        addPickup(R, 'chest', P.x, P.y - 10);
+        for (let i = 0; i < 6; i++) addPickup(R, 'coin', P.x + Math.cos(i) * 40, P.y + Math.sin(i) * 40, 2, true);
+        break;
+      case 'fountain':
+        healHero(R, H.max * 0.5); H.shieldT = Math.max(H.shieldT, 2); P.cdT = POI_FOUNTAIN_CD;
+        break;
+      case 'vault':
+        for (let i = 0; i < POI_VAULT_COINS; i++) { const a = i / POI_VAULT_COINS * TAU; addPickup(R, 'coin', P.x + Math.cos(a) * 46, P.y + Math.sin(a) * 46, POI_VAULT_COIN, true); }
+        for (let i = 0; i < R.gems.length; i++) R.gems[i].fly = 1;
+        break;
+      case 'relic':
+        R.base.might += 0.12; R.base.maxhp += 15; recompute(R);
+        break;
+    }
+    ev(R, { type: 'poiclaim', id: P.id, kind: P.kind, name: P.name, x: P.x, y: P.y, again: P.uses > 1 }, 1);
+  }
+  function updatePois(R, dt) {
+    const H = R.hero, L = R.pois;
+    for (let i = 0; i < L.length; i++) {
+      const P = L[i];
+      if (P.cdT > 0) { P.cdT -= dt; if (P.cdT <= 0) { P.cdT = 0; ev(R, { type: 'poiready', id: P.id, name: P.name, x: P.x, y: P.y }, 1); } }
+      const dx = H.x - P.x, dy = H.y - P.y, d2 = dx * dx + dy * dy;
+      if (!P.guarded && d2 < POI_GUARD_R * POI_GUARD_R) {
+        P.guarded = true;
+        const pool = R.pool.rare;
+        if (pool.length) for (let k = 0; k < POI_GUARDS; k++) { const a = k / POI_GUARDS * TAU + 0.4; makeElite(R, pool[(rnd(R) * pool.length) | 0], P.x + Math.cos(a) * 110, P.y + Math.sin(a) * 110); }
+        ev(R, { type: 'poiguard', id: P.id, name: P.name, x: P.x, y: P.y }, 1);
+      }
+      const open = P.kind === 'fountain' ? P.cdT <= 0 : !P.done;
+      if (open && d2 < P.r * P.r) { P.claim += dt / POI_CLAIM; if (P.claim >= 1) { P.claim = 0; claimPoi(R, P); } }
+      else if (P.claim > 0) P.claim = Math.max(0, P.claim - dt / POI_CLAIM);
+    }
   }
   function eventEnemy(R, id, x, y, m) {
     const E = newEnemy(R), S = R.S, rp = stageRamp(m), hs = hpScale(m) * (1 + (S.hp - 1) * rp), ds = dmgScale(m) * (1 + (S.dmg - 1) * rp);
@@ -2447,6 +2531,8 @@
     const d = WD().get(id);
     return { type, id, level, name: d ? d.name : id, desc: type === 'evolve' ? d.desc : WD().levelText(id, level), icon: d ? d.icon : id, isNew: level === 1 && type !== 'evolve', kind: d && d.kind };
   }
+  // per-entry weight of a brand-new pick, scaled so the bigger library does not drown out upgrades of what you own
+  const NEW_W_LIB = 0.75, NEW_P_LIB = 0.8;
   function evolvable(R) {
     const out = [];
     R.weapons.forEach(w => {
@@ -2467,14 +2553,12 @@
     const addW = d => {
       const l = wl(d.id), evoed = sim.evo[d.id];
       if (evoed || lk[d.id]) return;
-      // map weapons (v4) are a little likelier to show up as a new pick, so players meet them
       if (l > 0 && l < 5) out.push({ cat: 'up', type: 'weapon', id: d.id, level: l + 1, wt: 3 + l * 0.4 });
-      else if (l === 0 && nW < WP.MAX_WEAPONS) out.push({ cat: 'new', type: 'weapon', id: d.id, level: 1, wt: (nW < 3 ? 2.2 : 1.2) * (d.map ? 1.2 : 1) });
+      else if (l === 0 && nW < WP.MAX_WEAPONS) out.push({ cat: 'new', type: 'weapon', id: d.id, level: 1, wt: (nW < 3 ? 2.2 : 1.2) * NEW_W_LIB });
     };
+    // v5: one shared upgrade library on every map: the generic weapons plus the former map weapons
     WP.WEAPONS.forEach(addW);
-    // this stage's own map weapons and passive (never another stage's)
-    const gear = WP.stageGear(R.stage);
-    for (let i = 0; i < gear.weapons.length; i++) addW(WP.get(gear.weapons[i]));
+    WP.MAP_WEAPONS.forEach(addW);
     // the hero's own signature weapon: offered to this hero only (other heroes' sigs never appear)
     const sig = WP.sigOf(R.heroId);
     if (sig) addW(sig);
@@ -2483,10 +2567,10 @@
       const l = pl(d.id);
       const pair = wantPassive[d.id] ? 1.5 + luck * 3 : 0;
       if (l > 0 && l < 5) out.push({ cat: 'up', type: 'passive', id: d.id, level: l + 1, wt: 1.6 + pair });
-      else if (l === 0 && nP < WP.MAX_PASSIVES) out.push({ cat: 'new', type: 'passive', id: d.id, level: 1, wt: (0.9 + pair) * (d.map ? 1.2 : 1) });
+      else if (l === 0 && nP < WP.MAX_PASSIVES) out.push({ cat: 'new', type: 'passive', id: d.id, level: 1, wt: (0.9 + pair) * NEW_P_LIB });
     };
     WP.PASSIVES.forEach(addP);
-    for (let i = 0; i < gear.passives.length; i++) addP(WP.get(gear.passives[i]));
+    WP.MAP_PASSIVES.forEach(addP);
     return out;
   }
   function pickW(R, list, filter) {
@@ -2611,6 +2695,7 @@
     addCharge(R, dt / CHARGE_T);
     if (R.combo > 0 && R.t - R.comboAt > COMBO_GAP) { ev(R, { type: 'comboEnd', n: R.combo }, 1); R.combo = 0; R._comboIdx = 0; }
     director(R, dt);
+    updatePois(R, dt);
     gridBuild(R);
     if (R._sup) updateSuper(R, dt);
     updateEnemies(R, dt);
@@ -2656,7 +2741,8 @@
       evolutions: R.stats.evolutions, minibossKills: R.stats.minibossKills, superDmg: Math.round(R._supW.dmgDealt), superKills: R.stats.superKills, heroLevel: R.heroLevel,
       dmgTaken: Math.round(R.stats.dmgTaken), healed: Math.round(R.stats.healed), bossFights: R.stats.bossFights.map(b => Object.assign({}, b)),
       mapPicks: R.stats.mapPicks.slice(), mapEvolved: R.stats.mapEvolved.slice(),
-      noHitBest: Math.round(Math.max(R.stats.noHitBest, R.t - R._hitAt) * 10) / 10, chests: R.stats.chests
+      noHitBest: Math.round(Math.max(R.stats.noHitBest, R.t - R._hitAt) * 10) / 10, chests: R.stats.chests,
+      pois: R.stats.pois.length, poiIds: R.stats.pois.slice(), relic: R.pois.some(P => P.kind === 'relic' && P.done)
     };
     R._sup = null; R.hero.dashing = false;
     ev(R, { type: 'over', won: R.won }, 1);
@@ -2666,10 +2752,10 @@
   const api = {
     create, step, setMove, setView, choose, giveUp, useSuper,
     xpFor, STAGES, STAGE_IDS, WAVES, EVENTS, BOSSES, FODDER, RUN_LEN,
-    BOSS_KITS, BOSS_MOVES, zoneDepth,
+    BOSS_KITS, BOSS_MOVES, zoneDepth, stagePois, POI_R, POI_CLAIM,
     stagePool, nearest: (R, x, y, r) => { gridBuild(R); return nearest(R, x, y, r, -1); },
     _rnd: rnd,
-    _test: { addWeapon, spawnOne, makeEnemy, applyChoice, mkChoice, newShot, recompute, evolvable, spawnPiggy, superDmg, killCharge, addCharge, killEnemy,
+    _test: { claimPoi, updatePois, makeElite, addWeapon, spawnOne, makeEnemy, applyChoice, mkChoice, newShot, recompute, evolvable, spawnPiggy, superDmg, killCharge, addCharge, killEnemy,
       candidates, simState, chestChoices, levelChoices, spawnBoss, forceMove, BOSSES, hitEnemy }
   };
   HK.run = api;

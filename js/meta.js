@@ -309,11 +309,10 @@
   }
   const milestoneDone = id => !!st().milestones[id];
 
-  // ---------------------------------------------------------------- map challenges (Vampire-Survivors-style secrets per stage)
-  /* Each stage has 6 challenges. A challenge is checked once a run on its stage ends, and pays out once.
-     test(rv) gets the run summary built in recordRun. Rewards:
-       { gold:n } | { tickets:n } | { hero:id } (recruit: new hero, or shards+gold if owned) | { gear:1 } (unlocks the stage's 2nd map-only weapon).
-     Boss heroes are the stage's fixed bosses (see HK.run.stagePool; a test checks they match). */
+  // ---------------------------------------------------------------- map challenges + landmarks
+  /* Each stage has 6 challenges, checked once a run on that stage ends; each pays out once. Rewards are only { gold:n } or
+     { tickets:n } (no hero recruits, no gear unlocks). Landmarks (HK.run.stagePois) are the stage's 5 fixed points of interest;
+     the save remembers every landmark you have ever claimed (S.pois[stageId] = [ids]) so the stage sheet can list them. */
   const CH_STAGE = [
     { id: 'cul_de_sac',   bosses: ['b_minnowtaur', 'a_speedhog', 'b_fairy_godmum'] },
     { id: 'food_court',   bosses: ['a_subpar_zero', 'b_robocopier', 'a_gokoo'] },
@@ -323,77 +322,70 @@
     { id: 'retro_arcade', bosses: ['b_medusa', 'b_spook_sweepers', 'b_doc_flux'] }
   ];
   const bossFast = (slot, sec) => rv => (rv.bossFights || []).some(b => b.slot === slot && b.killT >= 0 && b.killT - b.spawnT <= sec);
-  // [stage index]: [name, text, test, reward]  (text may use {b0} {b1} {b2} for boss names)
+  const poisAtLeast = n => rv => rv.pois >= n;
+  // [stage index]: [name, text, test, reward]  ({b0} {b1} {b2} = boss names, {relic} = the stage relic's name)
   const CH_DEF = [
-    [['Block Party', 'Survive 4:00.', rv => rv.time >= 240, { gear: 1 }],
+    [['Nosy Neighbour', 'Claim 3 landmarks in one run.', poisAtLeast(3), { gold: 200 }],
+     ['Gnome Is Where the Heart Is', 'Claim {relic}.', rv => rv.relic, { tickets: 1 }],
+     ['Take the Bull by the Horns', 'Defeat {b0} within 40 seconds of it appearing.', bossFast(0, 40), { gold: 250 }],
      ['Mow Them Down', 'Defeat 5,000 enemies in one run.', rv => rv.kills >= 5000, { gold: 250 }],
-     ['Take the Bull by the Horns', 'Defeat {b0} within 40 seconds of it appearing.', bossFast(0, 40), { hero: 0 }],
-     ['Slow Your Roll', 'Defeat {b1} within 40 seconds of it appearing.', bossFast(1, 40), { hero: 1 }],
-     ['Happily Ever After', 'Clear the stage taking 250 damage or less.', rv => rv.won && rv.dmgTaken <= 250, { hero: 2 }],
-     ['Curb Appeal', 'Evolve a map-only weapon.', rv => rv.mapEvolved.length > 0, { tickets: 1 }]],
-    [['Grand Opening', 'Survive 4:00.', rv => rv.time >= 240, { gear: 1 }],
+     ['Happily Ever After', 'Clear the stage taking 250 damage or less.', rv => rv.won && rv.dmgTaken <= 250, { tickets: 2 }],
+     ['Block Party', 'Claim all 5 landmarks in one run.', poisAtLeast(5), { tickets: 1, gold: 200 }]],
+    [['Window Shopping', 'Claim 3 landmarks in one run.', poisAtLeast(3), { gold: 250 }],
+     ['Carb Loading', 'Claim {relic}.', rv => rv.relic, { tickets: 1 }],
+     ['Brain Freeze', 'Defeat {b0} within 45 seconds of it appearing.', bossFast(0, 45), { gold: 300 }],
      ['Combo Meal', 'Reach a 150 kill combo.', rv => rv.comboBest >= 150, { gold: 300 }],
-     ['Brain Freeze', 'Defeat {b0} within 45 seconds of it appearing.', bossFast(0, 45), { hero: 0 }],
-     ['Paper Jam', 'Defeat {b1} within 45 seconds of it appearing.', bossFast(1, 45), { hero: 1 }],
-     ['Inside Voice', 'Clear the stage without using your Super.', rv => rv.won && rv.supersUsed === 0, { hero: 2 }],
-     ['Secret Menu', 'Evolve a map-only weapon.', rv => rv.mapEvolved.length > 0, { tickets: 1 }]],
-    [['After Hours', 'Survive 4:00.', rv => rv.time >= 240, { gear: 1 }],
+     ['Inside Voice', 'Clear the stage without using your Super.', rv => rv.won && rv.supersUsed === 0, { tickets: 2 }],
+     ['Grand Tour', 'Claim all 5 landmarks in one run.', poisAtLeast(5), { tickets: 1, gold: 250 }]],
+    [['Mall Walker', 'Claim 3 landmarks in one run.', poisAtLeast(3), { gold: 300 }],
+     ['Monocle Mystery', 'Claim {relic}.', rv => rv.relic, { tickets: 1 }],
+     ['Bigger Boat', 'Defeat {b0} within 45 seconds of it appearing.', bossFast(0, 45), { gold: 350 }],
      ['Ghost Mode', 'Go 60 seconds without getting hit.', rv => rv.noHitBest >= 60, { gold: 350 }],
-     ['Bigger Boat', 'Defeat {b0} within 45 seconds of it appearing.', bossFast(0, 45), { hero: 0 }],
-     ['Royal Pain', 'Defeat {b1} within 50 seconds of it appearing.', bossFast(1, 50), { hero: 1 }],
-     ['Underdog', 'Clear the stage with a Common hero.', rv => rv.won && rv.rarity === 0, { hero: 2 }],
-     ['Clearance Rack', 'Evolve a map-only weapon.', rv => rv.mapEvolved.length > 0, { tickets: 1 }]],
-    [['Liftoff', 'Survive 4:00.', rv => rv.time >= 240, { gear: 1 }],
+     ['Underdog', 'Clear the stage with a Common hero.', rv => rv.won && rv.rarity === 0, { tickets: 2 }],
+     ['After Hours Tour', 'Claim all 5 landmarks in one run.', poisAtLeast(5), { tickets: 1, gold: 300 }]],
+    [['Space Junkie', 'Claim 3 landmarks in one run.', poisAtLeast(3), { gold: 350 }],
+     ['Rubber Duck Debugging', 'Claim {relic}.', rv => rv.relic, { tickets: 1 }],
+     ['Shell Shocked', 'Defeat {b0} within 50 seconds of it appearing.', bossFast(0, 50), { gold: 400 }],
      ['Recycling Day', 'Defeat 7,000 enemies in one run.', rv => rv.kills >= 7000, { gold: 400 }],
-     ['Shell Shocked', 'Defeat {b0} within 50 seconds of it appearing.', bossFast(0, 50), { hero: 0 }],
-     ['Captain Obvious', 'Defeat {b1} within 50 seconds of it appearing.', bossFast(1, 50), { hero: 1 }],
-     ['One-Winged Wonder', 'Clear the stage taking 400 damage or less.', rv => rv.won && rv.dmgTaken <= 400, { hero: 2 }],
-     ['Space Salvage', 'Evolve a map-only weapon.', rv => rv.mapEvolved.length > 0, { tickets: 2 }]],
-    [['Check-In', 'Survive 4:00.', rv => rv.time >= 240, { gear: 1 }],
+     ['One-Winged Wonder', 'Clear the stage taking 400 damage or less.', rv => rv.won && rv.dmgTaken <= 400, { tickets: 2 }],
+     ['Grand Salvage', 'Claim all 5 landmarks in one run.', poisAtLeast(5), { tickets: 2 }]],
+    [['Spa Day', 'Claim 3 landmarks in one run.', poisAtLeast(3), { gold: 400 }],
+     ['Idol Hands', 'Claim {relic}.', rv => rv.relic, { tickets: 1 }],
+     ['Hide and Seek', 'Defeat {b0} within 55 seconds of it appearing.', bossFast(0, 55), { gold: 450 }],
      ['Treat Yourself', 'Open 3 chests in one run.', rv => rv.chests >= 3, { gold: 450 }],
-     ['Hide and Seek', 'Defeat {b0} within 55 seconds of it appearing.', bossFast(0, 55), { hero: 0 }],
-     ['Anger Management', 'Defeat {b1} within 55 seconds of it appearing.', bossFast(1, 55), { hero: 1 }],
-     ['Patience, Young One', 'Clear the stage without using your Super.', rv => rv.won && rv.supersUsed === 0, { hero: 2 }],
-     ['Deep Tissue', 'Evolve a map-only weapon.', rv => rv.mapEvolved.length > 0, { tickets: 2 }]],
-    [['Insert Coin', 'Survive 4:00.', rv => rv.time >= 240, { gear: 1 }],
+     ['Patience, Young One', 'Clear the stage without using your Super.', rv => rv.won && rv.supersUsed === 0, { tickets: 2 }],
+     ['Full Treatment', 'Claim all 5 landmarks in one run.', poisAtLeast(5), { tickets: 2 }]],
+    [['Arcade Rat', 'Claim 3 landmarks in one run.', poisAtLeast(3), { gold: 450 }],
+     ['Joystick Jockey', 'Claim {relic}.', rv => rv.relic, { tickets: 1 }],
+     ['Stone Cold', 'Defeat {b0} within 60 seconds of it appearing.', bossFast(0, 60), { gold: 500 }],
      ['High Score', 'Reach level 40.', rv => rv.level >= 40, { gold: 500 }],
-     ['Stone Cold', 'Defeat {b0} within 60 seconds of it appearing.', bossFast(0, 60), { hero: 0 }],
-     ['Who You Gonna Call', 'Defeat {b1} within 60 seconds of it appearing.', bossFast(1, 60), { hero: 1 }],
-     ['Great Scott', 'Clear the stage taking 600 damage or less.', rv => rv.won && rv.dmgTaken <= 600, { hero: 2 }],
-     ['Final Boss Music', 'Evolve a map-only weapon.', rv => rv.mapEvolved.length > 0, { tickets: 3 }]]
+     ['Great Scott', 'Clear the stage taking 600 damage or less.', rv => rv.won && rv.dmgTaken <= 600, { tickets: 3 }],
+     ['Completionist', 'Claim all 5 landmarks in one run.', poisAtLeast(5), { tickets: 3 }]]
   ];
-  function stageGearIds(stageId) {
-    try { const w = HK.weapons; const g = w && w.stageGear && w.stageGear(stageId); return g || { weapons: [], passives: [] }; } catch (e) { return { weapons: [], passives: [] }; }
-  }
+  const stagePois = stageId => { try { return (HK.run && HK.run.stagePois) ? HK.run.stagePois(stageId) : []; } catch (e) { return []; } };
   const CHALLENGES = [];
   CH_DEF.forEach((list, si) => list.forEach(([name, text, test, reward], k) => {
     const cs = CH_STAGE[si], rw = Object.assign({}, reward);
-    if (rw.hero != null) rw.hero = cs.bosses[rw.hero];
     CHALLENGES.push({ id: cs.id + '.' + (k + 1), stage: cs.id, stageIndex: si, name, test, reward: rw,
-      get text() { return text.replace(/\{b(\d)\}/g, (m, d) => { const c = byId(cs.bosses[+d]); return c ? c.name : 'the boss'; }); } });
+      get text() {
+        return text.replace(/\{b(\d)\}/g, (m, d) => { const c = byId(cs.bosses[+d]); return c ? c.name : 'the boss'; })
+          .replace('{relic}', () => { const r = stagePois(cs.id).find(p => p.kind === 'relic'); return r ? r.name : 'the relic'; });
+      } });
   }));
   const challengeDone = id => !!st().challenges[id];
   function rewardText(rw) {
-    if (rw.gold) return rw.gold + ' gold';
-    if (rw.tickets) return rw.tickets + ' summon ticket' + (rw.tickets > 1 ? 's' : '');
-    if (rw.hero) { const c = byId(rw.hero); return 'Recruit ' + (c ? c.name : 'a hero'); }
-    if (rw.gear) return 'Unlock a map-only weapon';
-    return '';
+    const bits = [];
+    if (rw.tickets) bits.push(rw.tickets + ' summon ticket' + (rw.tickets > 1 ? 's' : ''));
+    if (rw.gold) bits.push(rw.gold + ' gold');
+    return bits.join(' + ');
   }
   function challengeList(stageIndex) {
-    return CHALLENGES.filter(c => c.stageIndex === stageIndex).map(c => {
-      const o = { id: c.id, name: c.name, text: c.text, reward: c.reward, rewardText: rewardText(c.reward), done: challengeDone(c.id) };
-      if (c.reward.gear) { const g = stageGearIds(c.stage).weapons[1]; if (g) o.gearId = g; }
-      return o;
-    });
+    return CHALLENGES.filter(c => c.stageIndex === stageIndex).map(c => ({ id: c.id, name: c.name, text: c.text, reward: c.reward, rewardText: rewardText(c.reward), done: challengeDone(c.id) }));
   }
   const challengeCount = i => challengeList(i).filter(c => c.done).length;
-  // ids that stay out of level-ups until their challenge is done
-  function lockedGear(stageId) {
-    const out = [];
-    CHALLENGES.forEach(c => { if (c.stage === stageId && c.reward.gear && !challengeDone(c.id)) { const g = stageGearIds(stageId).weapons[1]; if (g) out.push(g); } });
-    return out;
-  }
+  // landmarks ever claimed on a stage, and the stage's landmark list with found flags
+  const poisFound = stageId => (st().pois[stageId] || []).slice();
+  const landmarkList = stageId => { const f = st().pois[stageId] || []; return stagePois(stageId).map(p => Object.assign({}, p, { found: f.includes(p.id) })); };
   function checkChallenges(stageId, rv) {
     const got = [];
     CHALLENGES.forEach(c => {
@@ -401,12 +393,10 @@
       let ok = false; try { ok = !!c.test(rv); } catch (e) { ok = false; }
       if (!ok) return;
       S.challenges[c.id] = 1;
-      const rw = c.reward, o = { id: c.id, name: c.name, text: c.text, rewardText: rewardText(rw), reward: rw };
+      const rw = c.reward;
       if (rw.gold) S.gold += rw.gold;
       if (rw.tickets) S.tickets = Math.min(99, S.tickets + rw.tickets);
-      if (rw.hero) o.hero = grant(rw.hero);
-      if (rw.gear) { const g = stageGearIds(stageId).weapons[1]; if (g) o.gearId = g; }
-      got.push(o);
+      got.push({ id: c.id, name: c.name, text: c.text, rewardText: rewardText(rw), reward: rw });
     });
     return got;
   }
@@ -530,7 +520,7 @@
     return { v: 1, gold: 150, gems: 0, unlocked: sts.slice(), hero: sts[0] || (heroes()[0] || {}).id, stage: 0, sel: 0, best: {}, cleared: [],
       upgrades: { might: 0, maxhp: 0, speed: 0, magnet: 0, luck: 0, growth: 0, revive: 0 }, milestones: {}, seen: {},
       // v2 fields (added to old saves with these defaults; the save key and v stay the same so nothing is wiped)
-      levels: {}, shards: {}, tickets: 0, missions: null, challenges: {}, tokens: START_TOKENS, freeSpin: '',
+      levels: {}, shards: {}, tickets: 0, missions: null, challenges: {}, tokens: START_TOKENS, freeSpin: '', pois: {},
       stats: { runs: 0, wins: 0, kills: 0, bestLevel: 0, timePlayed: 0, summons: 0, goldEarned: 0, goldSpent: 0,
         bestCombo: 0, supersUsed: 0, piggies: 0, minibossKills: 0, evolutions: 0, missions: 0, heroLevelUps: 0 } };
   }
@@ -558,6 +548,7 @@
     s.tokens = j.tokens == null ? START_TOKENS : clamp(Math.floor(+j.tokens || 0), 0, 999);
     s.freeSpin = typeof j.freeSpin === 'string' ? j.freeSpin : '';
     s.challenges = {}; Object.keys(obj(j.challenges)).forEach(id => { if (CHALLENGES.some(c => c.id === id)) s.challenges[id] = 1; });
+    s.pois = {}; Object.keys(obj(j.pois)).forEach(sid => { if (STAGES.some(x => x.id === sid) && Array.isArray(j.pois[sid])) s.pois[sid] = j.pois[sid].filter(id => typeof id === 'string' && id.indexOf(sid + '.') === 0).slice(0, 10); });
     const ms = j.missions;
     s.missions = ms && typeof ms === 'object' && typeof ms.date === 'string' && Array.isArray(ms.list)
       ? { date: ms.date, bonus: !!ms.bonus, list: ms.list.filter(m => m && MISSION_TPL.some(t => t.id === m.t)).slice(0, 3).map(m => ({
@@ -594,7 +585,7 @@
   function runOpts() {
     const s = st(), sg = stage();
     lastOpts = { seed: ((Date.now() & 0x7fffffff) ^ Math.imul(s.stats.runs + 1, 2654435761)) >>> 0, heroId: hero().id, stage: sg.id, stageIndex: sg.index,
-      difficulty: sg.mult, meta: metaLevels(), metaValues: metaValues(), heroLevel: heroLevel(hero().id), locked: lockedGear(sg.id) };
+      difficulty: sg.mult, meta: metaLevels(), metaValues: metaValues(), heroLevel: heroLevel(hero().id) };
     return lastOpts;
   }
   function recordRun(result, opts) {
@@ -635,7 +626,10 @@
     const arr = v => (Array.isArray(v) ? v : []);
     const challengesGot = quit ? [] : checkChallenges(sg.id, { time, kills, level, won, comboBest, supersUsed, piggies, minibossKills, evolutions,
       rarity: hc ? RARITIES.indexOf(hc.rarity) : 0, dmgTaken: +r.dmgTaken >= 0 ? +r.dmgTaken : 1e9, healed: n0(r.healed), noHitBest: +r.noHitBest || 0,
-      chests: n0(r.chests), bossFights: arr(r.bossFights), mapPicks: arr(r.mapPicks), mapEvolved: arr(r.mapEvolved) });
+      chests: n0(r.chests), bossFights: arr(r.bossFights), pois: n0(r.pois), poiIds: arr(r.poiIds), relic: !!r.relic });
+    // remember landmarks found (any run, even a quit one)
+    const newPois = [];
+    arr(r.poiIds).forEach(id => { if (typeof id !== 'string' || id.indexOf(sg.id + '.') !== 0) return; const L = s.pois[sg.id] || (s.pois[sg.id] = []); if (!L.includes(id)) { L.push(id); newPois.push(id); } });
     const shardsGot = heroesGot.reduce((a, h) => a + (h.shards || 0), 0);
     const tokensGot = quit && time < 180 ? 0 : tokensForRun(time, minibossKills, won);
     s.tokens = Math.min(999, s.tokens + tokensGot);
@@ -644,7 +638,7 @@
     return { won, quit, time, kills, level, heroId: heroIdRun, stage: sg, stageIndex: sg.index,
       comboBest, newBestCombo: comboBest > prevCombo && comboBest >= 10, supersUsed, piggies, minibossKills, evolutions,
       heroLevel: opts.heroLevel || heroLevel(heroIdRun), missions: missionsMoved, missionsClaimable: missionsClaimable(), shards: shardsGot,
-      canLevel: canLevelUp(heroIdRun), challenges: challengesGot, tokens: tokensGot,
+      canLevel: canLevelUp(heroIdRun), challenges: challengesGot, tokens: tokensGot, pois: n0(r.pois), newPois,
       gold: { run: runGold, time: timeBonus, kills: killBonus, clear: clearBonus, total }, totalGold: s.gold,
       best: Math.max(prevBest, Math.floor(time)), prevBest, newBest: newBest && time > 0, firstClear, unlockedStage, heroes: heroesGot,
       weapons: Array.isArray(r.weapons) ? r.weapons.slice() : [], passives: Array.isArray(r.passives) ? r.passives.slice() : [], result: r, opts };
@@ -659,7 +653,7 @@
     isUnlocked, selectHero, hero, stageUnlocked, selectStage, stage, bestTime, isCleared, fmtTime, milestoneDone,
     upgradeCost, upgradeValue, fmtUpgrade, buyUpgrade, refundUpgrades,
     summon, runOpts, recordRun, metaLevels, metaValues,
-    CHALLENGES, challengeList, challengeCount, challengeDone, lockedGear,
+    CHALLENGES, challengeList, challengeCount, challengeDone, poisFound, landmarkList,
     SLOT_COST, SCRATCH_COST, SLOT_SYMS, SCRATCH_SYMS, JACKPOT_ODDS, tokens, tokensForRun, freeSpinReady, spin, scratch,
     slotOdds: () => oddsOf(SLOT_TABLE), scratchOdds: () => oddsOf(SCRATCH_TABLE), redeemCode
   };

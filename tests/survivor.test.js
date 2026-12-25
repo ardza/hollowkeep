@@ -328,7 +328,7 @@ function soloArena(heroId, setup) {
   for (let i = 0; i < 30 * 24; i++) {
     RUN.setMove(R, Math.cos(i / 90), Math.sin(i / 90));
     RUN.step(R, 1 / 30);
-    if (R.pending) RUN.choose(R, 0);
+    if (R.pending) { R.pending = null; R.choices = []; } // measure the weapon alone: no level-up picks
     R.levelQueue = 0; R.chestQueue = 0; R.hero.hp = R.hero.max;
     if (R.t > 6 && R.t < 7 && R.enemies.length < 60) for (let k = 0; k < 40; k++) T.spawnOne(R, 2);
     if (!seen) for (const S of R.shots) if (S.weapon === id0 && !S.fire) { seen = { glyph: S.glyph, glyph2: S.glyph2, color: S.color, kind: S.kind }; break; }
@@ -872,24 +872,21 @@ function hitsBy(R, src) { let n = 0; for (const e of R.events) if (e.type === 'h
     T_.applyChoice(R, T_.mkChoice(R, 'passive', 'free_refills', 1)); T_.applyChoice(R, T_.mkChoice(R, 'passive', 'free_refills', 2));
     ok(Math.abs(R.st.haste - m0 - 0.08) < 1e-9 && Math.abs(R.st.regen - r0 - 0.3) < 1e-9, 'a map passive raises both its stats per level'); }
 
-  // offered only on their own stage, through real level-up and chest rolls over many seeded states
-  const otherSeen = {}, ownSeen = {};
-  RUN.STAGE_IDS.forEach((st, si) => {
-    const mine = W.stageGear(st);
-    for (let s = 0; s < 60; s++) {
-      const R = RUN.create({ seed: 100 + s, heroId: C.CHARACTERS[(s * 7 + si) % C.CHARACTERS.length].id, stage: st });
-      for (let k = 0; k < 14; k++) {
-        const cs = (k % 4 === 3) ? T_.chestChoices(R) : T_.levelChoices(R);
-        cs.forEach(c => {
-          const d = W.get(c.id);
-          if (d && d.map) { if (d.stage !== st) otherSeen[c.id + '@' + st] = 1; else ownSeen[c.id] = 1; }
-        });
-        const c = cs[(RUN._rnd(R) * cs.length) | 0]; if (c && c.type !== 'evolve') T_.applyChoice(R, c);
+  // v5: one shared upgrade library: every stage offers every generic AND former map weapon / passive (through real rolls)
+  { const lib = W.WEAPONS.concat(W.MAP_WEAPONS, W.PASSIVES, W.MAP_PASSIVES).map(d => d.id);
+    RUN.STAGE_IDS.forEach((st, si) => {
+      const seen = {};
+      for (let s = 0; s < 80; s++) {
+        const R = RUN.create({ seed: 100 + s, heroId: C.CHARACTERS[(s * 7 + si) % C.CHARACTERS.length].id, stage: st });
+        for (let k = 0; k < 14; k++) {
+          const cs = (k % 4 === 3) ? T_.chestChoices(R) : T_.levelChoices(R);
+          cs.forEach(c => { seen[c.id] = 1; });
+          const c = cs[(RUN._rnd(R) * cs.length) | 0]; if (c && c.type !== 'evolve') T_.applyChoice(R, c);
+        }
       }
-    }
-    ok(mine.weapons.concat(mine.passives).every(id => ownSeen[id]), st + ': its map weapons and passive are offered (' + mine.weapons.concat(mine.passives).filter(id => !ownSeen[id]).join(',') + ' missing)');
-  });
-  ok(Object.keys(otherSeen).length === 0, 'map gear is never offered on another stage (' + Object.keys(otherSeen).slice(0, 5).join(', ') + ')');
+      const miss = lib.filter(id => !seen[id]);
+      ok(miss.length === 0, st + ': the whole upgrade library is offered (' + miss.join(',') + ' missing)');
+    }); }
 
   // opts.locked: never offered in level-ups or chests (the lead locks each stage's second map weapon)
   { let seen = 0, offers = 0;
@@ -946,7 +943,7 @@ function hitsBy(R, src) { let n = 0; for (const e of R.events) if (e.type === 'h
     const r = R.over ? R.result : RUN.giveUp(R);
     ok(['dmgTaken', 'healed', 'noHitBest', 'chests'].every(k => typeof r[k] === 'number' && isFinite(r[k]) && r[k] >= 0) && r.dmgTaken === Math.round(r.dmgTaken), 'result: dmgTaken, healed, noHitBest, chests are numbers');
     ok(r.noHitBest > 0 && r.noHitBest <= r.time + 0.05, 'result.noHitBest within the run (' + r.noHitBest + ' of ' + r.time + ')');
-    ok(JSON.stringify(r.mapPicks.slice(0, 2)) === '["soda_geyser","free_refills"]' && new Set(r.mapPicks).size === r.mapPicks.length && r.mapPicks.every(id => W.get(id).map && W.get(id).stage === 'food_court'), 'result.mapPicks lists map items once (' + r.mapPicks + ')');
+    ok(JSON.stringify(r.mapPicks.slice(0, 2)) === '["soda_geyser","free_refills"]' && new Set(r.mapPicks).size === r.mapPicks.length && r.mapPicks.every(id => W.get(id).map), 'result.mapPicks lists former map items once (' + r.mapPicks + ')');
     ok(Array.isArray(r.mapEvolved) && Array.isArray(r.bossFights), 'result.mapEvolved / bossFights are arrays');
     ok(r.bossFights.length === (r.time >= 360 ? 2 : r.time >= 180 ? 1 : 0) && r.bossFights.every((b, i) => b.slot === i && b.id === RUN.stagePool(1)[i < 2 ? 'mini' : 'boss'][i < 2 ? i : 0].id && b.spawnT >= 180 && (b.killT === -1 || b.killT >= b.spawnT)),
       'result.bossFights: one per boss that spawned (' + JSON.stringify(r.bossFights) + ')'); }
@@ -960,13 +957,58 @@ function soloArenaR(R, id) {
   for (let i = 0; i < 30 * 24; i++) {
     RUN.setMove(R, Math.cos(i / 90), Math.sin(i / 90));
     RUN.step(R, 1 / 30);
-    if (R.pending) RUN.choose(R, 0);
+    if (R.pending) { R.pending = null; R.choices = []; } // measure the weapon alone: no level-up picks
     R.levelQueue = 0; R.chestQueue = 0; R.hero.hp = R.hero.max;
     if (R.t > 6 && R.t < 7 && R.enemies.length < 60) for (let k = 0; k < 40; k++) T.spawnOne(R, 2);
     if (!seen) for (const S of R.shots) if (S.weapon === id && S.kind === W.get(id).kind) { seen = { glyph: S.glyph, glyph2: S.glyph2, color: S.color, kind: S.kind }; break; }
   }
   return { dmg: R.weapons[0].dmgDealt, seen };
 }
+
+// ---------- 3g. v5: landmarks (points of interest) ----------
+(function landmarks() {
+  RUN.STAGE_IDS.forEach(st => {
+    const L = RUN.stagePois(st);
+    ok(L.length === 5 && ['cache', 'fountain', 'vault', 'relic'].every(k => L.some(p => p.kind === k)) && L.every(p => p.name && p.desc && p.id.indexOf(st + '.') === 0), st + ': 5 landmarks, every kind, named');
+    const d = L.map(p => Math.hypot(p.x, p.y));
+    ok(d.every(v => v >= 500 && v <= 1900), st + ': landmarks 500-1900 px from the start (' + d.map(Math.round).join(',') + ')');
+    let minGap = 1e9; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) minGap = Math.min(minGap, Math.hypot(L[i].x - L[j].x, L[i].y - L[j].y));
+    ok(minGap > 300, st + ': landmarks well apart (closest ' + Math.round(minGap) + ' px)');
+    ok(JSON.stringify(RUN.create({ seed: 1, heroId: 'a_plumbo', stage: st }).pois.map(p => [p.x, p.y])) === JSON.stringify(RUN.create({ seed: 99, heroId: 'b_mykl', stage: st }).pois.map(p => [p.x, p.y])), st + ': same spots every run');
+  });
+  // walk to each landmark of stage 1 and claim it
+  const R = RUN.create({ seed: 8, heroId: 'a_plumbo', stage: 'cul_de_sac', recordEvents: true }); RUN.setView(R, 390, 780);
+  R.hero.hp = R.hero.max = 1e7; R._pigIdx = 9;
+  const got = {}, mt0 = R.st.might, mh0 = R.hero.max;
+  let guards = 0, chests0 = 0;
+  for (const P of R.pois) {
+    for (let i = 0; i < 30 * 60 && !P.done; i++) {
+      const dx = P.x - R.hero.x, dy = P.y - R.hero.y, d = Math.hypot(dx, dy);
+      RUN.setMove(R, d > 8 ? dx / d : 0, d > 8 ? dy / d : 0);
+      RUN.step(R, 1 / 30); if (R.pending) RUN.choose(R, 0); R.hero.hp = R.hero.max;
+      for (const e of R.events) { if (e.type === 'poiclaim') got[e.kind] = (got[e.kind] || 0) + 1; if (e.type === 'poiguard') guards++; }
+      R.events.length = 0;
+    }
+    if (P.kind === 'cache') chests0++;
+  }
+  ok(R.pois.every(p => p.done), 'a hero walking to every landmark claims all 5');
+  ok(got.cache === 2 && got.fountain === 1 && got.vault === 1 && got.relic === 1 && guards === 1, 'claim events: 2 caches, fountain, vault, relic; relic guards spawn once');
+  ok(R.st.might >= mt0 + 0.12 - 1e-9, 'relic: +12% damage for the run');
+  ok(R.stats.chests >= 2, 'caches drop chests that get opened (' + R.stats.chests + ')');
+  const F = R.pois.find(p => p.kind === 'fountain');
+  ok(F.cdT > 0 && F.cdT <= 60, 'the fountain refills over a minute');
+  const r = RUN.giveUp(R);
+  ok(r.pois === 5 && r.poiIds.length === 5 && r.relic === true, 'result: pois 5, poiIds, relic');
+  // standing outside the ring never claims; stepping out drains progress
+  const R2 = RUN.create({ seed: 9, heroId: 'a_plumbo', stage: 'food_court' }); R2.hero.hp = R2.hero.max = 1e7;
+  const P2 = R2.pois[0]; R2.hero.x = P2.x + P2.r + 5; R2.hero.y = P2.y;
+  for (let i = 0; i < 90; i++) { RUN.step(R2, 1 / 30); if (R2.pending) RUN.choose(R2, 0); }
+  ok(!P2.done && P2.claim === 0, 'just outside the ring: no claim');
+  R2.hero.x = P2.x; R2.hero.y = P2.y; for (let i = 0; i < 15; i++) { RUN.step(R2, 1 / 30); if (R2.pending) RUN.choose(R2, 0); }
+  const mid = P2.claim; R2.hero.x += 300; for (let i = 0; i < 30; i++) { RUN.step(R2, 1 / 30); if (R2.pending) RUN.choose(R2, 0); }
+  ok(mid > 0.2 && mid < 1 && P2.claim === 0 && !P2.done, 'claim progress drains when you step out (' + mid.toFixed(2) + ' -> ' + P2.claim + ')');
+  console.log('[landmarks] ' + RUN.STAGE_IDS.map(st => st + ': ' + RUN.stagePois(st).map(p => p.kind[0] + Math.round(Math.hypot(p.x, p.y) / 10)).join(' ')).join(' | '));
+})();
 
 // ---------- 3f2. v4: Mykl (mythic, b_mykl) ----------
 (function mykl() {

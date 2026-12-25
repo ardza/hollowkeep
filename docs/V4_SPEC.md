@@ -96,6 +96,11 @@ Build about 16 telegraphed moves. Each one telegraphs first (fx record) and then
 - **Level-up cards:** map items carry a small "MAP" tag.
 - **Tests:** every map weapon fires and deals damage on its own stage, is never offered on other stages, and its evolution is reachable. Determinism holds, and the stage win rates stay in bounds.
 
+## 4. v5 changes (supersede parts of the above)
+- **Upgrade library:** the map weapons and passives are no longer tied to a stage; every level-up and chest draws from one library (15 + 12 weapons, 12 + 6 passives) on every stage. `opts.locked` still works in the engine but the meta layer no longer locks anything.
+- **Landmarks (points of interest):** 5 per stage at fixed spots (`HK.run.stagePois`): 2 supply caches, a healing fountain, a vault and a guarded relic. Claim by standing in the ring for 1.2 s. The save remembers found landmarks (`S.pois`).
+- **Challenges:** rewards are only gold and summon tickets. Beating a boss no longer recruits it, and nothing unlocks gear. New landmark challenges (claim 3, claim the relic, claim all 5).
+
 ## 3. Added during v4 (lead)
 - **Map challenges** (`HK.meta.CHALLENGES`, 6 per stage): checked when a run on the stage ends; each pays once.
   - Rewards: gold, summon tickets, recruiting a stage boss as a hero, or unlocking the stage's 2nd map weapon. Until then it is passed to the engine as `opts.locked`.

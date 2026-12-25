@@ -18,9 +18,13 @@ heroes: parodies (plumber brothers, speedy hedgehogs, space knights, cereal masc
 - Duplicate summons give **shards** that level heroes up (to level 10). **Daily missions** pay gold, plus a free summon for finishing all 3.
 - **Bosses** each have their own themed moves (charges, leaps, bullet spirals, breath, lasers, meteors, clones...). Every move
   is painted on the ground first, so you can see it coming and step out of it. Final bosses learn a new move at half health.
-- Every stage has **map-only loot**: 2 weapons and a passive you can only find in level-ups on that stage, each with an evolution.
-- Every stage has 6 **challenges** (tap the strip under a stage card): beat a boss fast to recruit it as a hero, survive, rack up kills,
-  evolve a map weapon and more. The first challenge unlocks the stage's second map weapon.
+- **One upgrade library** for every map: 27 weapons and 18 passives (plus your hero's own starting weapon), each weapon with an evolution.
+  Every level-up is a random pick from the whole library, whatever map you're on.
+- Every map has 5 **landmarks** in fixed spots (the same every run, so you learn the map). Arrows at the screen edge point to the ones
+  you haven't claimed, with the distance. Stand in a landmark's ring to claim it: a **supply cache** (a chest), a **healing fountain**
+  (refills every minute), a **vault** (coins and every gem on the map) or a guarded **relic** (+12% damage, +15 max HP for the run).
+- Every stage has 6 **challenges** (tap the strip under a stage card) for gold and summon tickets: claim landmarks, find the relic,
+  beat a boss fast, rack up kills and more. The stage sheet lists the landmarks you have found.
 - The **Arcade** tab: spend **Prize Tokens** (earned in runs, plus one free spin a day) on the slot machine or scratch cards for gold,
   shards, tickets, or a small jackpot chance at a new hero. The exact odds are in the Arcade.
 - The gear button on the home screen opens **Settings**: your stats, **Locker codes** (each code works once per device, even after a reset) and a two-tap **Reset account**.

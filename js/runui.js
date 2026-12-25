@@ -725,6 +725,15 @@
 
     // ---------------- banners
     let banTimer = 0;
+    const POI_BAN = { cache: ['Supply cache!', 'gold', 'A chest for you'], fountain: ['Healing fountain!', 'evo', '+50% HP'], vault: ['Vault cracked!', 'gold', 'Coins everywhere!'],
+      relic: ['Relic claimed!', 'evo', '+12% damage, +15 max HP'] };
+    function onPoi(e) {
+      const b = POI_BAN[e.kind] || POI_BAN.cache, wa = HK.worldart;
+      const svg = wa && wa.poiSVG ? wa.poiSVG(e.kind, 44) : '';
+      if (e.again) addWord(e.x, e.y - 90, b[2], '#7fdcff');
+      else showBanner(e.name || b[0], b[1], b[0] + ' ' + b[2], svg);
+      for (let k = 0; k < (reduced ? 2 : 8); k++) { const a = k / 8 * TAU; addP(2, e.x + Math.cos(a) * 30, e.y - 30 + Math.sin(a) * 18, Math.cos(a) * 60, Math.sin(a) * 40 - 30, 0.6, 9, (wa && wa.POI_COL && wa.POI_COL[e.kind]) || '#ffe48a'); }
+    }
     function showBanner(text, cls, small, svg) {
       const body = `${esc(text)}${small ? `<small>${esc(small)}</small>` : ''}`;
       banner.innerHTML = `<div class="${cls || ''}">${svg ? svg + '<span>' + body + '</span>' : body}</div>`;
@@ -755,6 +764,9 @@
             break;
           }
           case 'combo': onCombo(e); break;
+          case 'poiclaim': onPoi(e); break;
+          case 'poiguard': showBanner('Relic guards!', 'warn', 'Elites protect ' + (e.name || 'the relic')); break;
+          case 'poiready': if (!R.over) addWord(e.x, e.y - 90, 'REFILLED!', '#7fdcff'); break;
           case 'levelup': levelGlow = 1; break;
           case 'pickup': onPickup(e); break;
           case 'bosswarn': showBanner('WARNING!', 'warn', (e.name || 'A boss') + ' is coming'); break;
@@ -1610,7 +1622,7 @@
       const desc = c.desc || (d && d.desc) || '';
       const name = c.name || (d && d.name) || id;
       const rib = type === 'evolve' ? 'EVOLVE' : type === 'passive' ? 'PASSIVE' : type === 'weapon' ? 'WEAPON' : 'BONUS';
-      const map = (type === 'weapon' || type === 'passive' || type === 'evolve') && (c.stage || isMapGear(id)) ? `<span class="ru-map" title="Only on this map">${PIN_SVG}MAP</span>` : '';
+      const map = '';
       return `<button class="ru-card ${type} locked" data-i="${i}"><span class="ru-rib">${rib}</span><div class="ru-ic">${iconSVG(type === 'heal' || type === 'gold' ? type : id, 60, c.icon)}${map}</div>` +
         `<div class="ru-ct"><div class="ru-cn">${esc(name)}</div>${tag}<div class="ru-cd">${esc(desc)}</div>${pips}</div></button>`;
     }
@@ -1766,6 +1778,16 @@
     // drawn in the helper pass (under the crowd, not y-sorted) / never culled by their x,y (they reach far from it)
     const HELPER_KINDS = { summon: 1, turret: 1 }, LONG_KINDS = { beam: 1, chain: 1, whip: 1, sweep: 1, tether: 1 };
 
+    // landmarks (v5): on the ground, under shots, pickups and the crowd
+    function drawPois(t) {
+      const L = R.pois, wa = HK.worldart; if (!L || !wa || !wa.drawPoi) return;
+      const H = R.hero, cx = H.x, cy = H.y, hw = ww / 2 + 160, hh = wh / 2 + 200;
+      for (let i = 0; i < L.length; i++) {
+        const P = L[i]; if (Math.abs(P.x - cx) > hw || Math.abs(P.y - cy) > hh) continue;
+        const dx = P.x - cx, dy = P.y - cy;
+        try { wa.drawPoi(ctx, P, stage, t, dx * dx + dy * dy < 300 * 300, reduced); } catch (e) { /* art error */ }
+      }
+    }
     function drawGround(camX, camY) {
       const wa = HK.worldart;
       if (wa && wa.drawGround) {
@@ -2218,6 +2240,20 @@
         const sp = pickupSprite('chest', dpr); ctx.drawImage(sp.c, -13, -14, 26, 26);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // unclaimed landmarks (and a ready fountain when hurt): small arrows with the distance in metres (10 px = 1 m)
+      const L = R.pois, wa = HK.worldart;
+      if (L && wa && wa.poiDef) for (let i = 0; i < L.length; i++) {
+        const P = L[i], H = R.hero;
+        if (P.done && !(P.kind === 'fountain' && P.cdT <= 0 && H.hp < H.max * 0.5)) continue;
+        const sx = (P.x - camX) * Z, sy = (P.y - camY) * Z; if (!offscreen(sx, sy)) continue;
+        const p = edgePoint(sx, sy, top);
+        marker(p, wa.POI_COL[P.kind] || '#ffd34d', 15);
+        wa.drawDef(ctx, wa.poiDef(P.kind, false), 0, -1, 24, 0);
+        const m = Math.round(Math.hypot(P.x - H.x, P.y - H.y) / 10);
+        ctx.font = '900 11px system-ui,-apple-system,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.lineWidth = 3.5; ctx.strokeStyle = OL; ctx.strokeText(m + 'm', 0, 24); ctx.fillStyle = '#ffffff'; ctx.fillText(m + 'm', 0, 24);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
       if (pigOn && pigRef) {
         const qx = (pigRef.x - camX) * Z, qy = (pigRef.y - camY) * Z;
         if (offscreen(qx, qy) || qy < top - 30) {   // the HUD hides the top strip of the world, so point at it from there too
@@ -2273,6 +2309,7 @@
       ctx.setTransform(k, 0, 0, k, -camX * k, -camY * k);
       drawGround(camX, camY);
       const x0 = camX - 70, x1 = camX + ww + 70, y0 = camY - 40, y1 = camY + wh + 120;
+      drawPois(t);
       // ground-level shots
       const shots = R.shots;
       // trails get a shared outline underlay first so consecutive blobs merge into one ribbon

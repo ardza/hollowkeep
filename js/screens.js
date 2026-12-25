@@ -528,6 +528,7 @@
 .ms-coderow .ms-btn{min-height:48px;padding:0 16px;white-space:nowrap}
 .ms-codemsg{min-height:20px;margin-top:8px;font-weight:900;font-size:14px}
 .ms-codemsg.good{color:#7ff08c}.ms-codemsg.bad{color:#ff8a7a}
+.ms-sxq{display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:16px;color:#8d93a8}
 .ms-unltok{border-color:#b06cff!important;background:linear-gradient(90deg,#b06cff2a,#0000)!important}
 .ms-unltok em{color:#e6ccff!important}
 .ms-unlch{border-color:#ffcf3d!important;background:linear-gradient(90deg,#ffcf3d2a,#0000)!important}
@@ -1349,38 +1350,35 @@
   }
 
   // ---------------------------------------------------------------- STAGES
-  // bosses and map-only loot for a stage (engine data optional: missing pieces just drop out)
+  // bosses for a stage (engine data optional: missing pieces just drop out)
   function stageBosses(i) {
     try { const P = HK.run && HK.run.stagePool && HK.run.stagePool(i); if (P) return P.mini.concat([P.boss]).filter(Boolean); } catch (e) { /* no engine */ }
     return [];
   }
-  function stageLoot(sg) {
-    try { const g = W() && W().stageGear && W().stageGear(sg.id); if (g) return (g.weapons || []).concat(g.passives || []); } catch (e) { /* no engine */ }
-    return [];
-  }
+  // the stage's landmarks, with found flags from the save (engine + save optional)
+  function stageMarks(sg) { try { return M().landmarkList ? M().landmarkList(sg.id) : []; } catch (e) { return []; } }
+  const poiIcon = (kind, size, dim) => { try { return HK.worldart.poiSVG(kind, size, dim); } catch (e) { return ''; } };
   const chList = i => { try { return M().challengeList ? M().challengeList(i) : []; } catch (e) { return []; } };
   function stageStrip(sg) {
-    const bosses = stageBosses(sg.index), loot = stageLoot(sg), ch = chList(sg.index);
-    const locked = new Set(ch.filter(c => c.gearId && !c.done).map(c => c.gearId));
-    const done = ch.filter(c => c.done).length;
+    const bosses = stageBosses(sg.index), marks = stageMarks(sg), ch = chList(sg.index);
+    const done = ch.filter(c => c.done).length, found = marks.filter(m => m.found).length;
     const bh = bosses.map((c, k) => `<span class="ms-sxb${k === bosses.length - 1 ? ' fin' : ''}">${framed(c.id, 34)}</span>`).join('');
-    const lh = loot.map(id => `<span class="ms-sxl${locked.has(id) ? ' lk' : ''}">${weaponIcon(id, 26)}${locked.has(id) ? ICON.lock : ''}</span>`).join('');
-    const label = `${sg.short}: bosses, map loot and challenges, ${done} of ${ch.length} done`;
-    return `<button class="ms-scx" data-ch="${sg.index}" aria-label="${esc(label)}">${bh ? `<div class="ms-sxg"><em>Bosses</em><div>${bh}</div></div>` : ''}${lh ? `<div class="ms-sxg"><em>Map loot</em><div>${lh}</div></div>` : ''}
+    const lh = marks.map(m => `<span class="ms-sxl${m.found ? '' : ' lk'}">${m.found ? poiIcon(m.kind, 26) : '<b class="ms-sxq">?</b>'}</span>`).join('');
+    const label = `${sg.short}: bosses, landmarks (${found} of ${marks.length} found) and challenges, ${done} of ${ch.length} done`;
+    return `<button class="ms-scx" data-ch="${sg.index}" aria-label="${esc(label)}">${bh ? `<div class="ms-sxg"><em>Bosses</em><div>${bh}</div></div>` : ''}${lh ? `<div class="ms-sxg"><em>Landmarks ${found}/${marks.length}</em><div>${lh}</div></div>` : ''}
       ${ch.length ? `<div class="ms-sxc${done === ch.length ? ' all' : ''}">${ICON.trophy}<b>${done}/${ch.length}</b></div>` : ''}</button>`;
   }
   function challengeSheet(i) {
-    const M_ = M(), sg = M_.STAGES[i], bosses = stageBosses(i), loot = stageLoot(sg), ch = chList(i);
-    const lockedIds = new Set(ch.filter(c => c.gearId && !c.done).map(c => c.gearId));
+    const M_ = M(), sg = M_.STAGES[i], bosses = stageBosses(i), marks = stageMarks(sg), ch = chList(i);
     const bossRows = bosses.map((c, k) => `<div class="ms-chboss${k === 2 ? ' fin' : ''}"><span class="ms-sxb${k === 2 ? ' fin' : ''}">${framed(c.id, 44)}</span><div><em>${k === 2 ? 'Final boss &middot; 9:00' : 'Mini-boss &middot; ' + (k ? '6:00' : '3:00')}</em><b>${esc(c.name)}</b></div></div>`).join('');
-    const lootRows = loot.map(id => { const w = weaponById(id) || {}, lk = lockedIds.has(id);
-      return `<div class="ms-chloot${lk ? ' lk' : ''}"><span class="ms-sxl">${weaponIcon(id, 34)}</span><div><b>${esc(w.name || id)}</b><p>${lk ? ICON.lock + ' Locked: finish the challenge below' : esc(w.desc || '')}</p></div></div>`; }).join('');
+    const dir = m => { const a = Math.atan2(m.y, m.x), k = Math.round(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8; return ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][k]; };
+    const lootRows = marks.map(m => `<div class="ms-chloot${m.found ? '' : ' lk'}"><span class="ms-sxl">${m.found ? poiIcon(m.kind, 34) : '<b class="ms-sxq">?</b>'}</span><div><b>${esc(m.found ? m.name : 'Undiscovered ' + ({ cache: 'cache', fountain: 'fountain', vault: 'vault', relic: 'relic' }[m.kind] || 'landmark'))}</b><p>${esc(m.desc)} &middot; ${Math.round(Math.hypot(m.x, m.y) / 10)}m ${dir(m)} of the start</p></div></div>`).join('');
     const chRows = ch.map(c => `<div class="ms-chrow${c.done ? ' done' : ''}"><span class="ms-chchk">${c.done ? ICON.check : ICON.trophy}</span><div><b>${esc(c.name)}</b><p>${esc(c.text)}</p>
-      <span class="ms-chrw">${c.reward.hero ? `<span class="ms-chrwh">${framed(c.reward.hero, 22)}</span>` : c.gearId ? weaponIcon(c.gearId, 20) : c.reward.tickets ? ICON.ticket : ICON.coin}${esc(c.rewardText)}${c.done ? ' &middot; claimed' : ''}</span></div></div>`).join('');
+      <span class="ms-chrw">${c.reward.tickets ? ICON.ticket : ICON.coin}${esc(c.rewardText)}${c.done ? ' &middot; claimed' : ''}</span></div></div>`).join('');
     const done = ch.filter(c => c.done).length;
     sheet(`<h2 class="ms-title">${ICON.map}${esc(sg.short)}</h2>
       ${bossRows ? `<h3 class="ms-chh">Bosses</h3><div class="ms-panel ms-chbosses">${bossRows}</div>` : ''}
-      ${lootRows ? `<h3 class="ms-chh">Map-only loot <small>only shows up in level-ups here</small></h3><div class="ms-panel">${lootRows}</div>` : ''}
+      ${lootRows ? `<h3 class="ms-chh">Landmarks <small>${marks.filter(m => m.found).length}/${marks.length} found &middot; follow the arrows, stand in the ring to claim</small></h3><div class="ms-panel">${lootRows}</div>` : ''}
       ${chRows ? `<h3 class="ms-chh">Challenges <small>${done}/${ch.length} done &middot; checked when a run here ends</small></h3><div class="ms-chlist">${chRows}</div>` : ''}`, 'epic');
   }
 
@@ -1427,10 +1425,13 @@
       <span class="ms-upic">${framed(h.id, 72)}</span><div><em>${h.isNew ? 'New ' + RNAME[h.rarity] + ' hero!' : h.shards ? `Duplicate: +${h.shards} shards` : 'Duplicate +' + h.gold + ' gold'}</em><b>${esc(h.name)}</b>${esc(h.text)}</div></div>`));
     if (out.tokens > 0) unl.push(`<div class="ms-unl ms-unltok" style="animation-delay:.4s">${ICON.token}<div><em>Prize Tokens</em><b>+${out.tokens} token${out.tokens > 1 ? 's' : ''}</b>Spend them in the Arcade tab.</div></div>`);
     (out.challenges || []).forEach((c, k) => {
-      const h = c.hero;
-      unl.push(`<div class="ms-unl ms-unlch" style="animation-delay:${0.45 + k * 0.12}s">${h ? `<span class="ms-upic">${framed(h.id, 72)}</span>` : c.gearId ? `<span class="ms-upic">${weaponIcon(c.gearId, 56)}</span>` : ICON.trophy}
-        <div><em>Challenge complete: ${esc(c.name)}</em><b>${esc(h ? (h.isNew ? 'Recruited ' + h.name + '!' : h.name + ': +' + h.shards + ' shards') : c.rewardText)}</b>${esc(c.text)}</div></div>`);
+      unl.push(`<div class="ms-unl ms-unlch" style="animation-delay:${0.45 + k * 0.12}s">${ICON.trophy}
+        <div><em>Challenge complete: ${esc(c.name)}</em><b>${esc(c.rewardText)}</b>${esc(c.text)}</div></div>`);
     });
+    if (out.pois > 0 || (out.newPois || []).length) {
+      const nm = (out.newPois || []).map(id => { const m = stageMarks(out.stage).find(x => x.id === id); return m ? m.name : ''; }).filter(Boolean);
+      unl.push(`<div class="ms-unl ms-unlch" style="animation-delay:.42s">${poiIcon('relic', 40)}<div><em>Landmarks</em><b>${out.pois} claimed this run</b>${nm.length ? 'New: ' + esc(nm.join(', ')) : ''}</div></div>`);
+    }
     const showCombo = out.comboBest > 0 || !!(HK.run && HK.run.useSuper);
     const xchips = [];
     if (out.supersUsed) xchips.push(`<span>${ICON.bolt}Supers <b>${fmt(out.supersUsed)}</b></span>`);

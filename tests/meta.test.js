@@ -14,36 +14,33 @@ function ok(c, msg) { if (!c) { fails++; console.log('FAIL ' + msg); } else cons
 // ------------------------------------------------------------------ challenges
 M.reset();
 ok(M.CHALLENGES.length === 36, '36 challenges (6 per stage)');
-M.STAGES.forEach((sg, i) => {
-  const P = RUN.stagePool(i), want = P.mini.concat([P.boss]).map(c => c.id);
-  const got = M.CHALLENGES.filter(c => c.stageIndex === i && c.reward.hero).map(c => c.reward.hero);
-  ok(JSON.stringify(got) === JSON.stringify(want), sg.id + ': recruit rewards are the stage bosses (' + got.join(', ') + ')');
-  const g = W.stageGear(sg.id);
-  ok(g.weapons.length === 2 && g.passives.length >= 1, sg.id + ': 2 map weapons + a map passive');
-  ok(JSON.stringify(M.lockedGear(sg.id)) === JSON.stringify([g.weapons[1]]), sg.id + ': 2nd map weapon starts locked');
-});
+ok(M.CHALLENGES.every(c => Object.keys(c.reward).every(k => k === 'gold' || k === 'tickets')), 'challenge rewards are only gold and tickets (no boss recruits, no gear unlocks)');
+ok(M.STAGES.every((sg, i) => M.CHALLENGES.filter(c => c.stageIndex === i && /landmark|Claim /.test(c.text)).length >= 3), 'every stage has landmark challenges');
 ok(new Set(M.CHALLENGES.map(c => c.id)).size === 36, 'challenge ids unique');
-ok(M.CHALLENGES.every(c => c.text && !/\{b\d\}/.test(c.text)), 'challenge texts filled in');
+ok(M.CHALLENGES.every(c => c.text && !/\{b\d\}|\{relic\}/.test(c.text)), 'challenge texts filled in');
+ok(M.challengeList(0)[1].text === 'Claim ' + RUN.stagePois('cul_de_sac').find(p => p.kind === 'relic').name + '.', 'relic challenge names the stage relic');
 
-// runOpts carries the locked gear, and the engine honours it
 M.selectStage(0);
 const ro = M.runOpts();
-ok(Array.isArray(ro.locked) && ro.locked[0] === W.stageGear('cul_de_sac').weapons[1], 'runOpts.locked = locked map weapon');
+ok(!ro.locked || !ro.locked.length, 'runOpts locks nothing');
 
-// a fake run that meets three stage-1 challenges
-const g0 = M.state.gold, b0 = 'b_minnowtaur';
-const had = M.isUnlocked(b0);
+// a fake run that meets four stage-1 challenges, and remembers the landmarks found
+const g0 = M.state.gold, t0 = M.state.tickets, b0 = 'b_minnowtaur', had = M.isUnlocked(b0);
+const L0 = RUN.stagePois('cul_de_sac');
 const out = M.recordRun({ won: false, time: 250, kills: 5200, level: 20, gold: 10, dmgTaken: 500, noHitBest: 5, chests: 0,
-  bossFights: [{ id: b0, slot: 0, spawnT: 180, killT: 215 }], mapPicks: [], mapEvolved: [] }, ro);
+  bossFights: [{ id: b0, slot: 0, spawnT: 180, killT: 215 }], pois: 3, poiIds: [L0[0].id, L0[2].id, L0[3].id], relic: true }, ro);
 const names = out.challenges.map(c => c.name).sort();
-ok(JSON.stringify(names) === JSON.stringify(['Block Party', 'Mow Them Down', 'Take the Bull by the Horns']), 'challenges met: ' + names.join(', '));
-ok(!had && M.isUnlocked(b0), 'recruit challenge unlocks the boss hero');
-ok(M.lockedGear('cul_de_sac').length === 0, 'survive challenge unlocks the 2nd map weapon');
-ok(M.state.gold >= g0 + 250, 'gold reward paid');
-const again = M.recordRun({ won: false, time: 250, kills: 5200, level: 20, gold: 0, dmgTaken: 500, bossFights: [{ id: b0, slot: 0, spawnT: 180, killT: 215 }] }, M.runOpts());
-ok(again.challenges.length === 0, 'challenges pay out only once');
-const slow = M.recordRun({ won: false, time: 400, kills: 10, level: 5, gold: 0, bossFights: [{ id: 'a_speedhog', slot: 1, spawnT: 360, killT: 410 }] }, M.runOpts());
-ok(!slow.challenges.some(c => c.name === 'Slow Your Roll'), 'boss killed too slowly does not count');
+ok(JSON.stringify(names) === JSON.stringify(['Gnome Is Where the Heart Is', 'Mow Them Down', 'Nosy Neighbour', 'Take the Bull by the Horns']), 'challenges met: ' + names.join(', '));
+ok(M.isUnlocked(b0) === had, 'beating a boss fast does NOT recruit it');
+ok(M.state.gold >= g0 + 700 && M.state.tickets === t0 + 1, 'gold and ticket rewards paid');
+ok(JSON.stringify(M.poisFound('cul_de_sac')) === JSON.stringify([L0[0].id, L0[2].id, L0[3].id]) && out.newPois.length === 3, 'landmarks found are remembered');
+ok(M.landmarkList('cul_de_sac').filter(m => m.found).length === 3, 'landmarkList marks found ones');
+const again = M.recordRun({ won: false, time: 250, kills: 5200, level: 20, gold: 0, dmgTaken: 500, bossFights: [{ id: b0, slot: 0, spawnT: 180, killT: 215 }], pois: 3, poiIds: [L0[0].id], relic: true }, M.runOpts());
+ok(again.challenges.length === 0 && again.newPois.length === 0, 'challenges pay out once; known landmarks are not new again');
+const all5 = M.recordRun({ won: false, time: 300, kills: 10, level: 5, gold: 0, pois: 5, poiIds: L0.map(p => p.id) }, M.runOpts());
+ok(all5.challenges.some(c => c.name === 'Block Party') && M.poisFound('cul_de_sac').length === 5, 'claiming all 5 landmarks completes the map challenge');
+const slow = M.recordRun({ won: false, time: 400, kills: 10, level: 5, gold: 0, bossFights: [{ id: 'b_minnowtaur', slot: 0, spawnT: 180, killT: 300 }] }, M.runOpts());
+ok(slow.challenges.length === 0, 'boss killed too slowly does not count');
 const quit = M.recordRun({ won: false, quit: true, time: 100, kills: 0, level: 1, gold: 0 }, M.runOpts());
 ok(quit.challenges.length === 0 && quit.tokens === 0, 'quitting early earns nothing');
 // a real engine result has every field the challenges read
@@ -51,9 +48,11 @@ ok(quit.challenges.length === 0 && quit.tokens === 0, 'quitting early earns noth
   const R = RUN.create(Object.assign({}, M.runOpts(), { seed: 5 }));
   for (let i = 0; i < 30 * 20; i++) { if (R.pending) RUN.choose(R, 0); RUN.step(R, 1 / 30); }
   const r = RUN.giveUp(R);
-  ok(['dmgTaken', 'healed', 'noHitBest', 'chests'].every(k => typeof r[k] === 'number') && ['bossFights', 'mapPicks', 'mapEvolved'].every(k => Array.isArray(r[k])),
+  ok(['dmgTaken', 'healed', 'noHitBest', 'chests', 'pois'].every(k => typeof r[k] === 'number') && ['bossFights', 'poiIds'].every(k => Array.isArray(r[k])) && typeof r.relic === 'boolean',
     'engine result carries the challenge fields');
 }
+// save round-trip keeps found landmarks
+M.save(); M.load(); ok(M.poisFound('cul_de_sac').length === 5, 'found landmarks survive save/load');
 
 // ------------------------------------------------------------------ tokens
 ok(M.tokensForRun(100, 0, false) === 0 && M.tokensForRun(200, 1, false) === 2 && M.tokensForRun(600, 2, true) === 5 && M.tokensForRun(600, 5, true) === 5, 'tokensForRun');
