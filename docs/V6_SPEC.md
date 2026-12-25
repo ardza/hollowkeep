@@ -97,8 +97,10 @@ The level-up UI shows passives by `name`, `desc`, `levelText(id, level)` and ico
 HK.run.registerKind(kind, { fire(R, w, K) -> true|false,          // like fireWeapon: true = fired (cooldown starts)
                             update(R, S, dt, K) -> dead(bool),     // per shot per step, after delay/t bookkeeping
                             expire(R, S, K) (optional),            // when S.t >= S.life
-                            persistent: bool (optional) })          // shot dies when its slot's gen changes (like orbit)
+                            persistent: bool (optional),            // shot dies when its slot's gen changes (like orbit)
+                            onFire(R, w, K) (optional) })           // called after ANY weapon slot fires (echo_chamber)
 ```
+The lead already added the registry, `HK.run.K` and the onFire hook (commit 55c40e5); Engine B keeps them working.
 Until survivor.js loads, arsenal.js pushes `[kind, handlers]` onto `HK._kindQueue`; survivor.js drains the queue at load.
 `K` is the engine toolkit object (Engine B exports it as `HK.run.K`): `rnd, newShot, query, nearest, nearestK, randomNear, ev,
 hitEnemy, hitFrom, slowEnemy, stunEnemy, splash, killEnemy, hurtHero, healHero, countFor, angNorm, segDist, addPickup, dropGem,
