@@ -874,6 +874,37 @@
   const RAR_HP = { common: 0, rare: 5, epic: 10, legendary: 15, mythic: 20 };
   function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   const kitCache = {};
+  // ---------------- v6: rarity means something ----------------
+  /* Every hero gets four 1-10 ratings: fame (popularity), power, speed and skill. Each rarity owns a band of the scale and the
+     bands never overlap, so every rating of a higher-rarity hero is >= the same rating of any lower-rarity hero. The role decides
+     where in the band a hero sits (tanks: power, assassins: speed, ranged: skill...). Max HP comes from power, move speed from
+     speed, bonus damage from skill. */
+  const RATING_BAND = { common: [2, 4], rare: [4, 5.8], epic: [5.8, 7.4], legendary: [7.4, 9], mythic: [9.4, 10] };
+  const ROLE_POS = { // [power, speed, skill] position inside the rarity band, 0..1
+    tank: [1, 0.1, 0.3], melee: [0.8, 0.55, 0.5], support: [0.55, 0.5, 0.6], siege: [0.6, 0.25, 0.7],
+    swarm: [0.35, 0.8, 0.45], ranged: [0.3, 0.65, 0.9], assassin: [0.1, 1, 0.85] };
+  const RARITY_REASON = {
+    common: 'Background regulars. Not famous, not fast, but they show up for every fight.',
+    rare: 'Local favourites: a bit tougher, a bit quicker, and people know their name.',
+    epic: 'Fan favourites: strong, fast and recognised everywhere they go.',
+    legendary: 'Icons. Everybody knows them, and they hit, move and soak damage like it.',
+    mythic: 'One of a kind. Stronger, faster, more skilled and more famous than anyone else.' };
+  const ratingCache = {};
+  function heroRatings(charId) {
+    if (ratingCache[charId]) return ratingCache[charId];
+    const c = (HK.cards && HK.cards.byId && HK.cards.byId(charId)) || { id: String(charId || 'hero'), role: 'melee', rarity: 'common' };
+    const band = RATING_BAND[c.rarity] || RATING_BAND.common, pos = ROLE_POS[c.role] || ROLE_POS.melee;
+    const h = hash('rate|' + c.id), jit = k => (((h >>> (k * 8)) & 255) / 255 - 0.5) * 0.24;
+    const at = (p, k) => { const q = Math.max(0, Math.min(1, p + jit(k))); return Math.round((band[0] + (band[1] - band[0]) * q) * 10) / 10; };
+    const r = { fame: at(0.5, 3), power: at(pos[0], 0), speed: at(pos[1], 1), skill: at(pos[2], 2) };
+    r.total = Math.round((r.fame + r.power + r.speed + r.skill) * 10) / 10;
+    r.rarity = c.rarity; r.reason = RARITY_REASON[c.rarity] || RARITY_REASON.common;
+    ratingCache[charId] = r;
+    return r;
+  }
+  const hpFromPower = p => Math.round(80 + p * 11);        // common ~102-124 ... legendary ~161-179, mythic 183-190
+  const speedFromRating = v => Math.round(96 + v * 5.2);   // common ~106-117 ... legendary ~134-143, mythic 145-148
+  const mightFromSkill = v => Math.round((v - 3) * 0.015 * 100) / 100; // common -0.02..+0.02 ... mythic ~+0.1
   function heroKit(charId) {
     if (kitCache[charId]) return kitCache[charId];
     const c = (HK.cards && HK.cards.byId && HK.cards.byId(charId)) || { id: String(charId || 'hero'), role: 'melee', rarity: 'common', ability: null, speed: 45 };
@@ -898,12 +929,10 @@
       const v = src[k] * (k === 'revive' ? 1 : mult);
       bonus[k] = k === 'armor' || k === 'maxhp' ? Math.round(v) : k === 'revive' ? 1 : Math.round(v * 100) / 100;
     });
-    if (c.rarity === 'epic' || c.rarity === 'legendary' || c.rarity === 'mythic') {
-      const extra = c.rarity === 'mythic' ? 0.1 : c.rarity === 'legendary' ? 0.08 : 0.04;
-      bonus.might = Math.round(((bonus.might || 0) + extra) * 100) / 100;
-    }
-    const spd = Math.max(-12, Math.min(12, ((+c.speed || 45) - 45) * 0.4));
-    const kit = { startWeapon: start, bonus, hp: role.hp + (RAR_HP[c.rarity] || 0), speed: Math.round(role.speed + spd), role: c.role };
+    // v6: HP, speed and a damage bonus come from the hero's ratings (rarity bands), not from the role alone
+    const rt = heroRatings(c.id);
+    bonus.might = Math.round(((bonus.might || 0) + mightFromSkill(rt.skill)) * 100) / 100;
+    const kit = { startWeapon: start, bonus, hp: hpFromPower(rt.power), speed: speedFromRating(rt.speed), role: c.role, ratings: rt };
     kitCache[charId] = kit;
     return kit;
   }
@@ -994,7 +1023,7 @@
     return Object.keys(b || {}).map(k => (T[k] ? T[k](b[k]) : k)).join(', ');
   }
 
-  const api = { WEAPONS, PASSIVES, EVOLUTIONS, MAP_WEAPONS, MAP_PASSIVES, MAP_EVOLUTIONS, stageGear, SIGS, SIG_EVOS, SIG_BASE_TRIM, SUPERS, sigOf, isSig, heroKit, heroSuper, getSuper, get, stats, isWeapon, isPassive, levelText, bonusText, MAX_WEAPONS: 6, MAX_PASSIVES: 6 };
+  const api = { WEAPONS, PASSIVES, EVOLUTIONS, MAP_WEAPONS, MAP_PASSIVES, MAP_EVOLUTIONS, stageGear, SIGS, SIG_EVOS, SIG_BASE_TRIM, SUPERS, sigOf, isSig, heroKit, heroRatings, RARITY_REASON, RATING_BAND, heroSuper, getSuper, get, stats, isWeapon, isPassive, levelText, bonusText, MAX_WEAPONS: 6, MAX_PASSIVES: 6 };
   HK.weapons = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

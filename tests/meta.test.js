@@ -5,7 +5,7 @@ const ROOT = path.join(__dirname, '..');
 const store = {};
 globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
 const HK = (globalThis.HK = globalThis.HK || {});
-['chars_a', 'chars_b', 'cards', 'weapons', 'survivor', 'meta'].forEach(f => require(path.join(ROOT, 'js', f + '.js')));
+['chars_a', 'chars_b', 'cards', 'weapons', 'arsenal', 'survivor', 'meta'].forEach(f => require(path.join(ROOT, 'js', f + '.js')));
 const M = HK.meta, RUN = HK.run, W = HK.weapons;
 
 let fails = 0;

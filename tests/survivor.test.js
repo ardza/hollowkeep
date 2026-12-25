@@ -9,7 +9,7 @@ const { Worker, isMainThread, parentPort, workerData } = require('worker_threads
 const now = require('perf_hooks').performance.now.bind(require('perf_hooks').performance);
 const ROOT = path.join(__dirname, '..');
 const HK = (globalThis.HK = globalThis.HK || {});
-['chars_a', 'chars_b', 'cards', 'weapons', 'survivor'].forEach(f => require(path.join(ROOT, 'js', f + '.js')));
+['chars_a', 'chars_b', 'cards', 'weapons', 'arsenal', 'survivor'].forEach(f => require(path.join(ROOT, 'js', f + '.js')));
 const C = HK.cards, W = HK.weapons, RUN = HK.run;
 
 const MARKS = [60, 120, 180, 300, 360, 540, 600];

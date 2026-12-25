@@ -1349,8 +1349,14 @@
     return out;
   }
   const _d = { x: 0, y: 0 };
+  // ---------------------------------------------------------------- v6 kind registry (js/arsenal.js plugs new weapon kinds in here)
+  const EXT = {};
+  const FIRE_HOOKS = []; // handlers with onFire(R, w, K): told after ANY weapon slot fires (echo_chamber)
+  function registerKind(kind, h) { if (kind && h && typeof h.fire === 'function') { EXT[kind] = h; if (typeof h.onFire === 'function') FIRE_HOOKS.push(h.onFire); } }
   function fireWeapon(R, w) {
     const e = w.e, H = R.hero;
+    const xh = EXT[w.kind];
+    if (xh) return xh.fire(R, w, K);
     switch (w.kind) {
       case 'projectile': {
         const n = countFor(R, e, false), nt = nearestK(R, H.x, H.y, 480, n);
@@ -1659,9 +1665,12 @@
       let dead = false;
       if (S.delay > 0) { S.delay -= dt; if (S.delay > 0) continue; S.delay = 0; }
       S.t += dt;
-      const w = S.w;
-      if (w && S.gen !== w.gen && (S.kind === 'orbit' || S.kind === 'aura' || S.kind === 'summon' || (S.kind === 'sweep' && S.life > 1e8))) dead = true;
-      else if (S.t >= S.life) {
+      const w = S.w, xs = EXT[S.kind];
+      if (w && S.gen !== w.gen && (S.kind === 'orbit' || S.kind === 'aura' || S.kind === 'summon' || (S.kind === 'sweep' && S.life > 1e8) || (xs && xs.persistent))) dead = true;
+      else if (xs) {
+        if (S.t >= S.life) { dead = true; if (xs.expire) xs.expire(R, S, K); }
+        else dead = !!xs.update(R, S, dt, K);
+      } else if (S.t >= S.life) {
         dead = true;
         if (S.kind === 'lob' || S.kind === 'rain') landSplash(R, S);
         else if (S.kind === 'tether' && S.maxR > 0) clawDrop(R, S);
@@ -2707,7 +2716,7 @@
       w.cdT -= wdt;
       if (w.cdT <= 0) {
         const r = fireWeapon(R, w);
-        if (r === true) w.cdT = w.e.cd;
+        if (r === true) { w.cdT = w.e.cd; for (let k = 0; k < FIRE_HOOKS.length; k++) FIRE_HOOKS[k](R, w, K); }
         else if (!r) w.cdT = 0.15;
       }
     }
@@ -2749,8 +2758,11 @@
   }
   function giveUp(R) { endRun(R, false, true); return R.result; }
 
+  // engine toolkit handed to registered kinds (see docs/V6_SPEC.md section 2)
+  const K = { rnd, newShot, query, nearest, nearestK, randomNear, ev, hitEnemy, hitFrom, slowEnemy, stunEnemy, splash, killEnemy,
+    hurtHero, healHero, countFor, angNorm, segDist, addPickup, dropGem, TAU };
   const api = {
-    create, step, setMove, setView, choose, giveUp, useSuper,
+    create, step, setMove, setView, choose, giveUp, useSuper, registerKind, K,
     xpFor, STAGES, STAGE_IDS, WAVES, EVENTS, BOSSES, FODDER, RUN_LEN,
     BOSS_KITS, BOSS_MOVES, zoneDepth, stagePois, POI_R, POI_CLAIM,
     stagePool, nearest: (R, x, y, r) => { gridBuild(R); return nearest(R, x, y, r, -1); },
@@ -2759,5 +2771,6 @@
       candidates, simState, chestChoices, levelChoices, spawnBoss, forceMove, BOSSES, hitEnemy }
   };
   HK.run = api;
+  if (Array.isArray(HK._kindQueue)) { HK._kindQueue.forEach(q => registerKind(q[0], q[1])); HK._kindQueue.length = 0; }
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
