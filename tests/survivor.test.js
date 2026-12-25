@@ -190,7 +190,7 @@ function sigData() {
   ok(extra.every(c => c.shopOnly && c.rarity === 'mythic'), 'heroes without a HK.weapons sig are the shop-only mythics (' + extra.map(c => c.id) + ')');
   if (ARS_ON) extra.forEach(c => {
     const g = W.sigOf(c.id), E = g && W.get(g.evolution);
-    ok(g && g.id === 'sig_' + c.id && g.levels && g.levels.length === 5 && W.isWeapon(g.id) && ARS.WEAPONS.includes(g), c.id + ': its sig comes from HK.arsenal and HK.weapons finds it');
+    ok(g && g.id === 'sig_' + c.id && g.levels && g.levels.length === 5 && W.isWeapon(g.id) && (ARS.SIGS || []).includes(g), c.id + ': its sig comes from HK.arsenal and HK.weapons finds it');
     ok(E && E.evo && E.from === g.id && W.isPassive(g.evolvesWith) && W.heroKit(c.id).startWeapon === g.id, c.id + ': arsenal sig evolves (' + (g && g.evolution) + ') and is the start weapon');
   });
   else if (extra.length) console.log('  (js/arsenal.js has no data yet: skipping the arsenal sig checks for ' + extra.map(c => c.id) + ')');
